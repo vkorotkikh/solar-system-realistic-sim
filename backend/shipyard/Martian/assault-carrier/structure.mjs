@@ -12,7 +12,10 @@ export const saddleStations = [86,94,106,118,130,142,150,152,166,171];
 const { tankAftM, tankLengthM, tankAxes } = layout;
 const cradles = [.3,tankLengthM/4,tankLengthM/2,3*tankLengthM/4,tankLengthM-.3].map(d => tankAftM+d);
 const frames = [...cradles,...saddleStations,138].sort((a,b) => a-b);
-const aft = 59.5, fore = 172;
+const aft = tankAftM, fore = 172;
+// Trim both ends of the first tie plates to keep them centered on the
+// hoop where the full-width armor meets the drive taper.
+const plateLength = (z, length) => Math.min(length, 2*(z-aft));
 const skin = .9, upper = podSlot.t1 + .87, lower = 5.5, heel = -5.65;
 const runner = keel.x - .7;
 
@@ -41,7 +44,7 @@ function braces(g, side) {
     // Keep the web inside the narrow gap behind the heat exchangers.
     block(g,'steel',-side*1.017,(lower+bottom)/2,z,.234,lower-bottom,.44);
     for (const y of [heel,lower]) {
-      block(g,'plate',-side*1.132,y,z,.464,.87,.88);
+      block(g,'plate',-side*1.132,y,z,.464,.87,plateLength(z,.88));
       block(g,'oxide',-side*1.396,y,z,.064,.61,.36);
     }
     if (!i) continue;
@@ -63,7 +66,7 @@ export function interiorFrames(g) {
     braces(slope(frame,side,bevelCentre,bevelAngle),side);
     const shoulder = slope(frame,side,[chine.x,chine.y],angle);
     rail(shoulder,side,upper,.22);
-    for (const z of frames) block(shoulder,'plate',-side*1.02,upper,z,.24,.84,.77);
+    for (const z of frames) block(shoulder,'plate',-side*1.02,upper,z,.24,.84,plateLength(z,.77));
 
     // Horizontal shoes butt up against the two existing saddle ends.
     for (const z of saddleStations) {
@@ -93,7 +96,7 @@ function stringer(g, side, y, end) {
   block(g,'plate',side*.47,y,z,.12,.65,end-aft);
   for (const station of frames) {
     if (station > end) break;
-    block(g,'steel',side*.38,y,station,.4,.9,.83);
+    block(g,'steel',side*.38,y,station,.4,.9,plateLength(station,.83));
     block(g,'oxide',side*.61,y,station,.06,.74,.21);
   }
 }

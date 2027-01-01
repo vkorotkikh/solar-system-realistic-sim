@@ -1,12 +1,12 @@
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
-import { banks } from './freshwater.mjs';
+import { banks, potable } from './freshwaterLayout.mjs';
 import { dorsalOpenings } from './dorsalLayout.mjs';
 import { supportPaint } from './lifeSupport.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 export const localLevels = [...layout.crewDecks, layout.messDeck, layout.infirmaryDeck,
   ...layout.troopDecks, ...layout.watchDecks];
-export const potable = { x:7.26, y:15.24, height:1.47, radius:.079 };
+export { potable };
 const aft = 86.2, pitch = 10.68, bays = 8;
 
 // Take the two D08 pump discharges through the pressure wall into
@@ -34,47 +34,32 @@ function potableMains(g) {
   }
 }
 
-// Each bank has one armored penetration. The service valve is accessible
-// above the spine floor. Route around the transverse air-return box on
-// either side of its centerline, then turn back to the same frame station.
+// Individual branches run outboard in the gap between the pressure
+// wall and the air ducts. Each shutoff sits inboard of its tank frame.
 export function freshwaterFeed(g) {
-  for (const {side,stationM} of banks) {
-    const x = side*potable.x, z = stationM-layout.deckOffsetM;
-    function barrel(finish,y,r,length,level=z) {
-      const part = drum(g,'steel',x,y,level,r,length,12);
-      part.rotation.x = Math.PI/2;
+  const { y, radius } = potable;
+  for (const {side,stationM,x} of banks) {
+    const z = stationM-layout.deckOffsetM;
+    function barrel(finish,u,r,length) {
+      const part = drum(g,'steel',u,y,z,r,length,12);
+      part.rotation.y = Math.PI/2;
       part.material = supportPaint(finish);
     }
-    function drop(low,high,level=z) {
-      barrel('water',(low+high)/2,potable.radius,high-low,level);
-    }
-    const center = aft + (Math.floor((z-aft)/pitch)+.5)*pitch;
-    if (Math.abs(z-center) < .9) {
-      const bypass = z+(z>center ? 1.58 : -1.58);
-      drop(potable.y,15.88);
-      drop(15.88,18.57,bypass);
-      drop(18.57,25.75);
-      for (const y of [15.88,18.57]) {
-        drum(g,'steel',x,y,(z+bypass)/2,potable.radius,Math.abs(z-bypass),12).material = supportPaint('water');
-        for (const u of [z,bypass]) drum(g,'edge',x,y,u,.103,.21,12);
-      }
-    } else drop(potable.y,25.75);
-    drum(g,'steel',x,potable.y,z,.128,.276,12);
-    barrel('edge',15.481,.113,.092);
-    barrel('slate',22.397,.105,4.462);
-    for (const y of [20.185,24.607]) {
-      barrel('steel',y,.207,.146);
-      barrel('edge',y,.216,.054);
-    }
+    const main = side*potable.x;
+    barrel('water',(main+x)/2,radius,Math.abs(x-main));
+    drum(g,'steel',main,y,z,.128,.276,12);
+    drum(g,'steel',x,y,z,.12,.234,12);
+    for (const u of [main+side*.28,x-side*.29]) barrel('edge',u,.113,.092);
 
-    // Keep the outboard motor and position flag aft of the inspection cut.
-    barrel('steel',25.112,.153,.438);
-    for (const y of [24.884,25.34,25.62]) barrel('edge',y,.179,.082);
-    drum(g,'edge',x+side*.215,25.112,z-.074,.086,.253,12).rotation.y = Math.PI/2;
-    block(g,'slate',x+side*.485,25.112,z-.26,.349,.343,.392);
-    block(g,'oxide',x+side*.458,25.303,z-.26,.27,.051,.284);
-    block(g,'black',x+side*.483,25.112,z-.053,.242,.216,.036);
-    block(g,'ion',x+side*.483,25.112,z-.031,.176,.047,.016);
+    // The motor and position flag face the bow, behind the inspection cut.
+    const valve = side*13.4;
+    barrel('steel',valve,.153,.438);
+    for (const dx of [-.228,.228]) barrel('edge',valve+dx,.179,.082);
+    drum(g,'edge',valve,y+.215,z-.074,.086,.253,12).rotation.x = Math.PI/2;
+    block(g,'slate',valve,y+.48,z-.26,.343,.349,.392);
+    block(g,'oxide',valve+side*.191,y+.458,z-.26,.051,.27,.284);
+    block(g,'black',valve,y+.48,z-.053,.242,.216,.036);
+    block(g,'ion',valve,y+.48,z-.031,.176,.047,.016);
   }
 }
 

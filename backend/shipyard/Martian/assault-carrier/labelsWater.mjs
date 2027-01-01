@@ -1,19 +1,33 @@
-import { banks, bankLitres } from './freshwater.mjs';
+import { banks, length, potable, radius, tankOffsetX, tankOffsetY } from './freshwaterLayout.mjs';
+import { inspectionCuts, litres } from './inspections.mjs';
 
-const capacity = (Math.round(bankLitres / 1000) * 1000).toLocaleString('en-US');
+const overview = [];
+const water = { 'section/water':overview };
+for (const [i,{deck,name,side,stationM,x,y}] of banks.entries()) {
+  const key = 'water'+(i+1), route = 'section/'+key;
+  const flank = side<0 ? 'port' : 'starboard';
+  const inner = x-side*tankOffsetX, outer = x+side*tankOffsetX;
+  const top = y+tankOffsetY, bottom = y-tankOffsetY;
 
-// Each transverse cut looks aft through the center of a mirrored bank.
-export default Object.fromEntries(banks.map(({side, stationM}, i) => [
-  'section/water' + (i + 1), [
-    ['Freshwater bank ' + (i + 1), side*7.63, 31.12, stationM-.995,
-      `Four teal cylinders at ${stationM} m hold about ${capacity} L of drinking water.`],
-    ['Tank cradle', side*9.2, 32.78, stationM-.15, 'The frame holds the four cylinders against the side of the spine, clear of the two covered cable runs.'],
-    ['Steel bands', side*10.93, 32.26, stationM-.06, 'Three steel bands secure each 9 m barrel to the cradle.'],
-    ['Cylinder valves', side*10.77, 29.53, stationM-.036, 'The paired valves isolate the cylinder branches from the shared pipe.'],
-    ['Pressure gauge', side*9.2, 29.53, stationM-.009, 'The central dial shows pressure in the shared manifold.'],
-    ['Tank baffle', side*11.71, 27.82, stationM-.75, 'The turquoise ring inside each tank limits sloshing during maneuvers.'],
-    ['Water manifold', side*9.2, 27.86, stationM-.3, 'The teal pipe collects drinking water from all four cylinders.'],
-    ['Bank shutoff', side*7.743, 25.112, stationM-.023,
-      `The motorized valve isolates the whole bank from the ${side < 0 ? 'port' : 'starboard'} drinking water main.`],
-  ],
-]));
+  // Sight the jacket between the center band and the forward cradle.
+  overview.push([
+    inspectionCuts[key][1], outer, top+radius, stationM+1.5,
+    `The ${flank} bank at ${stationM} m from the stern holds about ${litres(1)} L. Inspect its valves and manifold.`, route,
+  ]);
+
+  // Aim just outboard on the gauge hub and inboard on the manifold.
+  // Their leaders then approach from opposite sides at every bank.
+  water[route] = [
+    [`${deck} · ${name}`, inner, top, stationM-.995,
+      `Four cylinders on the ${flank} side of ${deck} hold about ${litres(1)} L of drinking water.`],
+    ['Tank cradle', x, y+2.8, stationM-.15, 'The frame secures four cylinders under the shoulder armor, beside the air ducts.'],
+    ['Steel bands', outer+side*.16, top+radius, stationM-.06, `Three steel bands secure each ${length} m barrel to the cradle.`],
+    ['Cylinder valves', x+side*.98, y, stationM-.0355, 'Each valve isolates one pair of cylinders from the manifold.'],
+    ['Pressure gauge', x+side*.04, y, stationM-.009, 'The central dial shows pressure in the shared manifold.'],
+    ['Tank baffle', outer, bottom-.94, stationM-.75, 'The turquoise ring inside each tank limits sloshing during maneuvers.'],
+    ['Water manifold', x-side*.65, y, stationM-.316, 'This pipe links both pairs of cylinders to a common outlet below the gauge.'],
+    ['Bank shutoff', side*13.4, potable.y+.48, stationM-.023,
+      `The motorized valve isolates this bank from the ${flank} drinking water main.`],
+  ];
+}
+export default water;

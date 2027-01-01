@@ -15,6 +15,7 @@ const clearances = new Map([
   ['Forward launch tubes and magazines',1.5],
   ['Pressure decks and lift',.075],
   ['Boarding locks',1.7],
+  ['Chariot ready rooms',.1],
   ['Trainer access lock',-.001], // Flush to the gangway sill.
 ]);
 const collisions = [];
@@ -49,12 +50,14 @@ function probe(x,y,z,direction) {
   return hit.point;
 }
 
-test('the four-storey bay clears the keel armor, pressure hull and Chariot transfer locks', () => {
+test('the four-storey bay clears the keel armor, pressure hull and D09 embarkation hall', () => {
   assert.deepEqual(collisions,[]);
   for (const key of clearances.keys()) assert.ok(decks.getObjectByName(key),key);
   const bounds = new Box3().setFromObject(trainer,true);
   bounds.min.toArray().forEach((v,i)=>near(v,[-21.63,-25.22875,164.87][i]));
   bounds.max.toArray().forEach((v,i)=>near(v,[21.63,-14.96875,181.13][i]));
+  const hall = new Box3().setFromObject(decks.getObjectByName('Chariot ready rooms'),true);
+  near(bounds.min.z-hall.max.z,.11);
   const hull = makeScirocco(), face = new Triangle();
   hull.updateMatrixWorld(true);
   bounds.expandByScalar(.075);

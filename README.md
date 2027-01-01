@@ -532,7 +532,11 @@ includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
 a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
 and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/assault-carrier/index.html#railgun)
 or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
-to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
+to find the dorsal truss, command capsule and Marine quarters. See the
+[level route to Chariot 02](backend/shipyard/Martian/assault-carrier/index.html#section/board2)
+or [walk it from D13](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=boarding).
+The other two boarding halls are on D17 and D09. The [capacity study](backend/shipyard/Martian/assault-carrier/propellant-study.md)
+compares full and partial CO₂ loads. Select **Dropships → Separate dropships**
 to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
 shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded.
 The [Marine cabin plan](backend/shipyard/Martian/assault-carrier/views/skiff-marine-cabin.jpg)

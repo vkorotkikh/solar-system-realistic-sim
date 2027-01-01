@@ -72,6 +72,21 @@ test('a diagonal charges both arm crossings and leaves the corner gap clear in e
   }
 });
 
+test('the pressure shell follows the two hall gates, lower apron and high D09 training ceiling', () => {
+  for (const [id,floor] of [['D17',126],['D13',142],['D09',158]]) {
+    for (const [y,half,head] of [
+      [-29.05,2.25,2.61],[-27,7.8,3.56],[-20,17.8,id === 'D09' ? 6.56 : 3.56],[-14.73,1.8,3.1],
+    ]) {
+      const z = floor+head-.001;
+      const hit = shellShot([-80,y,z],[1,0,0]);
+      samePoint(hit.entry,[-half,y,z]);
+      samePoint(hit.exit,[half,y,z]);
+      assert.deepEqual(hit.affected.map(c => c.sectorIds),[[id+'-4']]);
+      assert.equal(shellShot([-80,y,z+.002],[1,0,0]),null);
+    }
+  }
+});
+
 const dorsalStations = [['D19',120],['D18',124],['D15',136],['D14',140]];
 
 test('the four dorsal stores have a narrow pressure passage and a wider bay', () => {

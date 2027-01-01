@@ -2,9 +2,9 @@ import { CatmullRomCurve3, ExtrudeGeometry, Matrix4, Mesh, Shape, TorusGeometry,
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { powerRoutes } from './powerFeeds.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { outletOffset, pumpHead, reliefTrack } from './tankPlumbing.mjs';
 
 const sides = [-1, 1];
-export const pumpHead = 84; // D20 manifold datum in deck metres, downstream of the tank bends.
 const quarter = Math.PI / 2;
 
 function paint(name, color) {
@@ -58,7 +58,7 @@ function saddle(panel,x,y,sy) {
 function headers(g, pumpX, pumpY) {
   const sx = Math.sign(pumpX), sy = Math.sign(pumpY);
   const {panel,tube,bend,cable} = fittings(g,sx,sy);
-  const x = Math.abs(pumpX), y = Math.abs(pumpY), out = x+7.35;
+  const x = Math.abs(pumpX), y = Math.abs(pumpY), out = x+outletOffset;
   // Match the penetration diameters and centers of the skids above.
   // The offset suction line meets the inboard flange. The discharge
   // seats on the outer of the two large risers alongside the tank.
@@ -72,7 +72,7 @@ function headers(g, pumpX, pumpY) {
 
   // The second riser collects vapor from the head of the tank. Show the
   // relief header, its isolation gear and a bellows across the service bay.
-  const z = 85, track = 3.77;
+  const z = pumpHead+1, track = reliefTrack;
   tube('z','steel',x,track,84.147,.453,.294,20,.247);
   tube('z','plate',x,track,84.437,.198,.286).material = insulation;
   tube('z','edge',x,track,84.412,.268,.094);

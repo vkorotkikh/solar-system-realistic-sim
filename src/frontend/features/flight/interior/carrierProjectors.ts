@@ -9,6 +9,7 @@ import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { powerRoutes } from '../../../../../backend/shipyard/Martian/assault-carrier/powerFeeds.mjs';
 import { hullScale } from '../../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
+import { riserAft, tankLines } from '../../../../../backend/shipyard/Martian/assault-carrier/tankPlumbing.mjs';
 import { bar, display, label } from './carrierInstruments';
 import { reactorIntegrity } from './carrierManifold';
 
@@ -160,19 +161,21 @@ function tankage(model: Group) {
   }
   const main = bank(tankAxes,aft,layout.tankRadiusM,h,0);
   const buffers = bank(nozzles,nacelleTank.aftM,nacelleTank.radiusM,nacelleTank.lengthM,tankAxes.length);
-  const top = aft+h;
-  tankAxes.forEach(([x,y],i) => {
-    hardware.sweep(x,y,[[.8,aft],[.8,top]],ice);
-    const [px,py] = layout.pumpAxes[i];
-    const head = layout.deckOffsetM+84;
-    hardware.segment([x,y,top],drawing([px,py,head]),ice);
-    for (const sign of [-1,1]) {
-      const u = x+Math.sign(x)*(layout.tankRadiusM+1.1), v = y+Math.sign(y)*sign;
-      hardware.sweep(u,v,[[.65,aft-1],[.65,top+1]],sign>0 ? cyan : orange,2,8);
-      hardware.sweep(u,v,[[.92,top+.6],[.92,top+1.4]],ice,4,8);
-      hardware.segment([u,v,top+1],drawing([px+Math.sign(px)*7.35,py+Math.sign(py)*sign,head+.58]),ice);
+  // Follow the actual lid pickups, return risers and offset bridges to
+  // D20. The transverse runs stay at the headers as the tanks move aft.
+  for (const {kind,points,out,socket,bore} of tankLines) {
+    const line = points.map(drawing);
+    const [x,y,z] = line[0];
+    const color = kind === 'discharge' ? cyan : kind === 'suction' ? ice : orange;
+    if (out) {
+      hardware.sweep(x,y,[[.65,riserAft],[.65,z]],color,2,8);
+    } else if (kind === 'suction') {
+      hardware.sweep(x,y,[[.8,aft],[.8,z]],ice);
     }
-  });
+    // The reducer dimensions are in metres, unlike the main risers.
+    hardware.sweep(x,y,[[socket/hullScale,z],[(bore+.06)/hullScale,z+.5/hullScale]],ice,4,8);
+    for (let i=1; i<line.length; i++) hardware.segment(line[i-1],line[i],color);
+  }
   // The four mains now surround the cross-shaped pressure decks.
   for (const deck of layout.aftDecks) {
     const z = deck.z+layout.deckOffsetM;
@@ -189,11 +192,15 @@ function tankage(model: Group) {
     for (const z of [pump,inlet]) hardware.segment([x,y,z],[x*reach,y*reach,z],ice);
     hardware.segment([x*reach,y*reach,pump],[x*reach,y*reach,inlet],cyan);
   }
-  hardware.mount(model);
-  return (fraction: number, tanks?: number[]) => {
+  // Center the full plumbing envelope, including the fixed D20 headers.
+  const {edges} = hardware.mount(model);
+  edges.geometry.computeBoundingBox();
+  const {min,max} = edges.geometry.boundingBox!;
+  function level(fraction: number, tanks?: number[]) {
     main(fraction,tanks);
     buffers(fraction,tanks);
-  };
+  }
+  return {level, center:(min.z+max.z)/2};
 }
 
 function projector(screens: Group, x: number, heading: string) {
@@ -270,7 +277,7 @@ export function engineeringProjectors(flight: MarsFlight) {
   const screens = new Group();
   const drive = projector(screens,-plot.x,'THRUST');
   const tanks = projector(screens,plot.x,'CO₂ LEVEL');
-  const burn = propulsion(drive.model), level = tankage(tanks.model);
+  const burn = propulsion(drive.model), {level,center} = tankage(tanks.model);
   // Tilt toward the watch stations and center the two different axial ranges.
   function pose(model: Group, tilt: number, angle: number, center: number) {
     model.rotation.set(tilt,0,angle);
@@ -291,7 +298,7 @@ export function engineeringProjectors(flight: MarsFlight) {
     }
     const thrust = flight.nozzleThrust, fraction = flight.propellant / flight.vehicle.propellantKg;
     pose(drive.model,-1.06,.38+flight.elapsed*.12,20);
-    pose(tanks.model,-.92,.45-flight.elapsed*.1,(layout.nacelleTank.aftM+layout.tankAftM+layout.tankLengthM)/2);
+    pose(tanks.model,-.92,.45-flight.elapsed*.1,center);
     drive.scan.position.z = .74 + .55*Math.sin(flight.elapsed*.83);
     tanks.scan.position.z = .74 - .55*Math.sin(flight.elapsed*.83);
     const load = thrust/flight.vehicle.thrustN;

@@ -1,17 +1,15 @@
 import { Mesh, RingGeometry } from 'three';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { hullScale } from './scale.mjs';
+import { shoulder } from './section.mjs';
+import { banks, bore, length, potable, radius, tankOffsetX, tankOffsetY } from './freshwaterLayout.mjs';
 
-export const banks = [
-  { side:-1, stationM:120 },
-  { side:1, stationM:135 },
-  { side:-1, stationM:151 },
-  { side:1, stationM:167 },
-];
-
-// Nominal capacity of the straight bores, excluding the dished ends.
-const bore = 1.08, length = 9, radius = 1.14;
-export const bankLitres = Math.round(4*Math.PI*bore**2*length*1000);
+export { banks, bankLitres } from './freshwaterLayout.mjs';
+const sides = [-1,1];
+const centerBand = -.23;
+const bands = [-3.68,centerBand,3.68];
+const roof = (shoulder.y-.9)*hullScale;
 
 function finish(name,hex) {
   const paint = material('plate').clone();
@@ -50,7 +48,7 @@ function vessel(g,x,y,z) {
 
   // Three load bands seat in the transverse frames. The middle band ends
   // just aft of the cut so its flange and individual fasteners stay visible.
-  for (const d of [-3.68,-.23,3.68]) {
+  for (const d of bands) {
     drum(g,'steel',x,y,z+d,1.22,.34,24,1.22,true);
     ring(rim,material('edge'),d+.17);
     ring(rim,material('plate'),d-.17);
@@ -69,85 +67,94 @@ function vessel(g,x,y,z) {
   }
 }
 
-function cradle(g,s,z) {
-  for (const x of [6.23,12.17]) {
-    for (const y of [26.09,32.78]) {
-      block(g,'steel',s*x,y,z,.24,.24,10.37);
-      for (const d of [-3.68,3.68]) block(g,'plate',s*x,y,z+d,.389,.47,.49);
-    }
+// Each band bears on a transverse frame suspended from the inner face
+// of the shoulder plate. Leave the central frame open for the valves.
+function cradle(g,x,y,z) {
+  // Lift the lower rail clear of the branch running under the cradle.
+  const bottom = y-2.7, top = y+2.8, span = top-bottom, half = 2.88;
+  const rise = roof-top;
+  for (const side of sides) {
+    for (const rail of [bottom,top]) block(g,'steel',x+side*half,rail,z,.2,.2,10.37);
   }
-  for (const d of [-3.68,-.23,3.68]) {
-    for (const x of [6.23,12.17]) {
-      block(g,'plate',s*x,29.43,z+d,.198,6.59,.314);
-      const u = x<9 ? 6.36 : 12.04;
-      for (const y of [27.94,31.12]) block(g,'steel',s*u,y,z+d,.252,.876,.257);
-    }
-    for (const y of [26.09,32.78]) {
-      block(g,'edge',s*9.2,y,z+d,5.93,.169,.16);
-      for (const sign of [-1,1]) {
-        const face = y>29 ? 1 : -1;
-        block(g,'plate',s*(9.2+sign*2.64),y-face*.336,z+d,.973,.132,.118,s*sign*face*Math.PI/4);
+  for (const d of bands) {
+    const at = z+d;
+    for (const rail of [bottom,top]) block(g,'edge',x,rail,at,2*half,.17,.16);
+    for (const side of sides) {
+      const u = x+side*half;
+      block(g,'plate',u,bottom+span/2,at,.2,span,.314);
+      for (const rail of [bottom,top]) block(g,'plate',u,rail,at,.32,.32,.36);
+      for (const row of sides) {
+        block(g,'steel',x+side*2.73,y+row*tankOffsetY,at,.18,.72,.257);
+        block(g,'steel',x+side*tankOffsetX,y+row*2.64,at,.61,.2,.26);
       }
+      block(g,'plate',x+side*2.58,top+rise/2,at,.3,rise,.28);
+      block(g,'steel',x+side*2.58,roof-.052,at,.72,.104,.61);
     }
-    if (d!==-.23) {
-      block(g,'slate',s*9.2,29.53,z+d,.22,6.66,.302);
-      block(g,'slate',s*9.2,29.53,z+d,5.92,.215,.302);
-      for (const y of [27.94,31.12]) block(g,'steel',s*9.2,y,z+d,.87,.79,.293);
+    if (d!==centerBand) {
+      block(g,'slate',x,bottom+span/2,at,.22,span,.302);
+      block(g,'slate',x,y,at,2*half,.22,.302);
+      for (const sign of sides) {
+        block(g,'steel',x,y+sign*tankOffsetY,at,.65,.63,.293);
+        block(g,'steel',x+sign*tankOffsetX,y,at,.63,.31,.293);
+      }
     }
   }
 }
 
-function manifold(g,s,z) {
+function manifold(g,x,y,z) {
   const header = z-.415;
-  function pipe(x,y,r,h,axis,paint=liner,at=header) {
-    const tube = drum(g,'steel',s*x,y,at,r,h,12);
+  function pipe(u,v,r,h,axis,paint=liner,level=header) {
+    const tube = drum(g,'steel',u,v,level,r,h,12);
     tube.material = paint;
     if (axis==='x') tube.rotation.y=Math.PI/2;
     if (axis==='y') tube.rotation.x=-Math.PI/2;
   }
-  const steel=material('steel'), edge=material('edge');
-  // Paired service valves intercept the individual vessel taps.
-  pipe(9.2,29.53,.122,3.14,'x');
-  for (const x of [7.63,10.77]) {
-    pipe(x,29.53,.088,1.1,'y');
-    for (const sign of [-1,1]) {
-      pipe(x,29.53+sign*.387,.148,.116,'y',edge);
-      pipe(x,29.53+sign*.273,.112,.093,'y',steel);
-    }
-    drum(g,'steel',s*x,29.53,z-.313,.248,.321,16);
-    drum(g,'oxide',s*x,29.53,z-.151,.202,.087,16);
-    block(g,'cream',s*x,29.53,z-.085,.307,.052,.048,Math.PI/4);
-    drum(g,'slate',s*x,29.53,z-.068,.061,.065,8);
+  const edge=material('edge');
+  // Each valve isolates a pair of tanks. Offset the handles inboard
+  // to leave both rows of barrel flanges clear.
+  pipe(x,y,.099,2*tankOffsetX,'x');
+  for (const side of sides) {
+    // Set the taps aft of the central band so they enter the jackets
+    // without piercing the load-bearing flanges.
+    const tap = x+side*tankOffsetX, u = x+side*.98;
+    pipe(tap,y,.088,.68,'y',liner,header-.16);
+    pipe(tap,y,.088,.16,'z',liner,header-.08);
+    pipe(x+side*1.23,y,.127,.111,'x',edge);
+    drum(g,'steel',u,y,z-.313,.188,.321,16);
+    drum(g,'oxide',u,y,z-.151,.156,.087,16);
+    block(g,'cream',u,y,z-.085,.256,.047,.048,Math.PI/4);
+    drum(g,'slate',u,y,z-.068,.057,.065,8);
   }
 
   // Mechanical pressure dial, with the stem on the bank side of the union.
-  drum(g,'slate',s*9.2,29.53,z-.332,.478,.46,24);
-  drum(g,'edge',s*9.2,29.53,z-.147,.441,.111,24);
-  drum(g,'cream',s*9.2,29.53,z-.103,.378,.056,24);
+  drum(g,'slate',x,y,z-.332,.478,.46,24);
+  drum(g,'edge',x,y,z-.147,.441,.111,24);
+  drum(g,'cream',x,y,z-.103,.378,.056,24);
   for (let i=-6;i<=6;i++) {
     const a=i*.349;
-    block(g,i>=5?'oxide':'black',s*9.2+.32*Math.sin(a),29.53+.32*Math.cos(a),
+    block(g,i>=5?'oxide':'black',x+.32*Math.sin(a),y+.32*Math.cos(a),
       z-.064,.023,i%2?.052:.09,.027,-a);
   }
-  block(g,'black',s*9.2+.061,29.621,z-.047,.034,.286,.033,-.596);
-  drum(g,'oxide',s*9.2,29.53,z-.038,.066,.058,12);
+  block(g,'black',x+.061,y+.091,z-.047,.034,.286,.033,-.596);
+  drum(g,'oxide',x,y,z-.044,.066,.07,12);
 
-  // Bring the transfer line forward through the bottom rail to the
-  // transverse branch. The mating cuff in airDistribution ends at y=25.75.
-  pipe(9.2,27.955,.115,3.15,'y',jacket);
-  for (const y of [26.82,28.69]) pipe(9.2,y,.161,.135,'y',edge);
-  pipe(8.23,26.38,.101,1.94,'x',jacket);
-  block(g,'steel',s*9.2,26.38,header,.292,.304,.292);
-  pipe(7.26,26.38,.115,.522,'z',steel,z-.207);
-  pipe(7.26,26.065,.079,.63,'y',jacket,z);
-  pipe(7.26,25.91,.14,.183,'y',edge,z);
+  // Turn forward between the lower barrels to clear the bottom rail.
+  // The branch in airDistribution lands on the same transverse plane.
+  const turn = y-2.24;
+  pipe(x,(y+turn)/2,.115,y-turn,'y',jacket);
+  for (const v of [y-.73,y-1.93]) pipe(x,v,.161,.135,'y',edge);
+  pipe(x,turn,.113,z-header,'z',jacket,(z+header)/2);
+  pipe(x,(turn+potable.y)/2,potable.radius,turn-potable.y,'y',jacket,z);
+  pipe(x,turn-.16,.117,.096,'y',edge,z);
 }
 
 export function freshwater(g) {
-  for (const {side,stationM} of banks) {
+  for (const {x,y,stationM} of banks) {
     const z = stationM-layout.deckOffsetM;
-    for (const x of [7.63,10.77]) for (const y of [27.94,31.12]) vessel(g,side*x,y,z);
-    cradle(g,side,z);
-    manifold(g,side,z);
+    for (const col of sides) for (const row of sides) {
+      vessel(g,x+col*tankOffsetX,y+row*tankOffsetY,z);
+    }
+    cradle(g,x,y,z);
+    manifold(g,x,y,z);
   }
 }

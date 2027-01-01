@@ -2,7 +2,8 @@ import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   Shape, ShapeGeometry, SRGBColorSpace, Vector2,
 } from 'three';
-import type { CarrierDeck } from './carrierDeck';
+import { chariotIndex, type CarrierDeck } from './carrierDeck';
+import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { localLevels } from '../../../../../backend/shipyard/Martian/assault-carrier/airDistribution.mjs';
 import { flankLifts } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
@@ -191,12 +192,26 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
       if (i) p.fillRect(x-22,0,22,p.canvas.height);
     }
   }
-  function show(deck:CarrierDeck,walk:boolean) {
+  function show(deck:CarrierDeck,walk:boolean,docked:boolean) {
     clear();
     if (!walk) return;
     const back = Math.PI, teal = '#6adeca', blue = '#72b5eb';
     const quarters = deck.name === 'Crew quarters' || deck.name === 'Watch quarters';
     const banks = aftBanks[deck.id];
+    const berth = chariotIndex(deck);
+    if (berth >= 0) {
+      const number = '0' + (berth+1);
+      const header = deck.z + marineHall.gateHead + .19;
+      label('MARINE HALL   /   CHARIOT',number,0,-14.56,header,2.73,.25,back);
+      label(deck.name.toUpperCase() + '   /   LIFTS',deck.id,0,marineHall.innerY-.01,header,2.73,.25);
+      label(docked ? 'CHARIOT   /   BOARDING' : 'GATE SEALED',number,
+        0,-28.67,deck.z+2.96,4.66,.48,back,docked ? teal : '#ff674c');
+      for (const s of [-1,1]) {
+        const task = deck.id === 'D09' ? 'RAPPEL DRILLS' : deck.id === 'D13' ? 'GOLIATH SERVICE'
+          : s < 0 ? 'STRETCHER DRILLS' : 'PALLET LOADING';
+        label(task,s<0 ? 'A' : 'B',s*11.1,-24.54,deck.z+2.97,6.04,.46,back,blue);
+      }
+    }
     if (banks) {
       lanes.position.z = deck.z+.009;
       root.add(lanes);
@@ -224,9 +239,6 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
         label('LAUNDRY   /   LINEN',deck.id,s*18.433,5.72,deck.z+2.608,2.79,.275,inward,teal);
       }
       const bank = s>0 ? '01' : '02';
-      if (s>0 && (deck.id==='D13' || deck.id==='D17')) {
-        label('CHARIOT    /    TRANSFER', deck.id==='D13'?'02':'01',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);
-      }
       switch (deck.id) {
         case 'D01': {
           const { receiver:r, tracking:t } = avionicsPanels;
@@ -276,6 +288,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           const recon = deck.id === 'D13' && s>0;
           const number = (n:number) => String(n).padStart(2,'0');
           if (deck.id === 'D13') {
+            label(s>0?'HELMET SEAL TEST':'MAG BOOT PULL TEST',line,s*10.7,-2.717,deck.z+2.191,2.53,.124,0,teal);
             label('MARINE PREP   /   '+(s>0?'01–06':'07–12'),line,s*5.59,-4.85,deck.z+3.12,3.69,.35,inward);
             for (const i of [0,1]) {
               label('GOLIATH   /   PREP',number(i+(s>0?1:3)),s*12.575,-3.34-1.8*i,deck.z+2.95,1.54,.22,inward,teal);
@@ -309,10 +322,9 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
             label('COMMS   /   DAMAGE CONTROL','STB',10.4,-2.122,deck.z+2.533,2.04,.202,0,blue);
             label('COMMUNICATIONS',deck.id,10.4,9.495,deck.z+2.73,3.32,.28,0,blue);
             label('DAMAGE CONTROL',deck.id,16.895,6.4,deck.z+2.73,3.32,.28,-Math.PI/2);
-            label('TRANSFER ONLY','03',0,-4.648,deck.z+2.533,2.04,.202,back);
+            label('CHARIOT   /   MARINE HALL','03',0,-4.648,deck.z+2.533,2.04,.202,back);
             label('FLIGHT DIRECTOR','03',x,y+6.465,z+2.275,2.2,.22,0,teal);
             label('FLIGHT CONTROL',deck.id,x,y+13.25,z+5.36,4.2,.39);
-            label('CHARIOT    /    TRANSFER','03',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);
           }
           break;
         }

@@ -2,6 +2,8 @@ import { Box3, Group, Mesh, Vector3 } from 'three';
 import { makeDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/model.mjs';
 import { carrierDecks, commandDeck, flankLifts, isAftDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { dorsalRoom, hasDorsal } from '../../../../../backend/shipyard/Martian/assault-carrier/dorsalLayout.mjs';
+import { marineHall, marineHallDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
+import { cabinLayout, embarkedCabin } from '../../../../../backend/shipyard/Martian/assault-carrier/embarkedCabin.mjs';
 import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/aftHull.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { Crew, type Obstacle } from './crew';
@@ -119,7 +121,7 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Armor', x:5.27, y:5.88, yaw:.47, pitch:-.11 },
     { name:'Goliath', x:9.04, y:5.51, yaw:1.28, pitch:-.12 },
     { name:'Prep', x:7.58, y:-3.52, yaw:-.76, pitch:-.065 },
-    { name:'Boarding', x:.62, y:-7.4, yaw:-1.66, pitch:.055 },
+    { name:'Test bench', x:10.7, y:-3.58, yaw:Math.PI/2, pitch:-.17 },
   ],
   D14: watchStations,
   D15: watchStations,
@@ -149,7 +151,19 @@ export const walkStations: Record<string, Station[]> = {
   D25: serviceStations('Returns','Decontamination'),
 };
 
+// Berths are numbered from stern to bow, opposite the deck directory.
+export function chariotIndex(deck:CarrierDeck) {
+  return marineHallDecks.indexOf(deck.z);
+}
+
 for (const deck of carrierDecks) {
+  if (chariotIndex(deck) >= 0) walkStations[deck.id] = [
+    ...walkStations[deck.id],
+    { name:'Boarding', x:0, y:-7.4, yaw:-Math.PI/2, pitch:-.025 },
+    { name:'Hall', x:0, y:-18, yaw:-Math.PI/2, pitch:-.055 },
+    { name:'Exercises', x:-7.25, y:-19.75, yaw:-2.37, pitch:deck===commandDeck ? .17 : -.18 },
+    { name:'Chariot', x:0, y:cabinLayout.aftDoorY-.85, yaw:-Math.PI/2, pitch:-.09 },
+  ];
   if (hasDorsal(deck.z)) walkStations[deck.id] = [
     ...walkStations[deck.id],
     { name:'Spine', x:0, y:dorsalRoom.shoulder+1.05, yaw:Math.PI/2, pitch:-.1 },
@@ -158,6 +172,15 @@ for (const deck of carrierDecks) {
 
 export function boardingDeck(number: number) {
   return carrierDecks[number - 1] ?? commandDeck;
+}
+
+// Handles saved Walk links and station resets after a launch or loss.
+export function resolveStation(deck:CarrierDeck, station:WalkStart, docked:boolean):WalkStart {
+  const stops = walkStations[deck.id];
+  if (!docked && typeof station === 'number' && stops[station]?.name === 'Chariot') {
+    return stops.findIndex(stop => stop.name === 'Hall');
+  }
+  return station;
 }
 
 // Seal every edge of the pressure outline, including the two closed car
@@ -196,7 +219,10 @@ export function carrierInterior() {
       // Transform the vertices to avoid projecting their bounds into the room.
       box.setFromObject(part, true);
       const { min, max } = box;
-      if (min.x >= 19.99 || max.x <= -19.99 || max.y <= -14.89) return;
+      // Keep the full ventral hall and its apron, but exclude machinery
+      // and adjacent trainer spaces outside the pressure envelope.
+      const hall = part.parent?.name === 'Chariot ready rooms';
+      if (min.x >= 19.99 || max.x <= -19.99 || (!hall && max.y <= marineHall.innerY)) return;
       // Only the new pressure sleeve and its fittings are walkable beyond
       // the original dorsal wall. The surrounding machinery stays outside.
       if (min.y >= 14.89 && part.parent?.name !== 'Pressure decks and lift'
@@ -209,6 +235,7 @@ export function carrierInterior() {
       for (const [deck, solids] of obstacles) {
         // Ignore floor stripes, step-height platforms and the ceiling slab.
         if (max.z <= deck.z + .2 || min.z >= deck.z + deck.height - slab - .001) continue;
+        if (hall && chariotIndex(deck) < 0) continue;
         // An outside vessel's bounding box can extend through a corner
         // of the cross even when its curved liner clears the bulkhead.
         const aft = isAftDeck(deck);
@@ -217,7 +244,7 @@ export function carrierInterior() {
           x:(min.x + max.x)/2, y:(min.y + max.y)/2,
           hx:(angle ? part.scale.x : max.x - min.x)/2, hy:(angle ? part.scale.y : max.y - min.y)/2,
           angle, minZ:min.z - deck.z,
-          maxZ:aft || deck === commandDeck || deck.id === 'D01' ? max.z - deck.z : undefined,
+          maxZ:aft || hall || deck === commandDeck || deck.id === 'D01' ? max.z - deck.z : undefined,
         });
       }
     });
@@ -242,18 +269,26 @@ export function carrierInterior() {
   const armory = root.getObjectByName('D13')!;
   for (const rack of racks.values()) armory.add(rack);
 
-  function enter(deck: CarrierDeck, station:WalkStart = 0, boots = true) {
-    // The modeled bulkheads bound the deck, including both bevels.
-    const crew = new Crew(obstacles.get(deck)!, 0, {
+  // All three berths meet the same sill in local deck coordinates.
+  // The ramp leaves with the craft, so close the gate at the hall end.
+  const { root:cabin, obstacles:cabinSolids } = embarkedCabin();
+  const { dockY, dockHalf, wall } = marineHall;
+  const closedGate = { x:0, y:dockY+wall/2, hx:dockHalf, hy:wall/2, angle:0 };
+
+  function enter(deck: CarrierDeck, station:WalkStart = 0, boots = true, docked = true) {
+    let solids = obstacles.get(deck)!;
+    if (chariotIndex(deck) >= 0) solids = solids.concat(docked ? cabinSolids : closedGate);
+    const crew = new Crew(solids, 0, {
       radius: Infinity, ceiling: deck.height - slab, boots,
       terrace:deck === commandDeck ? watchPlatform : undefined,
     });
+    station = resolveStation(deck,station,docked);
     const stops = walkStations[deck.id];
     const { x,y,z=0,yaw,pitch }:Station = typeof station === 'number' ? stops[station] ?? stops[0] : station;
     crew.position.set(x,y,crew.eyeHeight + z);
     return { crew, yaw, pitch };
   }
-  return { root, flightScreens, enter, obstacles, racks };
+  return { root, cabin, flightScreens, enter, obstacles, racks };
 }
 
 // Access the service clamps from the aisle, never through the rear panels.

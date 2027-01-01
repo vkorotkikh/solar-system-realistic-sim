@@ -115,27 +115,29 @@ dt{font-size:11px}
           <path d="M-2 66H2" stroke="#ff5b4d" stroke-width="2"/>
         </g>
         <g id="boat" transform="translate(0 196.6) scale(.754717)"><use href="#boatHull"/></g>
+        <path id="dockSeal" d="M-6 190H6V197H-6Z"/>
       </defs>
       <path fill="url(#grid)" d="M0 0H640V286H0Z"/>
       <g stroke="#afcad3" fill="#284759" stroke-linejoin="round" stroke-width="1.2">
         <path d="M118 90H169L207 63H258L294 80H492L519 62H569L610 94L620 112V154L571 190H195L168 171H118Z"/>
         <path d="M304 79V53H418L453 69V79ZM348 53V43H406V53M462 79L496 56H552V66" fill="#365568"/>
         <path d="M177 86H576L586 102L565 172H177Z" fill="#183140"/>
-        <path d="M198 82H274V178H198Z" fill="#0d2433"/>
+        <path d="M183 82H259V97H274V163H259V178H183Z" fill="#0d2433"/>
         <path id="serviceDecks"/>
+        <path d="M257 103.6H272V112H276M257 156.4H272V148H276" fill="none" stroke="#a7d7e5"/>
         <path d="M278 97H441V163H278ZM441 97H457V163H441ZM457 97H473V163H457Z" fill="url(#decks)"/>
         <path d="M476 79V184M482 79V184M276 84V190" stroke="#f48955" stroke-width="4"/>
         <path d="M493 95H529V163H493ZM555 95H577L568 163H555Z" fill="url(#fins)"/>
         <use href="#engine" y="-55.5"/><use href="#engine" y="55.5"/><use href="#engine"/>
         <g id="tanks" fill="#41999f" stroke="#a7d7e5"/>
         <g id="rings" stroke="#ffae7c" fill="#b35832"/>
-        <path d="M302 190H314V197H302ZM338 190H350V197H338ZM374 190H386V197H374Z"/>
-        <use href="#boat" x="308" id="lander1"/><use href="#boat" x="344" id="lander2"/><use href="#boat" x="380" id="lander3"/>
+        <use href="#dockSeal" x="311.125"/><use href="#dockSeal" x="347.351"/><use href="#dockSeal" x="383.577"/>
+        <use href="#boat" x="311.125" id="lander1"/><use href="#boat" x="347.351" id="lander2"/><use href="#boat" x="383.577" id="lander3"/>
         <path d="M401 190V233H465L482 190Z" fill="#183140"/>
         <use id="spare" href="#boatHull" transform="translate(457 218.3) rotate(90) scale(-.754717 .754717)"/>
         <path d="M10 130H630" stroke-dasharray="7 6"/>
-        <g id="datum" stroke="#ffae7c" transform="translate(265.6 128.3)"><circle r="9" fill="#102331" stroke-width="3"/><circle r="3" fill="#ffae7c"/></g>
-        <path d="M20 264V275M20 270H266M374 270H620M620 264V275M92 65V25H124M236 87V25H189M428 94V25H388" fill="none"/>
+        <g id="datum" stroke="#ffae7c" transform="translate(258.095 128.23)"><circle r="9" fill="#102331" stroke-width="3"/><circle r="3" fill="#ffae7c"/></g>
+        <path d="M20 264V275M20 270H266M374 270H620M620 264V275M92 65V25H124M221 87V25H189M428 94V25H388" fill="none"/>
       </g>
       <g fill="#d3e2ea"><text x="133" y="30">CO₂</text><text x="338" y="30">CREW</text><text x="320" y="275" text-anchor="middle">265 m</text></g>
     </svg>
@@ -191,7 +193,9 @@ dt{font-size:11px}
 <section id="mass">
   <h2><small>02 /</small>Mass and thrust</h2>
   <p>The 88,000 t dry mass includes three launchable dropships, a stowed spare and twelve breaching pods. The <span id="manifest"></span> add <span id="personnel"></span> t with their equipment. With all four boats and full tanks, departure mass is <strong><span id="departureMass"></span> t</strong>.</p>
-  <p>Four <a href="index.html#section/tanks">main tanks</a> flank the five service decks D21–D25. These tanks and four nacelle buffers carry <span id="capacity"></span> t of chilled CO₂. The buffers hold <span id="buffers"></span> t of that total. The pumps draw from each tank in proportion to its capacity, keeping all eight at the same fill percentage. The fluid settles aft under thrust.</p>
+  <p>The dry mass includes 527.7 t of <a href="index.html#section/water">fresh water</a>. The four banks sit beside engineering, the Marine deck, command and the crew quarters. The flight model keeps that load fixed during a burn.</p>
+  <p>Four <a href="index.html#section/tanks">main tanks</a> sit just ahead of the drives, 72.875 to 104.675 m from the stern. They flank D22–D25. Their lines pass D21 on the way to the pumps on D20.</p>
+  <p>The simulator assumes 1,000 kg of chilled CO₂ per cubic metre of gross tank volume. That gives <span id="capacity"></span> t at full load, including <span id="buffers"></span> t in the four <a href="index.html#section/buffers">nacelle buffers</a>. The pumps draw from each tank in proportion to its capacity, keeping all eight at the same fill percentage. The fluid settles aft under thrust.</p>
   <p>The orange ring on the <a href="#top">side section</a> marks the final center of mass. At these settings it lies <strong><span id="com"></span> m forward of the stern</strong>, with a dorsal coordinate of <strong><span id="dorsal"></span> m</strong>. Launching the forward dropship shifts the balance farther aft than launching the rear one.</p>
   <h3>Why thrust falls at constant g</h3>
   <p>Four 2.4 GN drives share the load. At 8 g the controller asks for 78.4532 m/s². Multiplying by the full departure mass gives <span id="departureThrust"></span> GN. As CO₂ leaves the tanks, the ship needs less force. The command ceiling stays at 8 g.</p>
@@ -223,10 +227,11 @@ dt{font-size:11px}
 </section>
 <section id="launch">
   <h2><small>04 /</small>Launching</h2>
-  <p>Open the <a href="index.html#bay">ventral bay</a> to see the cradles at 127.2, 143.1 and 159 m from the stern. In flight, disengage the pilot and coast. Wait for a pointing error below 0.035 radians and a rotation rate below 0.0015 rad/s.</p>
+  <p>Open the <a href="index.html#bay">ventral bay</a> to see the cradles at 128.58, 144.58 and 160.58 m from the stern. Each Marine staging hall gives the crew a level walk from <a href="index.html#section/ready1">D17</a>, <a href="index.html#section/ready">D13</a> or <a href="index.html#section/ready3">D09</a> across the ramp into the docked cabin.</p>
+  <p>In flight, disengage the pilot and coast. Wait for a pointing error below 0.035 radians and a rotation rate below 0.0015 rad/s.</p>
   <p>For balance and rotational inertia, the simulator treats each 22 m dropship as a uniform box 17.6 m wide and 8.83 m high with its roof cannon stowed. Each launchable boat sits 11 m below its docking seal, 40.415 m below the carrier’s axis. The spare lies nose forward in a separate cradle and can only be removed at a shipyard.</p>
   <p>Each uncrewed test launch removes a fixed 300 t, including the boat’s equipment and propellant. All 550 people stay aboard Scirocco. The seating plan illustrates a possible mission load.</p>
-  <p>At release the boat keeps the velocity of its berth, including the effect of hull rotation. The ramp faces the boarding tube. The launcher pushes the boat stern-first with 450 kN for four seconds. At 1.5 m/s² it travels 12 m along the guides and leaves at 6 m/s. Seven seconds of coasting bring travel to 54 m before accounting for the carrier’s recoil. The boat’s engines stay off.</p>
+  <p>At release the boat keeps the velocity of its berth, including the effect of hull rotation. The launcher pushes the boat stern-first with 450 kN for four seconds. At 1.5 m/s² it travels 12 m along the guides and leaves at 6 m/s. Seven seconds of coasting bring travel to 54 m before accounting for the carrier’s recoil. The boat’s engines stay off.</p>
   <p>During a normal departure, steering, thrust and the next launch stay locked for at least eleven seconds. The boat must still be moving outward, with enough room to turn and stay a full boat length clear of the bay sill. A surface impact ends the launch sequence early. The calculator starts after clearance and lets you compare any combination of berths.</p>
 </section>
 <section id="return">

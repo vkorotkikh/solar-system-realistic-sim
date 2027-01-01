@@ -3,7 +3,6 @@ import { bay } from './boardingBay.mjs';
 import { carrierDecks, flankLifts } from './deckTour.mjs';
 import { dorsalRoom, hasDorsal } from './dorsalLayout.mjs';
 import { dorsalRun } from './dorsalPlant.mjs';
-import { inspectionCuts } from './inspections.mjs';
 import { powerTaps } from './powerFeeds.mjs';
 import { reserveBanks } from './reservePower.mjs';
 import { hullScale } from './scale.mjs';
@@ -29,7 +28,7 @@ import { avionicsPanels } from './operations.mjs';
 // Sight the starboard vessel aft of D25, where no pressure room hides it.
 const [tankX,tankY] = layout.tankAxes[0];
 const propellant = ['CO₂ propellant',(tankX-layout.tankRadiusM)*hullScale,tankY*hullScale,
-  (layout.tankAftM+4)*hullScale,'Four hull-mounted tanks feed the drives. Five service decks fit between them.','section/tanks'];
+  (layout.tankAftM+4)*hullScale,'Four hull-mounted tanks feed the drives. Four decks sit between the tanks and D21 sits between the feeds.','section/tanks'];
 const cableX = dorsalRun.x*hullScale;
 const cableY = dorsalRun.y*hullScale;
 const cableTop = (dorsalRun.y+dorsalRun.height/2)*hullScale;
@@ -45,7 +44,7 @@ const overview = [
   ['Main drives',0,layout.nozzles[1][1]*hullScale,12,'Four drives surround the central thrust frame.','propulsion'],
   propellant,
   ['Cable runs',cableX-dorsalRun.width*hullScale/2,cableY,130,'Two narrow covered runs follow the dorsal hull liner to the light magazines.','section/cables'],
-  ['Fresh water',0,26.85,banks[3].stationM,'Four banks of drinking water cylinders alternate between port and starboard along the spine.','section/water'],
+  ['Fresh water',16.08,20.6,banks[2].stationM+1,'Separate drinking water banks serve engineering, Marines, command and crew quarters.','section/water'],
   ['Bridge / CIC',0,8,center(9),'The armored command capsule sits at 158 m. D09 also houses communications, damage control and local reserves for D08–D10.','plan/D09'],
   ['Air filtration',0,10,center(8),'D08 processes air and water. D09 holds local reserves and D22 stores spare filters.','section/filters'],
   ['Spine magazines',0,30,188,'Two shielded racks hold 48 light reloads above the pressure hull.','section/spine'],
@@ -56,7 +55,7 @@ const overview = [
   ['Emergency power',15.25,16.33,backup.z+layout.deckOffsetM,'Battery packs serve engineering on D20, boarding on D13, life support on D08 and avionics on D01.','section/reserve'],
   ['Engineering',0,-8,center(20),'Drive controls and catwalks overlook the pumps at the tank heads.','plan/D20'],
   ['Chariot bay',0,-39,berth(1),'Three active landers dock with their forward ramps against the ship. A fourth is stowed ahead of the berths.','boat'],
-  ['Marine prep',0,-6,center(13),'The side rooms and pressure sleeve connect D13 to Chariot 02.','section/prep'],
+  ['Marine prep',0,-6,center(13),'Force Recon prepares in the D13 hall and boards Chariot 02 on the same level.','section/prep'],
   ['Trainer bay',0,bay.offsetY,pit+2*bay.pitch,'The mock ship stands on three levels over a service pit at D08.','trainer/hull'],
   ['Repair depot',0,-17.62,195,'Hull patches and telescoping shores occupy the space forward of the trainer.','section/repairs'],
   ['Magazines',0,0,215,'The reload racks sit below the main launch tubes.','section/ammo'],
@@ -66,18 +65,18 @@ const systems = [
   ['Dorsal truss',5.03,31.87,103.35,'Diagonal braces support the roof above the cable runs.','section/cables'],
   ['Dorsal stores',1.98,29.2,carrierDecks[18].stationM+2.4,'Four passages on D14, D15, D18 and D19 lead into the spine. Each room holds 18 cases and a cable bench.','plan/D19'],
   ['Air risers',0,18,148,'Ducts behind the deck grilles supply fresh air and carry return air.','section/air'],
-  ['Fresh water',0,26.85,banks[3].stationM,'The drinking water mains draw from four separate banks of teal cylinders.','section/water'],
+  ['Fresh water',16.08,20.6,banks[2].stationM+1,'The drinking water mains draw from four separate banks of teal cylinders.','section/water'],
   ['Lift shaft',0,0,center(11),'The central crew lift, port crew lift and starboard freight lift serve all '+carrierDecks.length+' decks.','section/flanks'],
   ['Deck slabs',0,7,carrierDecks[6].stationM-.12,'Each floor rests on a 0.24 m slab. Extra lift seals at D07 separate the crew services and command pressure zones.','plan/D07'],
   ['Light reloads',0,30,188,'The aft magazine holds 30 rounds and the forward magazine holds 18.','section/spine'],
   ['Transfer hoist',0,26,203.5,'The vertical guide joins the spine magazine to the light launcher feed.','section/spine'],
   ['Hull girders',26.6855,-25.2545,147,'Girders follow both flanks and the keel. Cross ties connect them to the pressure hull saddles and outer stringers.','section/flanks'],
-  ['Keel cooling',0,-22,99.5,'Four pairs of cooling banks serve the keel. Each pump circulates coolant through three plate heat exchangers.','section/cooling'],
-  ['Aft decks',3.5,8.9,center(23),'Five service decks fit between the CO₂ tanks. D23 holds the breakers for switching between reactor feeds.','plan/D23'],
+  ['Keel cooling',0,-22,93,'Four pairs of cooling banks serve the keel. Each pump circulates coolant through three plate heat exchangers.','section/cooling'],
+  ['Aft decks',3.5,8.9,center(23),'Five decks share the space between the tanks and their pipes. D23 holds the breakers for switching between reactor feeds.','plan/D23'],
   ['Repair stores',3.1,-8.9,center(21),'D21 holds hull patches and shoring jacks below the D20 pumps. The freight lift connects the stores to the workshop.','plan/D21'],
   ['Stores',0,-8,center(19),'The crane lanes serve pallet stacks, cold stores and the machine shop.','plan/D19'],
-  ...[0,1,2].map(i=>['Chariot 0'+(i+1)+' tube',0,-22,berth(i),
-    'The pressure sleeve joins '+['D17','D13','D09'][i]+' to the ramp through two ready rooms.',i===1 ? 'section/ready' : 'section/ready'+(i+1)]),
+  ...[0,1,2].map(i=>['Chariot 0'+(i+1)+' hall',0,-20,carrierDecks[16-4*i].stationM-.12,
+    'Walk from '+['D17','D13','D09'][i]+' across the hall and straight into the cabin.',i===1 ? 'section/ready' : 'section/ready'+(i+1)]),
   ['Reserve Chariot',...layout.reserveChariotM,'A fourth lander rides in a closed fairing forward of the active berths. A shipyard crew must remove it.','section/spare'],
   ['Service pit',0,bay.offsetY,pit+2,'This is the space under the boarding pod and its gangway.','trainer/hull'],
   ['Forward stores',0,-16.83,208.5,'Hoists serve the reload workshop and 48 reserve cases.','section/stores'],
@@ -86,26 +85,7 @@ const systems = [
 
 export const landmarks = { ...aft, ...air, ...bow, ...command, ...common, ...engineering, ...fuel,
   ...marines, ...power, ...quarters, ...spine, ...trainer, ...water, section:overview, systems };
-landmarks['section/water'] = banks.map(({side,stationM},i) => [
-  'W0'+(i+1)+' · '+(side<0?'Port':'Starboard'),side*7.63,32.26,stationM,
-  'Freshwater reserve at '+stationM+' m from the stern. Four cylinders connect to a shared manifold.','section/water'+(i+1),
-]);
-landmarks['section/water'].push(['Cable runs',cableX,cableTop,151,
-  'Two narrow trays protect cables along the hull beneath the freshwater banks.','section/cables']);
-for (const i of [0,2]) {
-  // The 15.9 m berth pitch puts the first hatch and armor 10 cm beyond
-  // the inspection plane. Mark their exposed edges at the cut instead.
-  const key = 'ready'+(i+1);
-  const [cut] = inspectionCuts[key];
-  landmarks['section/'+key] = spine['section/ready'].map(([name,x,y,z,detail])=>[
-    name.replace('D13', i ? 'D09':'D17'),x,y,Math.min(cut,z+berth(i)-berth(1)),
-    detail.replace('Chariot 02','Chariot 0'+(i+1))
-      .replace('Marine prep',i ? 'the bridge deck' : 'the watch quarters'),
-  ]);
-}
 landmarks['section/cables'] = [
-  ['W01 · Port',-7.63,31.12,125.2,'Four freshwater cylinders form the aft port reserve.','section/water1'],
-  ['W02 · Starboard',7.63,31.12,135,'Four freshwater cylinders form the aft starboard reserve.','section/water2'],
   ['Dorsal truss',-5.03,31.87,135.15,'Diagonal members brace the roof against the lower spine.'],
   ['D15 stores',2.58,29.23,136,'Two racks beside the workbench hold sealed cases. A passage leads to the D15 watch quarters.','plan/D15'],
   ['Cable bench',0,31.7,135.068,'The bench faces the dorsal wall between the two storage racks.','plan/D15'],
@@ -187,9 +167,10 @@ export function sectionLabels(container, assembly, toolbar) {
     container.hidden = toggle.ariaPressed !== 'true' || !labels.length;
     if (container.hidden) { key.hidden = true; return; }
     const profile = mode==='section' || mode==='boat' || mode==='stack' || mode==='section/water';
-    const topBottom = profile && w>=h;
+    const route = mode?.startsWith('section/board');
+    const topBottom = (profile || route) && w>=h;
     const deckIndex = mode==='stack' || (mode==='section' && layer.value==='decks');
-    const compact = topBottom ? w < (deckIndex ? 680 : labels.length*59) || h<300 : w<720 || h<labels.length*19+90;
+    const compact = h<300 || (route && w<680) || (topBottom ? w < (deckIndex ? 680 : labels.length*59) : w<810 || h<labels.length*19+90);
     key.hidden = !compact;
     const visible = [];
     for (const item of labels) {
@@ -206,7 +187,14 @@ export function sectionLabels(container, assembly, toolbar) {
       if (!hidden) visible.push(item);
     }
     const along = topBottom?'px':'py', cross = topBottom?'py':'px';
-    visible.sort((a,b)=>a[cross]-b[cross]);
+    // Route landmarks follow the same centerline. Alternate the leaders
+    // above and below it to leave the route itself clear.
+    if (route && topBottom) {
+      visible.sort((a,b) => a.px-b.px);
+      const bottom = visible.filter((_,i) => i%2);
+      const top = visible.filter((_,i) => !(i%2));
+      visible.splice(0,visible.length,...top,...bottom);
+    } else visible.sort((a,b)=>a[cross]-b[cross]);
     const middle = Math.ceil(visible.length/2);
     for (const [side,row] of [visible.slice(0,middle),visible.slice(middle)].entries()) {
       if (!row.length) continue;
@@ -220,7 +208,9 @@ export function sectionLabels(container, assembly, toolbar) {
         const {node,leader,px,py} = item;
         const t = (i+.5)/row.length;
         const margin = widths[i]/2+10;
-        const x = item.x = compact ? w/2 : topBottom ? left+widths[i]/2 : side ? w-margin : margin;
+        // Leave the fitting visible when the leader ends at the bottom edge.
+        const center = py < h-44 ? w/2 : px > w/2 ? margin : w-margin;
+        const x = item.x = compact ? center : topBottom ? left+widths[i]/2 : side ? w-margin : margin;
         left += widths[i]+gap;
         const y = item.y = compact ? h-25 : topBottom ? side ? h-37 : 68 : 49+(h-80)*t;
         node.style.left = leader.style.left = x+'px';

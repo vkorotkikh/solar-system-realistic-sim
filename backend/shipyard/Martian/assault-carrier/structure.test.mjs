@@ -4,6 +4,8 @@ import { Box3, Group, Raycaster, Vector3 } from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
 import { batch } from '../battlecruiser-precursor/model.mjs';
 import { bindDamageParts } from './damageParts.mjs';
+import { addDrives } from './drives.mjs';
+import { addHull } from './hull.mjs';
 import { addInterior } from './interior.mjs';
 import { outerFrames, saddleStations } from './structure.mjs';
 import { hullScale } from './scale.mjs';
@@ -20,12 +22,27 @@ decks.position.z = layout.deckOffsetM/hullScale;
 decks.updateMatrixWorld(true);
 const girders = decks.getObjectByName('Longitudinal girders');
 const sides = [-1,1];
+const cradles = [55.3,61,67,73,78.7];
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-5,a+' vs '+b);
 
+test('the frame starts at the new taper seam with 1.75 m clear of the drive couplings', () => {
+  const drives = new Group();
+  addDrives(drives);
+  const tip = new Box3().setFromObject(drives,true).max.z;
+  for (const group of [outside,girders]) {
+    const start = new Box3().setFromObject(group,true).min.z;
+    near(start,55);
+    assert.ok((start-tip)*hullScale > 1.75);
+  }
+});
+
 test('upper, lower and keel stringers align with girders across the full thickness of the armor', () => {
-  for (const s of sides) for (const z of [65,110,156]) {
+  const hull = new Group();
+  addHull(hull);
+  hull.updateMatrixWorld(true);
+  for (const s of sides) for (const z of [55.3,65,110,156]) {
     // Measure up the sloping plates from the chine, independently of
-    // the construction frames. Three checks along each continuous run.
+    // the construction frames. Include the first cradle beside the taper.
     const chine = new Vector3(s*31,-4,z);
     const up = new Vector3(-s*14.5,21,0).normalize(), down = new Vector3(-s*10,-16,0).normalize();
     const sites = [
@@ -34,15 +51,22 @@ test('upper, lower and keel stringers align with girders across the full thickne
       [new Vector3(s*20.3,-20,z),new Vector3(0,-1,0)],
     ];
     for (const [point, normal] of sites) {
+      // Shoot both ways from mid-plate and back from each rail, so a
+      // step in the armor cannot leave the matching rails unsupported.
+      const inward = normal.clone().negate();
       const start = point.addScaledVector(normal,-.45);
       near(new Raycaster(start,normal).intersectObject(outside)[0]?.distance,.45);
-      near(new Raycaster(start,normal.clone().negate()).intersectObject(girders)[0]?.distance,.45);
+      near(new Raycaster(start,inward).intersectObject(girders)[0]?.distance,.45);
+      for (const direction of [normal,inward]) {
+        const origin = start.clone().addScaledVector(direction,-.9);
+        near(new Raycaster(origin,direction).intersectObject(hull)[0]?.distance,.45);
+      }
     }
   }
 });
 
 test('transverse ties run down each bevel with a diagonal web between consecutive ties', () => {
-  const stations = [60.3,66,72,78,83.7,86,94,106,118,130,138,142,150,152,166,171];
+  const stations = [...cradles,86,94,106,118,130,138,142,150,152,166,171];
   for (const s of sides) {
     const inward = new Vector3(-s*16,10,0).normalize();
     const tangent = new Vector3(s*10,16,0).normalize();
@@ -69,7 +93,7 @@ test('the frame shoes land on the pressure saddles and both lower tank cradles',
       joint(side,3.77,z,'Hull framing and service lines',24);
       joint(side,-9.1,z,'Hull framing and service lines',26.2);
     }
-    for (const z of [60.3,66,72,78,83.7]) joint(side,-18.9,z,'CO₂ main tanks',14.81);
+    for (const z of cradles) joint(side,-18.9,z,'CO₂ main tanks',14.81);
   }
 });
 

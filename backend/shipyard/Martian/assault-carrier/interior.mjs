@@ -1,4 +1,4 @@
-import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, RingGeometry, Shape, Vector2, Vector3 } from 'three';
+import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, RingGeometry, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { marines, quarters } from './habitation.mjs';
 import { training } from './training.mjs';
@@ -7,11 +7,12 @@ import { commons } from './commons.mjs';
 import { launchPlant } from './launchPlant.mjs';
 import { nacelleTanks } from './nacelleTanks.mjs';
 import { transferPlant } from './transferPlant.mjs';
+import { marineHall, marineHallDecks } from './marineHallLayout.mjs';
 import { sidePlant } from './sidePlant.mjs';
 import { sideLifts } from './sideLifts.mjs';
 import { forwardStores } from './forwardStores.mjs';
 import { dorsalPlant } from './dorsalPlant.mjs';
-import { marinePrep } from './marinePrep.mjs';
+import { boardingChevrons, marinePrep } from './marinePrep.mjs';
 import { operations, flightControl } from './operations.mjs';
 import { infirmary } from './medical.mjs';
 import { trainerAccess } from './trainerAccess.mjs';
@@ -39,12 +40,6 @@ import layout from './layout.json' with { type: 'json' };
 const sides = [-1, 1];
 const deckZ = station => station * hullScale - layout.deckOffsetM;
 const cap = 172;
-// The forward Chariot and its neighboring pod share the taller CIC deck.
-const boardingDeck = z => carrierDecks.find(deck => deck.z <= z);
-function lockHeight(z) {
-  const deck = boardingDeck(z);
-  return deck.z + deck.height / 2;
-}
 
 // Inner faces in deck coordinates, shared with the cabin lining. Leave a
 // service gap between the bevels and the outer armor at both shoulders.
@@ -217,7 +212,7 @@ function cornice(g, z, transfer) {
     const center = a.clone().lerp(b,.5).addScaledVector(new Vector2(-along.y,along.x),.138);
     const split = i === 0 && transfer;
     const span = a.distanceTo(b);
-    const width = split ? span/2-1.76 : span;
+    const width = split ? span/2-marineHall.gateHalf : span;
     for (const x of split ? [-1,1] : [0]) {
       const c = center.clone().addScaledVector(along,x*(span-width)/2);
       const cover = block(g,'slate',c.x,c.y,z-.138,width,.308,.082);
@@ -262,12 +257,56 @@ function flankLanding(g, {side,width}, z, pitch) {
   face(g,stripe,x(.266),0,z+.016,.073,width);
 }
 
+// Carry each slab through the pressure wall right up to the hall floor.
+// The gasket and retracted leaves sit outside the clear opening.
+function ventralWall(g, start, end) {
+  const { innerY, gateHalf:half, gateHead:head, gateJamb:jamb, slab } = marineHall;
+  const y = (innerY-halfHeight)/2, depth = -halfHeight-innerY;
+  const edge = halfWidth+wall/2, frame = half+jamb;
+  const panel = (finish,x,w,a,b) => block(g,finish,x,y,(a+b)/2,w,depth,b-a);
+  let low = start;
+  for (const z of marineHallDecks) {
+    const top = z+head+.38;
+    panel('plate',0,2*edge,low,z-slab);
+    panel('steel',0,2*frame,z-slab,z);
+    panel('black',0,2*frame,z+head,top);
+    for (const s of sides) {
+      panel('plate',s*(edge+frame)/2,edge-frame,z-slab,top);
+      face(g,'oxide',s*1.45,y,z+.009,.098,depth);
+      // The lower seal closes against the deck, leaving the sill flush.
+      const x = s*(half+jamb/2), guide = .096;
+      block(g,'black',x,y,z+head/2,jamb,guide,head);
+      for (const f of sides) {
+        block(g,'steel',x,y+f*(depth+guide)/4,z+head/2,jamb,(depth-guide)/2,head);
+        const front = y+f*(depth/2+.002), tilt = -f*Math.PI/2;
+        face(g,'oxide',s*(half+.045),front,z+head/2,.057,head-.12,tilt);
+        face(g,'ion',s*(half+.145),front,z+1.52,.086,.123,tilt);
+        for (const h of [.29,1.05,2.33,2.87]) {
+          face(g,'edge',s*(half+.145),front,z+h,.11,.078,tilt);
+        }
+      }
+    }
+    // Leave the center of the header dark for the Walk destination sign.
+    for (const f of sides) {
+      const front = y+f*(depth/2+.002);
+      face(g,'lamp',0,front,z+head+.032,2*half-.12,.034,-f*Math.PI/2);
+      face(g,'edge',0,front,z+head+.35,2*frame,.043,-f*Math.PI/2);
+    }
+    low = top;
+  }
+  panel('plate',0,2*edge,low,end);
+}
+
 function pressureHull(g) {
   const start = 86, end = cap;
   const mid = (start + end) / 2;
-  const liftFloor = boardingDeck(deckZ(layout.dropshipStations[1])).z;
+  const liftFloor = marineHallDecks[1];
   for (const [i, a] of pressureRoom.entries()) {
     const b = pressureRoom[(i + 1) % pressureRoom.length];
+    if (a.y === -halfHeight && b.y === -halfHeight) {
+      ventralWall(g,start,end);
+      continue;
+    }
     if (a.y === halfHeight && b.y === halfHeight) {
       dorsalWall(g,start,end,topWidth);
       continue;
@@ -306,7 +345,6 @@ function pressureHull(g) {
   const slab = outline => new ExtrudeGeometry(outline, { depth: .24, bevelEnabled: false });
   const standardSlab = slab(floor);
   const decks = [...carrierDecks.map(deck => deck.z).filter(z => z >= start).reverse(), end];
-  const transfers = layout.dropshipStations.map(s => boardingDeck(deckZ(s)).z);
   for (const [i,z] of decks.entries()) {
     const deck = new Mesh(z === start ? slab(engineFloor) : standardSlab, material('steel'));
     deck.position.z = z - .24;
@@ -314,7 +352,10 @@ function pressureHull(g) {
     if (z === end) continue;
     const height = decks[i+1]-z-.24;
     for (const lift of flankLifts) flankLanding(g,lift,z,height+.24);
-    cornice(g,z+height,transfers.includes(z));
+    const boarding = marineHallDecks.includes(z);
+    cornice(g,z+height,boarding);
+    // The D09 and D13 markings belong to the CIC and Marine prep sections.
+    if (z === marineHallDecks[0]) boardingChevrons(g,z);
     for (const side of sides) {
       for (const axis of [4.6, 6.2]) {
         const x = side * axis, level = z + (axis === 4.6 ? 3.11 : .55);
@@ -326,7 +367,7 @@ function pressureHull(g) {
       // The engineering catwalk and enclosed D09 passages have their own markings.
       if (z === start || z === layout.bridgeDeck) continue;
       for (const direction of sides) {
-        const limit = 14.56;
+        const limit = boarding && direction < 0 ? halfHeight : 14.56;
         face(g, 'oxide', side * 1.45, direction * (2 + limit) / 2, z + .009, .098, limit - 2);
         face(g, 'edge', side * 10.85, direction * 1.6, z + .009, 17.66, .086);
       }
@@ -335,7 +376,6 @@ function pressureHull(g) {
   block(g, 'slate', 0, 0, end - .12, 4, 4, .24);
   aftHull(g, { liftLanding, flankLanding });
   pressureSeals(g, pressureRoom);
-  for (const station of layout.dropshipStations) transferLanding(g, station);
 }
 
 // Supply and return ducts run against the pressure vessel behind the
@@ -350,95 +390,25 @@ function airRisers(g) {
   }
 }
 
-// The seal follows the berth. The passenger end lands at the centre
-// of the adjacent deck, so a hatch can never straddle a floor slab.
-function passage(g, axis, start, end, offset, z) {
-  const entry = lockHeight(z);
-  const run = Math.abs(end-start), sign = Math.sign(end-start);
-  const along = (finish, t, r, length) => {
-    const u = start + t*(end-start);
-    const tube = drum(g, finish, axis==='x' ? u : offset, axis==='x' ? offset : u,
-      entry+t*(z-entry), r, length, 16, r, true);
-    if (axis==='x') tube.rotation.y = sign*Math.PI/2;
-    else tube.rotation.x = -sign*Math.PI/2;
+// The Mosquito flank pods still need a sloping sleeve from the center of
+// their pressure deck to the transverse socket in the sloped side armor.
+function podPassage(g, start, end, y, z) {
+  const deck = carrierDecks.find(d => d.z <= z);
+  const entry = deck.z + deck.height/2;
+  const run = end-start;
+  const along = (finish,t,r,length) => {
+    const tube = drum(g,finish,start+t*run,y,entry+t*(z-entry),r,length,16,r,true);
+    tube.rotation.y = Math.sign(run)*Math.PI/2;
     return tube;
   };
-  const sleeve = along('steel',.5,1.58,run);
+  const sleeve = along('steel',.5,1.58,Math.abs(run));
   const p = sleeve.geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const shift = sign*p.getZ(i)*(z-entry)/run;
-    if (axis==='x') p.setX(i,p.getX(i)-shift);
-    else p.setY(i,p.getY(i)-shift);
-  }
+  for (let i=0; i<p.count; i++) p.setX(i,p.getX(i)-p.getZ(i)*(z-entry)/run);
   sleeve.geometry.computeVertexNormals();
-  for (const t of [.05, .33, .67, .95]) along(t<.1 || t>.9 ? 'oxide' : 'edge',t,1.7,.27);
-}
-
-// All sills meet the base of the pressure sleeve. The taller command deck
-// needs a ship's ladder. D13 and D17 take three broad 14 cm rises.
-const forwardBerth = layout.dropshipStations.at(-1);
-function transferLanding(g, station) {
-  const z = deckZ(station), floor = boardingDeck(z).z;
-  const center = lockHeight(z), sill = center - 1.58;
-  const ladder = station === forwardBerth;
-  const rises = ladder ? 7 : 3, pitch = ladder ? .18 : .34, width = ladder ? 1.24 : 2.52;
-  const edge = -12.58, run = rises*pitch, rise = sill - floor;
-  // Sealed leaves and a raised transom over the transfer passage.
-  block(g,'black',0,-14.45,center,3.45,.22,3.38);
-  block(g,'steel',0,-14.28,center+1.16,3.18,.16,.51);
-  block(g,'lamp',0,-14.19,center+1.46,2.42,.07,.07);
-  block(g,'slate',0,-13.56,sill-.105,3.56,1.96,.15);
-  for (let i=0;i<23;i++) block(g,'steel',0,edge-.05-.08*i,sill-.015,3.45,.056,.03);
-  block(g,'edge',0,-14.07,sill+.012,2.58,.14,.024);
-  block(g,'oxide',0,edge-.05,sill+.005,width-.1,.04,.01);
-  for (const sign of sides) {
-    block(g,'slate',sign*.64,-14.307,center-.33,1.244,.16,2.46);
-    pressing(g,'steel',sign*.64,-14.235,center-.33,1.178,2.36,.055,.146);
-    // Recessed inspection slit and the toe plate for the powered leaves.
-    pressing(g,'black',sign*.64,-14.184,center+.319,.764,.352,.022,.082);
-    block(g,'slate',sign*.64,-14.16,center+.319,.602,.022,.197);
-    block(g,'edge',sign*.64,-14.159,sill+.237,.865,.045,.122);
-    block(g,'oxide',sign*.64,-14.171,center-.07,1.1,.022,.13);
-    for (const h of [-.66,-.3]) block(g,'black',sign*.2,-14.16,center+h,.105,.064,.082);
-    block(g,'edge',sign*.2,-14.12,center-.48,.047,.095,.41);
-    block(g,'steel',sign*1.44,-14.24,center-.33,.28,.27,2.48);
-    for (let i=0;i<4;i++) block(g,'oxide',sign*1.44,-14.08,sill+.29+i*.62,.21,.07,.21);
-    // A transverse pair of overhead grips supports a free-fall transfer.
-    for (const x of [.495,1.175]) {
-      drum(g,'steel',sign*x,-13.975,center+1.393,.036,.46,8).rotation.x = Math.PI/2;
-    }
-    drum(g,'oxide',sign*.835,-13.75,center+1.393,.032,.71,8).rotation.y = Math.PI/2;
-    // Supporting stanchions, side returns and handrails flanking the steps.
-    for (const y of [-14.1,edge-.1]) {
-      block(g,'steel',sign*1.68,y,(floor+sill)/2,.14,.14,rise);
-      block(g,'edge',sign*1.68,y,floor+.08,.26,.26,.16);
-      drum(g,'edge',sign*1.68,y,sill+.51,.035,1.08,10);
-    }
-    const x = sign*width/2, y = edge+run/2, mid = (floor+sill)/2;
-    for (const h of [.5,1.04]) {
-      block(g,'edge',sign*1.68,-13.39,sill+h,.055,1.54,.055);
-      block(g,'edge',(sign*1.68+x)/2,edge-.06,sill+h,1.68-width/2+.01,.055,.055);
-    }
-    const length = Math.hypot(run,rise), rake = Math.atan2(run,rise);
-    drum(g,'steel',x,y,mid,.072,length-.1,12).rotation.x = rake;
-    drum(g,'edge',x,y,mid+1.04,.037,length,12).rotation.x = rake;
-    drum(g,'edge',x,edge,sill+.52,.037,1.04,12);
-    drum(g,'edge',x,edge+run,floor+.52,.037,1.04,12);
-    block(g,'steel',x,edge+run,floor+.045,.16,.19,.09);
-  }
-  for (let i=1;i<rises;i++) {
-    const y = edge + pitch*(rises-i), top = floor + rise*i/rises;
-    block(g,'steel',0,y-pitch/2,top-.029,width,pitch+.03,.058);
-    block(g,'oxide',0,y-.01,top+.005,width-.1,.04,.01);
-  }
+  for (const t of [.05,.33,.67,.95]) along(t<.1 || t>.9 ? 'oxide' : 'edge',t,1.7,.27);
 }
 
 function locks(g) {
-  for (const station of layout.dropshipStations) {
-    const z = deckZ(station), outer = -20*hullScale;
-    passage(g,'y',-halfHeight-wall,outer+1,0,z);
-    drum(g,'slate',0,outer+.32,z,1.9*hullScale,1.68,24,1.58,true).rotation.x = -Math.PI/2;
-  }
   // Each pod barrel sits normal to the sloped armor. A reducer leads to
   // a narrower transverse sleeve between the outer rails and the bulkhead.
   for (const side of sides) {
@@ -455,7 +425,7 @@ function locks(g) {
       for (const d of [.41,1.7,3.01]) barrel(d===1.7 ? 'oxide' : 'edge',d,3.24,.31,3.24,true);
       const [u, v] = along(6);
       drum(g,'plate',u,v,z,2.02,3.5,12);
-      passage(g,'x',side*(halfWidth+wall),u,v,z);
+      podPassage(g,side*(halfWidth+wall),u,v,z);
     }
   }
 }

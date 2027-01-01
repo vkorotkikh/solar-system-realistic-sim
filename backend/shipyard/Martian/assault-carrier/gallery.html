@@ -116,9 +116,12 @@ const groups = [
     ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],
     ['boarding-trainer','Boarding trainer','trainer'],['trainer-hull','Trainer inside Scirocco','trainer/hull'],
     ['nacelle-buffers','Nacelle buffers','section/buffers'],['keel-cooling','Keel cooling','section/cooling'],
-    ['ready-rooms','Chariot ready rooms','section/ready'],['service-galleries','Service galleries','section/flanks'],
+    ...[17,13,9].map((deck,i) => ['route-0'+(i+1),'D'+String(deck).padStart(2,'0')+' to Chariot 0'+(i+1),'section/board'+(i+1)]),
+    ['hall-aft','D17 · Casualty and cargo drills','section/ready1'],
+    ['ready-rooms','D13 · Force Recon embarkation','section/ready'],
+    ['hall-forward','D09 · Belay training','section/ready3'],['service-galleries','Service galleries','section/flanks'],
     ['ducts','Air distribution','section/air'],['spine-magazine','Spine magazine','section/spine'],
-    ['freshwater','Fresh water · Four reserves','section/water'],['water-bank','W01 · Cylinders and shutoff','section/water1'],
+    ['freshwater','Fresh water · Four reserves','section/water'],['water-bank','W01 · Engineering water','section/water1'],
     ['repair-depot','Damage control','section/repairs'],['forward-stores','Forward replenishment','section/stores'],
     ['magazines','Forward magazines','section/ammo'],['bow-tubes','Bow launchers','section/tubes'],
     ['tankage','CO₂ and reactor fuel','section/tanks'],['wireframe','Wireframe','overview/wireframe']
@@ -146,10 +149,16 @@ const groups = [
       ['helm','Pilot instruments'],['navigator','Navigator seat'],['director','Flight director']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=9&station='+station])
   ]],
-  ['D13 · Marine prep and boarding', [
+  ['Marine prep and boarding', [
     ['prep-plan','Marine preparation · Cutaway','section/prep'],
     ['prep','Marine equipment',flight+'&aboard=walk&deck=13&station=prep'],
-    ['boarding','Boarding Chariot 02',flight+'&aboard=walk&deck=13&station=boarding']
+    ['test-bench','D13 · Helmet seal test',flight+'&aboard=walk&deck=13&station=test%20bench'],
+    ['boarding','Boarding Chariot 02',flight+'&aboard=walk&deck=13&station=boarding'],
+    ...[[17,'D17 · Casualty drills'],[13,'D13 · Goliath preparation'],[9,'D09 · Belay training']].flatMap(([deck,title],i) => [
+      ['exercises-'+deck,title,flight+'&aboard=walk&deck='+deck+'&station=exercises'],
+      ['hall-'+deck,'Chariot 0'+(i+1)+' · Hall and apron',flight+'&aboard=walk&deck='+deck+'&station=hall'],
+      ['chariot-'+deck,'Chariot 0'+(i+1)+' · Marine cabin',flight+'&aboard=walk&deck='+deck+'&station=chariot']
+    ])
   ]],
   ['D20 · Engineering', [
     ['engineering-plan','Control room and walkways','plan/D20'],

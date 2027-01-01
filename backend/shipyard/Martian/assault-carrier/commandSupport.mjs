@@ -101,7 +101,7 @@ function watchStores(g) {
   for (const part of g.children.slice(first)) part.userData.canopy = true;
 }
 
-// Keep the full-height reserves against the transfer trunk. Each neck has
+// Keep the full-height reserves beside the boarding passage. Each neck has
 // its own isolator and the deck clamps tie into a common anchor rail.
 function reserves(g, side, paint) {
   const y = -12.12, r = side > 0 ? .83 : 1.015;
@@ -234,8 +234,8 @@ function treatment(g, side) {
 }
 
 function serviceLines(g) {
-  // Follow the starboard corridor, high enough to cross the raised
-  // Chariot lock. Keep the air return separate from the clean supply.
+  // Follow the starboard corridor, high enough to cross the D09
+  // boarding passage. Keep the air return separate from the clean supply.
   const { x,y:main,height,radius } = potable;
   line(g,'water',radius,[x,14.56,height],[x,14.127,height],[x,14.127,6.13],
     [x,-7.42,6.13],[-12.8,-7.42,6.13],[-12.8,-11.1,6.13],[-12.8,-11.1,3.11]);

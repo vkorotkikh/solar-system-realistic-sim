@@ -39,18 +39,20 @@ it('loads the carrier with crew and marines on their own decks and no additional
   expect(rollMoment / 55_000).toBeCloseTo((40 ** 2 + 29 ** 2) / 12 + offset, 7);
 });
 
-it('balances both rings, outboard tank shells, five service decks and four Chariots', () => {
+it('balances both rings, tank shells, water banks, service decks and four Chariots', () => {
   // Independent quadrature with two Gauss points per box axis, four azimuths
   // per shell and four tube points at r/√2 weighted by distance from the axis
-  // for each torus. The service decks include the lift at the centre of the cross.
+  // for each torus. Sample each water cylinder at four azimuths at r/√2.
+  // Only the staggered freshwater stores contribute to the xz product.
+  const xz = -131_917 * 18 * (117 - 144 + 161 - 183);
   const { dryComM: [x, y, z], dryInertiaKgM2: tensor } = scirocco;
   expect(x).toBe(0);
-  expect(y).toBeCloseTo(.942618176, 8);
-  expect(z).toBeCloseTo(114.693104998, 8);
+  expect(y).toBeCloseTo(1.043804512, 8);
+  expect(z).toBeCloseTo(113.741758298, 8);
   const expected = [
-    [512_414_526_871, 0, 0],
-    [0, 520_723_094_531, 2_256_493_709],
-    [0, 2_256_493_709, 57_116_299_598],
+    [515_213_817_760, 0, xz],
+    [0, 523_475_645_824, 1_906_547_646],
+    [xz, 1_906_547_646, 57_057_426_153],
   ];
   tensor.forEach((row, i) => row.forEach((value, j) => expect(value).toBeCloseTo(expected[i][j], 0)));
 });
@@ -59,15 +61,15 @@ it('retains the forward spare after releasing all three launchable boats', () =>
   expect(DROPSHIP_STATIONS).toHaveLength(3);
   const empty = carrierStructure([true, true, true]);
   expect(empty.dryMassKg).toBe(87_100_000);
-  expect(empty.dryComM[1]).toBeCloseTo(1.369964403, 8);
-  expect(empty.dryComM[2]).toBeCloseTo(114.399577955, 8);
+  expect(empty.dryComM[1]).toBeCloseTo(1.472196292, 8);
+  expect(empty.dryComM[2]).toBeCloseTo(113.423108269, 8);
 });
 
 it('preserves the CO₂ load across four outboard main tanks and four fixed nacelle buffers', () => {
   const original = 4 * 1_000 * Math.PI * 8.28125 ** 2 * 37.1;
   expect(scirocco.propellantKg).toBeCloseTo(original, 6);
   const aftEnds = [
-    [14.24375, 11.66, 79.5], [-14.24375, 11.66, 79.5], [-14.24375, -11.66, 79.5], [14.24375, -11.66, 79.5],
+    [14.24375, 11.66, 72.875], [-14.24375, 11.66, 72.875], [-14.24375, -11.66, 72.875], [14.24375, -11.66, 72.875],
     [24.5125, 0, 21.2], [0, 24.5125, 21.2], [-24.5125, 0, 21.2], [0, -24.5125, 21.2],
   ];
   expect(scirocco.tanks).toHaveLength(8);
@@ -88,8 +90,8 @@ it('balances the settling CO₂ columns at half and full load', () => {
   }
   const dryMoments = moments(empty);
   for (const [fill, tankCentre, xx, yy] of [
-    [.5, 78.742857143, 6849.47901538, 6906.84657029],
-    [1, 86.314285714, 8197.79901538, 8255.16657029],
+    [.5, 73.064285714, 5893.91740824, 5951.28496315],
+    [1, 80.635714286, 7151.94812252, 7209.31567743],
   ]) {
     const fuel = fill * scirocco.propellantKg;
     const state = massProperties(fuel, 0, 0, true, scirocco);

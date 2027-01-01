@@ -5,8 +5,10 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { MarsFlight } from '../marsFlight';
-import { bridgeSeats, commandDeck, carrierInterior, nearbyLift, slab, suitRack, type CarrierDeck, type WalkStart } from './carrierDeck';
+import { bridgeSeats, commandDeck, carrierInterior, chariotIndex, nearbyLift, slab, suitRack, type CarrierDeck, type WalkStart } from './carrierDeck';
 import { deckCut, deckSection, isAftDeck, stackCenter, stackIndex } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
+import { cabinLayout, disposeCabin } from '../../../../../backend/shipyard/Martian/assault-carrier/embarkedCabin.mjs';
 import { dorsalRoom, hasDorsal } from '../../../../../backend/shipyard/Martian/assault-carrier/dorsalLayout.mjs';
 import { sideLobby } from '../../../../../backend/shipyard/Martian/assault-carrier/commandPassages.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
@@ -33,7 +35,7 @@ export type CarrierView = 'stack' | 'deck' | 'walk';
 export function carrierScene(
   canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void, takeSeat: (index:number) => void,
 ) {
-  const { root, flightScreens, enter, obstacles, racks } = carrierInterior();
+  const { root, cabin, flightScreens, enter, obstacles, racks } = carrierInterior();
   const finishes = carrierFinishes(root);
   let display: ReturnType<typeof bridgeDisplays> | undefined;
   let instruments: ReturnType<typeof flightDeckDisplays> | undefined;
@@ -78,7 +80,10 @@ export function carrierScene(
   // The lift is closed at this landing. Its two doorways otherwise look
   // straight through the clipped shaft and into the sky behind the deck.
   const doors = new Mesh(new BoxGeometry(3.54,3.85,1), new MeshStandardMaterial({color:0x652d24}));
-  scene.add(root, markings.root, lining.root, doors, ambient, key, rim, torch, ...lamps);
+  const { dockHalf, dockHead, dockY, wall } = marineHall;
+  const gate = new Mesh(new BoxGeometry(dockHalf*2,wall,dockHead),
+    new MeshStandardMaterial({color:0x8f3e2e,metalness:.35,roughness:.58}));
+  scene.add(root, cabin, gate, markings.root, lining.root, doors, ambient, key, rim, torch, ...lamps);
   const steady = matchMedia('(prefers-reduced-motion: reduce)');
   let stance: CarrierStance;
   let deck: CarrierDeck;
@@ -102,6 +107,7 @@ export function carrierScene(
     // The cross is narrower than the main rooms but the four tanks
     // visible in the same cut extend beyond the pressure walls.
     if (deck && isAftDeck(deck)) return Math.max(82, 94 / camera.aspect);
+    if (deck && chariotIndex(deck) >= 0) return Math.max(91, 100 / camera.aspect);
     if (deck && hasDorsal(deck.z)) return Math.max(95, 100 / camera.aspect);
     return Math.max(72, 86 / camera.aspect);
   }
@@ -127,14 +133,15 @@ export function carrierScene(
     return crew && deck.id === 'D13' && !emptyRack ? suitRack(racks, crew, yaw) : undefined;
   }
 
-  function fit(marine:Crew, atLift = false) {
+  function fit(marine:Crew, fromRack = false) {
     if (!armor) {
       armor = wornGoliath(renderer,true);
       scene.add(armor.root);
     }
     marine.wear(suit,field);
-    // Start facing the lift, with room behind for a full-body view.
-    if (deck.id === 'D13' && !atLift) {
+    // Face the lift when stepping out of a rack. At a named stop the
+    // wearer keeps its heading, including the straight run into a boat.
+    if (fromRack) {
       yaw = marine.position.x < 13 ? Math.PI : 0;
       pitch = -.19;
     }
@@ -173,7 +180,7 @@ export function carrierScene(
         if (!emptyRack) return;
         emptyRack.visible = false;
         suitCamera.visor = false;
-        fit(crew);
+        fit(crew,true);
       }
       input.wear(!!crew.suit);
       stance.reset();
@@ -187,12 +194,14 @@ export function carrierScene(
     } else if (crew.suit && code === operatorBindings.view) suitCamera.visor = !suitCamera.visor;
   }
 
-  function show(next: CarrierDeck, view: CarrierView, reset = false, station:WalkStart = 0) {
+  function show(next: CarrierDeck, view: CarrierView, reset:boolean, station:WalkStart, docked:boolean) {
     size();
     const previous = deck;
     const walk = view === 'walk';
+    const boarding = chariotIndex(next) >= 0;
     const keep = !reset && previous && !walk && !crew && stack === (view === 'stack')
-      && (stack || (isAftDeck(previous) === isAftDeck(next) && hasDorsal(previous.z) === hasDorsal(next.z)));
+      && (stack || (isAftDeck(previous) === isAftDeck(next) && hasDorsal(previous.z) === hasDorsal(next.z)
+        && (chariotIndex(previous) >= 0) === boarding));
     deck = next;
     stack = view === 'stack';
     section.show(stack);
@@ -206,9 +215,14 @@ export function carrierScene(
     doors.scale.z = deck.height - slab;
     doors.position.z = deck.z + doors.scale.z/2;
     doors.visible = walk;
-    const changeRoom = previous !== deck || Boolean(crew) !== walk;
+    gate.visible = boarding && !docked && !stack;
+    gate.position.set(0,dockY + wall/2,deck.z + dockHead/2);
+    const changeRoom = previous !== deck || Boolean(crew) !== walk || cabin.visible !== (walk && docked);
     if (changeRoom) {
-      markings.show(deck,walk);
+      // The three berths share one furnished cabin. Its own deck is z=0.
+      cabin.visible = walk && docked;
+      cabin.position.z = deck.z;
+      markings.show(deck,walk,docked);
       lining.show(deck,walk,obstacles.get(deck)!);
     }
     const bridge = deck === commandDeck;
@@ -260,12 +274,13 @@ export function carrierScene(
         light.color.setHex(i < 2 ? 0x89c7ff : 0x91ffef);
       }
     });
+    if (boarding && walk) boardingFixtures(bridge,docked);
     ambient.color.setHex(walk && warm ? 0xffe5d0 : 0xe6eeff);
     ambient.intensity = walk ? bridge || lounge ? .68 : 1.06 : 2.1;
     key.color.setHex(walk && warm ? 0xffd39e : 0xffefdb);
     key.castShadow = walk;
     if (walk && changeRoom) renderer.shadowMap.needsUpdate = true;
-    key.target.position.z = walk ? deck.z : 0;
+    key.target.position.set(0,boarding && walk ? -14 : 0,walk ? deck.z : 0);
     key.position.set(3,-4,7).multiplyScalar(4.2).add(key.target.position);
     key.intensity = walk ? bridge || lounge ? 1.1 : engineering ? 1.65 : 2.18 : 2.7;
     rim.intensity = walk ? .64 : 1.7;
@@ -280,8 +295,8 @@ export function carrierScene(
     then = flight.elapsed;
     if (armor) armor.root.visible = false;
     if (walk) {
-      ({ crew, yaw, pitch } = enter(deck,station,crewBoots));
-      if (emptyRack) fit(crew,typeof station !== 'number');
+      ({ crew, yaw, pitch } = enter(deck,station,crewBoots,docked));
+      if (emptyRack) fit(crew);
       else crew.wear(undefined,field);
       stance = new CarrierStance(crew);
     } else {
@@ -296,7 +311,7 @@ export function carrierScene(
         controls.target.z += shift;
         camera.position.z += shift;
       } else {
-        controls.target.set(0,hasDorsal(deck.z) ? 7 : 0,deck.z + 1);
+        controls.target.set(0,boarding ? -7 : hasDorsal(deck.z) ? 7 : 0,deck.z + 1);
         camera.position.set(.19,-.54,1).setLength(distance()).add(controls.target);
       }
       controls.update();
@@ -370,6 +385,40 @@ export function carrierScene(
     [0,5.4,4.38,0xc2eaff,28,7], [0,10.98,5.1,0xb1e5ff,15,5],
     [0,10.45,2.18,0xff674c,9,3.4], [0,8.32,3.13,0xabddff,10,5],
   ];
+  // Use the nearest four fixed luminaires along the route. The high
+  // training room carries its lights on the D09 rappel gantry.
+  const fixtures: number[][] = [];
+  function boardingFixtures(bridge:boolean, docked:boolean) {
+    fixtures.length = 0;
+    for (const light of lamps) {
+      const { x,y,z } = light.position;
+      fixtures.push([x,y,z-deck.z,light.color.getHex(),light.intensity,light.distance]);
+    }
+    fixtures.push([0,-14.2,2.96,0xd1ebff,17,7]);
+    for (const side of [-1,1]) {
+      for (const x of [5,11.1]) fixtures.push([side*x,-20,bridge ? 6.18 : 3.18,0xc0ddff,bridge ? 68 : 27,11]);
+      fixtures.push([side*4.55,-26.5,3.18,0xffdfb8,24,9]);
+    }
+    const { hingeY, rampDoorY, aftDoorY, aisleY, backY } = cabinLayout;
+    if (docked) fixtures.push(
+      [0,(dockY+hingeY)/2,2.28,0xd3edff,10,5],
+      [0,(rampDoorY+aftDoorY)/2,2.28,0xffeecc,10,5],
+      [0,(aftDoorY+aisleY)/2,2.28,0x91bbff,14,7],
+      [0,(aisleY+backY)/2,2.28,0xff8462,12,7],
+    );
+    else fixtures.push([0,dockY+1,2.45,0xff4730,9,5]);
+  }
+  function boardingLighting(x:number,y:number) {
+    const squared = ([u,v]:number[]) => (x-u)**2 + (y-v)**2;
+    fixtures.sort((a,b) => squared(a)-squared(b));
+    lamps.forEach((light,i) => {
+      const [u,v,z,color,power,range] = fixtures[i];
+      light.position.set(u,v,deck.z+z);
+      light.color.setHex(color);
+      light.intensity = power;
+      light.distance = range;
+    });
+  }
   const point = new Vector3();
   const start = new Vector3(0,0,1.65);
   function field(p: Vector3, velocity?: Vector3) {
@@ -390,7 +439,8 @@ export function carrierScene(
         if (flight.elapsed > then) crew.step(flight.elapsed-then,stance.movement(yaw,intent),field);
         stance.update(yaw,intent.lean,dt);
       }
-      if (deck === commandDeck) commandLighting(crew.position.x,crew.position.y);
+      if (deck === commandDeck && crew.position.y > -11.5) commandLighting(crew.position.x,crew.position.y);
+      else if (chariotIndex(deck) >= 0) boardingLighting(crew.position.x,crew.position.y);
       if (hasDorsal(deck.z)) {
         // Shift the two dorsal lamps from the cabins to the passage and
         // repair bench as the observer approaches the pressure hatch.
@@ -472,6 +522,9 @@ export function carrierScene(
       lining.dispose();
       doors.geometry.dispose();
       doors.material.dispose();
+      gate.geometry.dispose();
+      gate.material.dispose();
+      disposeCabin(cabin);
       armor?.dispose();
       // D13 armor and matching decks share geometry and materials.
       const resources = new Set<{dispose(): void}>();

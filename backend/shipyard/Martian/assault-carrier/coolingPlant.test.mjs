@@ -5,16 +5,17 @@ import { batch } from '../battlecruiser-precursor/model.mjs';
 import { coolingPlant } from './coolingPlant.mjs';
 import { addInterior } from './interior.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { marineHall } from './marineHallLayout.mjs';
 import { makeScirocco } from './model.mjs';
 import { hullScale } from './scale.mjs';
 
 const sides = [-1, 1];
 const deckZ = station => station * hullScale - layout.deckOffsetM;
 const saddle = deckZ(86 - .44), crown = (-16.8 + .73) * hullScale;
-const banks = [75, 100, 112, 159].map(station => {
-  const aft = station === 75, z = deckZ(station);
-  // Inboard boundaries are the centerline, transfer rooms and forward stores.
-  const inner = aft ? 0 : station === 159 ? 16.99 * hullScale : 17.98;
+const banks = [70, 100, 112, 159].map(station => {
+  const aft = station === 70, z = deckZ(station);
+  // Inboard boundaries are the centerline, boarding halls and forward stores.
+  const inner = aft ? 0 : station === 159 ? 16.99 * hullScale : marineHall.half + marineHall.wall;
   return { aft, z, inner, cover: aft ? 1.07 : 23.68,
     y: aft ? -22.26 : -17.6, pump: z - (aft ? 1.9 : 5.85) };
 });
@@ -39,7 +40,7 @@ function checkClearance(section, boxes, region) {
   });
 }
 
-test('four pairs clear the tanks, transfers, stores, framing and armor with space to service every pump', () => {
+test('four pairs clear the tanks, boarding halls, stores, framing and armor with space to service every pump', () => {
   const deck = new Group(), ship = makeScirocco();
   addInterior(deck);
   ship.position.z = -layout.deckOffsetM;
@@ -50,7 +51,13 @@ test('four pairs clear the tanks, transfers, stores, framing and armor with spac
   const girders = deck.getObjectByName('Longitudinal girders');
   assert.ok(installed && lines && girders);
   const solids = installed.children.map(part => new Box3().setFromObject(part, true));
-  const bays = [new Box3(new Vector3(-27,-25,52), new Vector3(27,-20,86))];
+  // Keep the entire side bank outboard of the widened halls, including
+  // the rims of the trays that extend past the inboard pump covers.
+  const halls = new Box3().setFromObject(deck.getObjectByName('Chariot ready rooms'),true);
+  halls.expandByScalar(4.8);
+  assert.ok(!solids.some(box => halls.intersectsBox(box)));
+
+  const bays = [new Box3(new Vector3(-27,-25,deckZ(56)-1e-5), new Vector3(27,-20,saddle+1e-5))];
   for (const { z } of banks.slice(1)) for (const side of sides) {
     bays.push(new Box3().setFromCenterAndSize(new Vector3(side*26.4,-18.54,z), new Vector3(7.2,5.6,14.1)));
   }
@@ -83,6 +90,11 @@ test('four pairs clear the tanks, transfers, stores, framing and armor with spac
   for (const { aft, pump } of banks) for (const side of sides) for (const x of [18, 20]) {
     const at = new Vector3(side*x*hullScale, aft ? -22.26 : crown, aft ? saddle : pump);
     const axis = aft ? new Vector3(0,0,1) : new Vector3(0,-1,0);
+    if (aft) {
+      const origin = new Vector3(at.x,at.y,deckZ(55));
+      const [cap] = new Raycaster(origin,axis).intersectObject(installed);
+      assert.ok(cap && Math.abs(cap.point.z-deckZ(56)) < 1e-5);
+    }
     for (const group of [lines, installed]) {
       const from = at.clone().addScaledVector(axis, -.1);
       const [hit] = new Raycaster(from, axis, 0, .2).intersectObject(group);

@@ -1,21 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DoubleSide, Group, OrthographicCamera, Plane, Raycaster, Vector3 } from 'three';
+import { batch } from '../battlecruiser-precursor/model.mjs';
 import { carrierDecks, createDeckTour } from './deckTour.mjs';
 import { exteriorViews } from './exterior.mjs';
-import { inspectionCuts, powerView } from './inspections.mjs';
+import { banks } from './freshwater.mjs';
+import { inspectionCuts, powerView, tankStation } from './inspections.mjs';
 import { addInterior } from './interior.mjs';
 import { makeScirocco } from './model.mjs';
 import { createReactor } from './reactors.mjs';
 import { hullScale, hullView } from './scale.mjs';
 import { landmarks, sectionLabels } from './sectionLabels.mjs';
+import { waterPlanes, waterView } from './waterView.mjs';
 import layout from './layout.json' with { type:'json' };
+
+const halls = [
+  ['D17','Chariot 01','ready1','Stretcher drills'],
+  ['D13','Chariot 02','ready','Goliath service'],
+  ['D09','Chariot 03','ready3','Rappel walls'],
+];
 
 // Keep the unbatched interior so a ray can distinguish a round from its rack.
 const decks = new Group();
 let hull;
 test.before(() => {
   addInterior(decks);
+  // The plan lifts the hall roof and lights by their batched finish names.
+  batch(decks.getObjectByName('Chariot ready rooms'));
   decks.position.z = layout.deckOffsetM;
   const core = createReactor();
   core.scale.setScalar(hullScale);
@@ -37,7 +48,7 @@ function cutaway(t, w, h) {
   const toolbar = {querySelector:id => controls[id]};
   globalThis.document = {
     querySelector:() => ({textContent:''}),
-    createElement:() => ({style:{},offsetWidth:96,classList:{add(){},remove(){}}}),
+    createElement:() => ({style:{},offsetWidth:96,offsetHeight:28,classList:{add(){},remove(){}}}),
   };
   globalThis.Option = class {};
   t.after(() => { delete globalThis.document; delete globalThis.Option; });
@@ -52,11 +63,13 @@ function cutaway(t, w, h) {
   const camera = new OrthographicCamera(-1,1,1,-1,.1,1600);
   const draw = () => labels.update(camera,{clientWidth:w,clientHeight:h});
   labels.bind(draw);
-  let plan;
-  function aim({dir,at,w:width,h:height,labels:name,portrait}) {
+  let plan, profile;
+  function aim({dir,at,w:width,h:height,labels:name,portrait,water}) {
     plan = name.startsWith('plan/');
-    const upright = portrait && h>w;
-    assembly.rotation.x = upright ? -Math.PI/2 : 0;
+    profile = name === 'section';
+    const across = name.startsWith("section/board") && w>h;
+    const upright = across || (portrait && h>w);
+    assembly.rotation.set(upright && !across ? -Math.PI/2 : 0,0,water || across ? Math.PI/2 : 0);
     const target = new Vector3(...at).applyQuaternion(assembly.quaternion);
     const size = upright ? Math.max(height/w,width/h) : Math.max(width/w,height/h);
     camera.right = w*size/2;
@@ -94,11 +107,17 @@ function cutaway(t, w, h) {
     assert.equal(key.hidden,!compact,view);
     assert.equal(marks.size,rows.length,view);
     for (const [index,[title,x,y,z,detail,link]] of rows.entries()) {
+      const label = view+' '+title;
       if (compact) {
         key.selectedIndex = index;
         key.onchange();
+        const {node} = marks.get(title), dot = tip(title);
+        const cx = parseFloat(node.style.left), cy = parseFloat(node.style.top);
+        assert.ok(cx >= node.offsetWidth/2 && cx <= w-node.offsetWidth/2,label+' clipped horizontally');
+        assert.ok(cy >= node.offsetHeight/2 && cy <= h-node.offsetHeight/2,label+' clipped vertically');
+        assert.ok(Math.abs(dot.x-cx) > node.offsetWidth/2 || Math.abs(dot.y-cy) > node.offsetHeight/2,
+          label+' hidden under its own button');
       }
-      const label = view+' '+title;
       const anchor = new Vector3(x,y,z).applyQuaternion(assembly.quaternion);
       assert.ok(planes.every(p => p.distanceToPoint(anchor) >= 0),label);
       assert.ok(sight(title).ray.distanceToPoint(anchor) < 1e-6,label);
@@ -107,10 +126,22 @@ function cutaway(t, w, h) {
     }
   }
   function hit(title,name,planes,roots = plan ? decks.children.filter(group => group.visible) : [decks,hull]) {
-    // Unbatched fittings have no floor groups. The two plan cuts select
-    // the floor and the canopy flag identifies the removable CIC armor.
-    const first = sight(title).intersectObjects(roots).find(({point,object}) =>
-      !(plan && object.userData.canopy) && planes.every(p => p.distanceToPoint(point) >= 0));
+    // Geometry stays in the ship frame. The water overview rotates the
+    // model into the viewer's world-space clipping planes.
+    const ray = sight(title);
+    const inverse = assembly.quaternion.clone().invert();
+    ray.ray.origin.applyQuaternion(inverse);
+    ray.ray.direction.applyQuaternion(inverse);
+    const first = ray.intersectObjects(roots).find(({point,object}) => {
+      // The tour toggles individual meshes in the batched hall. Unbatched
+      // room fittings have no floor groups, so the two plan cuts select them.
+      if (!object.visible && !object.parent.userData.fittings) return false;
+      if (plan && object.userData.canopy) return false;
+      // The centerline view opens the first cabin and the boarding halls.
+      if (profile && point.x < 5.45 && /^(Crew quarters|Marine quarters|Chariot ready rooms)/.test(object.parent.name)) return false;
+      const world = point.clone().applyQuaternion(assembly.quaternion);
+      return planes.every(p => p.distanceToPoint(world) >= 0);
+    });
     let group = first?.object.parent;
     while (group && !group.name) group = group.parent;
     assert.equal(group?.name,name,title);
@@ -137,6 +168,7 @@ test('cutaway links point at visible fittings in the retained half of the hull',
   check('Fresh water','#section/water','Freshwater reserves');
   check('Bridge / CIC','#plan/D09','Command capsule and avionics');
   check('Chariot bay','#boat','Dropship 2');
+  check('Marine prep','#section/prep','Marine prep and boarding');
   check('Trainer bay','#trainer/hull','Mosquito boarding trainer');
   check('Repair depot','#section/repairs','Forward replenishment');
   check('Magazines','#section/ammo','Main round');
@@ -152,9 +184,8 @@ test('cutaway links point at visible fittings in the retained half of the hull',
   check('Keel cooling','#section/cooling','Secondary cooling');
   check('Lift shaft','#section/flanks','Pressure decks and lift');
   check('Reload racks','#section/ammo','Main round');
-  check('Chariot 01 tube','#section/ready1','Boarding locks');
-  check('Chariot 02 tube','#section/ready','Boarding locks');
-  check('Chariot 03 tube','#section/ready3','Boarding locks');
+  check('Fresh water','#section/water','Freshwater reserves');
+  for (const [,craft,zone] of halls) check(craft+' hall','#section/'+zone,'Chariot ready rooms');
   check('Reserve Chariot','#section/spare','Stowed Chariot');
 });
 
@@ -191,17 +222,52 @@ test('reactor cutaway exposes both plasma rings and their separate connections',
   assert.equal(marks.get('D20 switchgear').node.href,'#plan/D20');
 });
 
+test('each inspection has a distinct station on the half-metre slider', () => {
+  assert.ok(Number.isInteger(tankStation*2));
+  const stations = new Map([[tankStation,'tanks']]);
+  for (const [zone,[m]] of Object.entries(inspectionCuts)) {
+    assert.ok(Number.isInteger(m*2),zone);
+    assert.ok(!stations.has(m),zone+' collides with '+stations.get(m)+' at '+m+' m');
+    stations.set(m,zone);
+  }
+});
+
+test('water overview links each exposed jacket to the correct deck and transverse cut', t => {
+  const {aim,hit,projected,marks} = cutaway(t,1600,800);
+  aim(waterView);
+  projected('section/water',waterPlanes);
+  assert.equal(marks.size,4);
+  for (const [i,{deck,name,side,stationM}] of banks.entries()) {
+    const title = 'W0'+(i+1)+' · '+deck+' '+name;
+    const zone = 'water'+(i+1);
+    assert.equal(marks.get(title)?.node.href,'#section/'+zone,title);
+    assert.equal(inspectionCuts[zone][0],stationM,title);
+    const {point,object} = hit(title,'Freshwater reserves',waterPlanes);
+    assert.equal(object.material.name,'Interior · Freshwater jacket',title);
+    assert.equal(Math.sign(point.x),side,title);
+    assert.ok(Math.abs(point.z-stationM) < 4.5,title);
+  }
+});
+
 test('transverse labels reach hardware inside the inspection slice', t => {
-  const {aim,hit,projected} = cutaway(t,1600,800);
-  function inspect(zone,m,view) {
+  const {aim,hit,projected,marks} = cutaway(t,1600,800);
+  function inspect(zone,m,view = {dir:[-.08,.1,1],at:[0,-3,m],w:112,h:112}) {
     const labels = 'section/'+zone;
     const planes = [new Plane(new Vector3(0,0,-1),m+.001),new Plane(new Vector3(0,0,1),23.001-m)];
     aim({...view,labels});
     projected(labels,planes);
-    return (title,group) => hit(title,group,planes);
+    return (title,group) => {
+      const first = hit(title,group,planes);
+      // A roof, a tank wall or the deck behind a missing fitting can
+      // belong to the right group. Verify the actual surface as well.
+      if (/^(ready|water|tanks|cooling|recon|prep|troops)/.test(zone)) {
+        const [,x,y,z] = landmarks[labels].find(([name]) => name === title);
+        assert.ok(first.point.distanceTo(new Vector3(x,y,z)) < .02,zone+' '+title);
+      }
+      return first;
+    };
   }
-  const station = Math.round(70*hullScale);
-  const tanks = inspect('tanks',station,{dir:[-.08,.1,1],at:[0,-3,station],w:112,h:112});
+  const tanks = inspect('tanks',tankStation);
   for (const [title,finish] of [
     ['Main CO₂ tanks','CO₂ liner'],['Tank cradles','oxide'],['Pump lines','steel'],
     ['CO₂ standpipe','slate'],['Tank baffles','edge'],
@@ -214,18 +280,34 @@ test('transverse labels reach hardware inside the inspection slice', t => {
   tanks('Deuterium','Deuterium · reactor fuel');
   tanks('Keel lines','Secondary cooling');
 
+  const overhead = id => carrierDecks[id-1].stationM + carrierDecks[id-1].height - .5;
+  const prepStation = overhead(13)-.5;
+  const prep = inspect('prep',prepStation,{dir:[.07,.54,1],at:[0,-7.1,prepStation-2],w:32,h:17});
+  prep('Seal test bench','Marine prep and boarding');
+  prep('Boarding route','Marine prep and boarding');
+  prep('Boarding hatch','Pressure decks and lift');
+  assert.equal(marks.get('Boarding hatch').node.href,'#section/ready');
+  const recon = inspect('recon',overhead(13));
+  recon('Seal test bench','Marine prep and boarding');
+  recon('Goliath service','Chariot ready rooms');
+  recon('Boarding hall','Chariot ready rooms');
+  assert.equal(marks.get('Boarding hall').node.href,'#section/ready');
+  const troops = inspect('troops',overhead(11));
+  troops('Chariot 03 stores','Chariot ready rooms');
+  assert.equal(marks.get('Chariot 03 stores').node.href,'#section/ready3');
+
   const fittings = {
     cables:[
       ['Port cable run','Dorsal cable run'], ['Starboard cable run','Dorsal cable run'],
       ['D15 stores','Dorsal service rooms'], ['Cable bench','Dorsal service rooms'],
     ],
     spine:[['Magazine taps','Magazine cable tap']],
-    ready1:[['D17 hatch','Pressure decks and lift'], ['Berth armor','Chariot ready rooms']],
     buffers:[['Reactor 1','Reactor 1']],
     flanks:[['Hull girders','Longitudinal girders']],
     cooling:[
       ['CO₂ tank','CO₂ main tanks'], ['Circulation pump','Secondary cooling'],
-      ['Plate exchangers','Secondary cooling'],
+      ['Plate exchangers','Secondary cooling'], ['Supply header','Secondary cooling'],
+      ['Service aisle','Secondary cooling'], ['Coolant return','Secondary cooling'], ['Keel lines','Secondary cooling'],
     ],
     reserve:landmarks['section/reserve'].map(([title]) => [title,'Emergency reserves']),
     spare:[
@@ -233,10 +315,29 @@ test('transverse labels reach hardware inside the inspection slice', t => {
       ['Skid cradle','Skid cradle'], ['Yard plug','Ventral launch bay'],
     ],
   };
+  for (const [deck,craft,zone,training] of halls) {
+    fittings[zone] = [
+      [deck+' hatch','Pressure decks and lift'],
+      ...['Suit lockers','Suit checks','Supply hatch','Boarding lane','Berth armor','Ready benches',training,craft+' ramp']
+        .map(title => [title,'Chariot ready rooms']),
+    ];
+  }
+  for (const [i,{deck,name}] of banks.entries()) {
+    fittings['water'+(i+1)] = [
+      deck+' · '+name,'Tank cradle','Steel bands','Cylinder valves','Pressure gauge',
+      'Tank baffle','Water manifold','Bank shutoff',
+    ].map(title => [title,'Freshwater reserves']);
+  }
   for (const zone of Object.keys(fittings)) assert.ok(inspectionCuts[zone],zone);
   for (const [zone,[m,,,x,y,w,h]] of Object.entries(inspectionCuts)) {
     const check = inspect(zone,m,{dir:[-.045,.065,1],at:[x,y,m-1],w,h});
     for (const [title,group] of fittings[zone] ?? []) check(title,group);
+    const hall = halls.find(([,,cut]) => cut === zone);
+    if (hall) {
+      const [deck,craft] = hall;
+      assert.equal(marks.get(deck+' hatch').node.href,'#plan/'+deck);
+      assert.equal(marks.get(craft+' ramp').node.href,'#section/board'+Number(craft.at(-1)));
+    }
   }
 });
 
@@ -279,6 +380,15 @@ test('each deck link opens a plan with visible labels inside its section planes'
     const rows = landmarks['plan/'+id];
     assert.ok(rows.length >= 5,id);
     projected('plan/'+id,renderer.clippingPlanes);
+    const hall = halls.find(([deck]) => deck === id);
+    if (hall) {
+      const [,craft,zone,training] = hall;
+      assert.equal(marks.get(craft)?.node.href,'#section/'+zone,id+' '+craft);
+      const lane = hit(craft,'Chariot ready rooms',renderer.clippingPlanes);
+      assert.equal(lane.object.material.name,'Interior · oxide',id+' boarding lane');
+      const station = hit(training,'Chariot ready rooms',renderer.clippingPlanes);
+      assert.doesNotMatch(station.object.material.name,/Hall (overhead|lighting)/,training);
+    }
     const lifts = ['Crew lift','Port lift','Freight lift'];
     for (const lift of lifts) {
       assert.ok(marks.has(lift),id+' '+lift);
@@ -304,7 +414,20 @@ test('each deck link opens a plan with visible labels inside its section planes'
   }
 });
 
-test('portrait key keeps the selected deck, reactor or power label on its target', t => {
+test('a short viewport keeps each selected ramp and water marker clear of its button', t => {
+  // The 800 × 600 viewer leaves roughly 195 px between the header and controls.
+  const {aim,projected} = cutaway(t,800,195);
+  for (const [,,zone] of halls) {
+    const [m,,,x,y,w,h] = inspectionCuts[zone];
+    const labels = 'section/'+zone;
+    aim({dir:[-.045,.065,1],at:[x,y,m-1],w,h,labels});
+    projected(labels,[],true);
+  }
+  aim(waterView);
+  projected('section/water',waterPlanes,true);
+});
+
+test('portrait key keeps the selected deck, reactor, power or water label on its target', t => {
   const {layer,marks,projected,aim} = cutaway(t,390,844);
   layer.value = 'decks';
   layer.onchange();
@@ -319,4 +442,6 @@ test('portrait key keeps the selected deck, reactor or power label on its target
   projected('reactor',[],true);
   aim(powerView);
   projected('section/power',[],true);
+  aim(waterView);
+  projected('section/water',waterPlanes,true);
 });

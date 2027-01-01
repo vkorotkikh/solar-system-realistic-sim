@@ -1,5 +1,9 @@
 import layout from './layout.json' with { type:'json' };
+import { hullScale } from './scale.mjs';
 
+const baffle = (layout.tankAftM + layout.tankLengthM/2)*hullScale;
+const cooling = baffle + layout.tankLengthM*hullScale/8;
+const header = cooling - 1.9;
 const floor = layout.lifeSupportDeck + layout.deckOffsetM;
 
 export default {
@@ -32,15 +36,16 @@ export default {
     ['Return damper', 10.8, 18.35, 153.56, 'The outer ducts return cabin air to the D08 filters.'],
     ['Heat exchangers', -12.33, 18.36, 152.8, 'Each octagonal housing holds an exchanger behind the damper.'],
     ['Deck risers', 5.22, 15.72, 151.4, 'Paired rectangular risers connect the ducts to the occupied decks.'],
-    ['Water main', -7.22, 15.18, 153.41, 'The blue pipe beside each return riser carries drinking water from D08.'],
+    ['Water main', -7.217, 15.175, 153.335, 'The port and starboard mains each connect two reserve banks to the treatment plant on D08.', 'section/water'],
   ],
   'section/cooling': [
-    ['CO₂ tank', -14.24, -18.6, 95.4, 'The curved baffle sits inside the port propellant tank just above the cooling bank.', 'section/tanks'],
-    ['Supply header', -9.6, -21.09, 97.705, 'The orange pipe distributes coolant to three exchangers in this bank.'],
-    ['Circulation pump', -1.22, -22.26, 98.095, 'Each of the eight banks has its own pump. The two aft pumps face the service aisle.'],
-    ['Service aisle', 0, -22.26, 98.23, 'A 2.14 m passage separates the port and starboard banks under the CO₂ tanks.'],
-    ['Plate exchangers', 12.2, -22.62, 99.49, 'Each bank holds three removable plate stacks for a total of 24 across the ship.'],
-    ['Coolant return', 24.7, -23.43, 97.705, 'The blue return pipe connects the exchangers to the outer keel line.'],
-    ['Keel lines', -26.5, -22.26, 97.93, 'The pipes link these banks to two pairs beside the transfer chambers and one pair by the forward stores.'],
+    ['CO₂ tank', -14.24, -18.6, baffle, 'The curved baffle sits inside the port propellant tank just above the cooling bank.', 'section/tanks'],
+    ['Supply header', -9.6, -21.09, header+.23, 'The orange pipe distributes coolant to three exchangers in this bank.'],
+    ['Circulation pump', -1.22, -22.26, header+.62, 'Each of the eight banks has its own pump. The two aft pumps face the service aisle.'],
+    ['Service aisle', 1.07, -22.26, header, 'A 2.14 m passage separates the port and starboard banks under the CO₂ tanks.'],
+    ['Plate exchangers', 12.2, -22.62, cooling+.205, 'Each bank holds three removable plate stacks for a total of 24 across the ship.'],
+    // Sight the return through the gap between the two outer plate stacks.
+    ['Coolant return', 15.85, -23.43, header+.23, 'The blue return pipe connects the exchangers to the outer keel line.'],
+    ['Keel lines', -26.5, -22.26, header+.455, 'The pipes link these banks to two pairs beside the boarding halls and one pair by the forward stores.'],
   ],
 };

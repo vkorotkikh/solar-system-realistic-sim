@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Box3, Group, Line3, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Line3, Raycaster, Triangle, Vector3 } from 'three';
 import { aftOutfit } from './aftOutfit.mjs';
 import { addBattery } from './battery.mjs';
 import { dorsalPlant } from './dorsalPlant.mjs';
@@ -12,6 +12,7 @@ import { nacelleTanks } from './nacelleTanks.mjs';
 import { powerFeeds, powerRoutes, powerTaps } from './powerFeeds.mjs';
 import { createReactor } from './reactors.mjs';
 import { hullScale } from './scale.mjs';
+import { tankage } from './tankPlant.mjs';
 
 const round = (value, digits = 2) => Number(value.toFixed(digits));
 
@@ -111,6 +112,33 @@ test('both service lines meet D20, the D23 transfer glands and the dorsal trays'
   }
 });
 
+test('the power feeds and fittings leave 200 mm around the main tanks and risers', () => {
+  const feeds = new Group(), tanks = new Group();
+  powerFeeds(feeds);
+  tankage(tanks);
+  feeds.position.z = layout.deckOffsetM;
+  tanks.scale.setScalar(hullScale);
+  feeds.updateMatrixWorld(true);
+  tanks.updateMatrixWorld(true);
+
+  // The gun leads skirt the curved faces of the upper tanks. The corners
+  // of an overall tank box would falsely obstruct both routes.
+  const clearance = feeds.children.map(part => new Box3().setFromObject(part,true).expandByScalar(.2));
+  const face = new Triangle();
+  for (const tank of tanks.children) {
+    const bounds = new Box3().setFromObject(tank,true);
+    const nearby = clearance.filter(box => bounds.intersectsBox(box));
+    if (!nearby.length) continue;
+    const { index, attributes: { position } } = tank.geometry;
+    const vertex = i => index ? index.getX(i) : i;
+    for (let i=0; i<(index ?? position).count; i+=3) {
+      face.setFromAttributeAndIndices(position,vertex(i),vertex(i+1),vertex(i+2));
+      for (const p of [face.a,face.b,face.c]) p.applyMatrix4(tank.matrixWorld);
+      assert.ok(!nearby.some(box => box.intersectsTriangle(face)),tank.material.name+' at '+tank.position.toArray());
+    }
+  }
+});
+
 function volume(box) {
   const { x, y, z } = box.getSize(new Vector3());
   return x * y * z;
@@ -149,9 +177,9 @@ test('cable jackets, fittings and dorsal trays fit the published volume budget',
     mesh.geometry.computeBoundingBox();
     boxed += volume(mesh.geometry.boundingBox) * Math.abs(mesh.matrixWorld.determinant());
   });
-  assert.equal(round(length), 589.11);
-  assert.equal(round(nominal), 48.12);
-  assert.equal(round(boxed), 77.81);
+  assert.equal(round(length), 601.94);
+  assert.equal(round(nominal), 48.91);
+  assert.equal(round(boxed), 79.16);
 
   let trays = 0, fullHeight = 0;
   for (const run of spine.getObjectsByProperty('name', 'Dorsal cable run')) {

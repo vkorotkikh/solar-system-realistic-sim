@@ -263,7 +263,7 @@ function seatSupport(chair) {
   block(chair,'black',.435,1.974,.076,.149,.012,.01);
 }
 
-function marineBay(g,s,open,loaded) {
+function marineBay(g,s,open,loaded,stowed) {
   // Six folding seats and two separately clamped suits per side.
   const face = -s*Math.PI/2;
   const mid = (aft+forward)/2;
@@ -293,7 +293,7 @@ function marineBay(g,s,open,loaded) {
     }
     seatSupport(chair);
     restraint(chair);
-    seat(chair,i===0);
+    seat(chair,stowed || i===0);
     seatKit(chair);
   }
   for (const z of suitStations) {
@@ -526,12 +526,12 @@ function aisle(g) {
   }
 }
 
-export function dropshipInterior(g,open=false,loaded=true,leaves) {
+export function dropshipInterior(g,open=false,loaded=true,leaves,{stowed=false}={}) {
   companionway(g,leaves);
   aisle(g);
   airlock(g,open);
   for (const s of sides) {
-    marineBay(g,s,open,loaded);
+    marineBay(g,s,open,loaded,stowed);
     flightDeck(g,s,seat);
   }
 }

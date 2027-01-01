@@ -1,4 +1,5 @@
 import { carrierDecks } from './deckTour.mjs';
+import { hallPlans } from './labelsSpine.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const labels = {};
@@ -21,7 +22,7 @@ for (const { id, z, stationM: floor } of carrierDecks) {
     ['Pantry', -2.13, 4.844, floor + 1.5, 'Flasks clip under the hot and cold water taps beside the main lift.'],
   ];
   if (id === 'D17') {
-    labels['plan/D17'].push(['Chariot 01', 0, -13.35, floor + .42, 'Three steps lead up to the boarding tube for Chariot 01.']);
+    labels['plan/D17'].push(...hallPlans.D17);
   }
   if (id === 'D03') {
     labels['section/crew'] = [

@@ -11,11 +11,11 @@ const baseline = { gravity: 8, hours: 1, fuelPercent: 100, released: [false, fal
 it('shares a full departure burn equally between the two rings and tracks their combined cooling load', () => {
   const departure = calculateBurn({ ...baseline, hours: 0 });
   const day = calculateBurn({ ...baseline, hours: 24 });
-  expect(departure.start.com.z).toBeCloseTo(107.147066475, 8);
+  expect(departure.start.com.z).toBeCloseTo(104.936936535, 8);
   expect(departure.load * 82.5).toBeCloseTo(79.297141, 6);
   expect(day.load * 82.5).toBeCloseTo(77.635105, 6);
   expect(day.peak).toBeCloseTo(1133.115, 3);
-  expect(day.end.com.z).toBeCloseTo(107.294386167, 8);
+  expect(day.end.com.z).toBeCloseTo(105.158509672, 8);
 });
 
 it.each([

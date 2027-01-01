@@ -1,9 +1,10 @@
 import { missionTime } from '../missionTime';
-import { Box3, type InstancedMesh, Matrix4, type Mesh, type MeshBasicMaterial, type PlaneGeometry, Vector3 } from 'three';
+import { Box3, type InstancedMesh, LineSegments, Matrix4, type Mesh, type MeshBasicMaterial, type PlaneGeometry, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { damagePresets } from '../../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { hullScale } from '../../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
+import { tankLines } from '../../../../../backend/shipyard/Martian/assault-carrier/tankPlumbing.mjs';
 import { J2000_JD } from '../../../../constants';
 import { MarsFlight } from '../marsFlight';
 import { scirocco } from '../vehicles';
@@ -178,6 +179,26 @@ it('shows both banks on D20 and limits the four local pumps to their share of fe
     expect(pump.text).toContain('FLOW '+(flight.propellantFlow*6/28).toFixed(2)+' kg/s');
   }
   watch.dispose();
+});
+
+it('plots the separate D20 pickup and return bridges from the new tank lids', () => {
+  const plots = engineeringProjectors(carrier());
+  const model = plots.screens.children.find(o => o.position.x > 0)!.children[0];
+  const hardware = model.children.find(o => o instanceof LineSegments)!;
+  const {position} = hardware.geometry.attributes;
+  // The fixed hardware shares a single Float32 line buffer in drawing units.
+  const segments = new Set<string>();
+  for (let i=0; i<position.count; i+=2) {
+    segments.add(position.array.slice(i*3,i*3+6).join(','));
+  }
+  expect(tankLines).toHaveLength(16);
+  for (const {points} of tankLines) {
+    for (let i=1; i<points.length; i++) {
+      const pair = [...points[i-1],...points[i]].map(v => Math.fround(v/hullScale));
+      expect(segments).toContain(pair.join(','));
+    }
+  }
+  plots.dispose();
 });
 
 it('anchors D20 fluid at each aft face and isolates buffer damage from the main bank', () => {

@@ -1,5 +1,8 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import carrier from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import {
+  banks, bankLitres, bore, length as waterLength, tankOffsetX, tankOffsetY,
+} from '../../../../backend/shipyard/Martian/assault-carrier/freshwaterLayout.mjs';
 import { aftJet, foreJet } from '../../../../backend/shipyard/Martian/assault-carrier/jetLayout.mjs';
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { angle, flankPoint, flankTilt, podT, railgunSeat } from '../../../../backend/shipyard/Martian/assault-carrier/section.mjs';
@@ -160,6 +163,15 @@ export function carrierStructure(released: readonly boolean[] = []) {
   const structureKg = carrier.dryMassT * 1_000 - DROPSHIP_STATIONS.length * DROPSHIP_MASS_KG;
   const kgPerUnit = structureKg / boxes.reduce((sum, [mass]) => sum + mass, 0);
   for (const box of boxes) box[0] *= kgPerUnit;
+  // Fixed stores include a full freshwater reserve at 1 kg/L. Match each
+  // four-cylinder bank's transverse variance (offset² + bore²/4) and
+  // move that mass out of the distributed pressure hull allowance.
+  const bankKg = bankLitres;
+  const bankSpan = (offset: number) => Math.sqrt(12 * offset ** 2 + 3 * bore ** 2);
+  for (const { x, y, stationM } of banks) {
+    pressureHull[0] -= bankKg;
+    boxes.push([bankKg, x, y, stationM, bankSpan(tankOffsetX), bankSpan(tankOffsetY), waterLength]);
+  }
   // The spare lies nose forward (+Z), rotated a quarter turn from the berths.
   pressureHull[0] -= DROPSHIP_MASS_KG;
   const [width, length, height] = DROPSHIP_SIZE_M;
@@ -168,8 +180,9 @@ export function carrierStructure(released: readonly boolean[] = []) {
   for (const z of occupied) boxes.push([DROPSHIP_MASS_KG, 0, DROPSHIP_BERTH_Y_M, z, ...DROPSHIP_SIZE_M]);
   const dryMassKg = structureKg + occupied.length * DROPSHIP_MASS_KG;
   const dryComM = [1, 2, 3].map(axis => boxes.reduce((sum, box) => sum + box[0] * box[axis], 0) / dryMassKg);
-  // Port/starboard symmetry cancels xy and xz, including mirrored batteries and pods.
-  let xx = 0, yy = 0, zz = 0, yz = 0;
+  // The freshwater banks balance across the beam at equal y, cancelling
+  // xy, but the port and starboard pairs sit at different stations.
+  let xx = 0, yy = 0, zz = 0, xz = 0, yz = 0;
   for (const [kg, x, y, z, width, height, length, roll = 0] of boxes) {
     const dx = x - dryComM[0], dy = y - dryComM[1], dz = z - dryComM[2];
     const sin2 = Math.sin(roll) ** 2, cos2 = 1 - sin2;
@@ -179,9 +192,10 @@ export function carrierStructure(released: readonly boolean[] = []) {
     xx += kg * (sy + sz);
     yy += kg * (sx + sz);
     zz += kg * (sx + sy);
+    xz -= kg * dx * dz;
     yz -= kg * dy * dz;
   }
-  return { dryMassKg, dryComM, dryInertiaKgM2: [[xx, 0, 0], [0, yy, yz], [0, yz, zz]] };
+  return { dryMassKg, dryComM, dryInertiaKgM2: [[xx, 0, xz], [0, yy, yz], [xz, yz, zz]] };
 }
 
 // Same chilled CO₂ loading as Hyperion (1,000 kg/m³ including headspace).

@@ -51,7 +51,7 @@ function area(geometry) {
   return area;
 }
 
-test('each plan shows just the selected deck and covers the same 79 rooms as the damage model', () => {
+test('each plan shows just the selected deck and covers the same 82 rooms as the damage model', () => {
   const {decks} = fixture(), seals = createSealOverlay(decks);
   const tour = deckSection(decks,new Group());
   const {isolation} = createDamage();
@@ -66,11 +66,14 @@ test('each plan shows just the selected deck and covers the same 79 rooms as the
     assert.deepEqual(faces.map(f => f.name),sectors.map(s => s.id));
     for (const face of faces) {
       const sector = sectors.find(s => s.id === face.name);
-      assert.ok(Math.abs(area(face.geometry)*deck.height-sector.volume)<.001,face.name);
+      // The hall includes two short gates and the lower D09 apron.
+      const footprint = sector.name === 'Marine hall'
+        ? 35.6*10.11 + 15.6*3.95 + 4.5*.2 + 3.6*.32 : sector.volume/deck.height;
+      assert.ok(Math.abs(area(face.geometry)-footprint)*deck.height<.001,face.name);
       visible.push(face.name);
     }
   }
-  assert.equal(new Set(visible).size,79);
+  assert.equal(new Set(visible).size,82);
   const ray = new Raycaster(new Vector3(0,5,170),new Vector3(0,0,-1));
   assert.equal(ray.intersectObject(decks.getObjectByName('Pressure zones')).length,0);
   tour.dispose();
@@ -84,7 +87,7 @@ test('a breach and a closed hatch remain distinct in plan and section until reop
   seals.show('D09',model);
   const flight = view.getObjectByName('D09-1');
   const normal = flight.material.color.getHex();
-  model.impact({kind:'rail',origin:[-12,-80,161.5],direction:[0,1,0]});
+  model.impact({kind:'rail',origin:[-18.5,-80,161.5],direction:[0,1,0]});
   seals.show('D09',model);
   assert.equal(flight.material.color.getHex(),0xff4239);
   assert.equal(flight.children[0].material.color.getHex(),0xffb348);
@@ -105,9 +108,12 @@ test('a breach and a closed hatch remain distinct in plan and section until reop
   }
   assert.ok(rows().some(row => row.z>130 && row.z<137 && row.hex===0xff4239));
   assert.ok(rows().some(row => row.y>14.57),'dorsal stores');
+  assert.ok(rows().some(row => row.y < -29),'berth hatch');
+  assert.ok(rows().some(row => row.y < -19 && row.z > 133 && row.z < 134),'high D09 hall');
   seals.show('section',model,7);
   const shifted = rows();
   assert.ok(shifted.length && shifted.every(row => row.x>=7 && row.y<=14.57));
+  assert.ok(shifted.every(row => row.y > -29),'clear of berth hatch');
   assert.equal(shifted.filter(row => row.z<82.76).length,5,'only aft cross passages');
   model.isolation.setSealed('D09-1',false);
   seals.show('D09',model);
@@ -116,6 +122,12 @@ test('a breach and a closed hatch remain distinct in plan and section until reop
   model.reset();
   seals.show('D09',model);
   assert.equal(flight.material.color.getHex(),normal);
+  model.impact({kind:'rail',origin:[80,-20,163],direction:[-1,0,0]});
+  seals.show('D09',model);
+  assert.equal(view.getObjectByName('D09-4').material.color.getHex(),0xff4239);
+  assert.equal(flight.material.color.getHex(),normal);
+  const shut = gates().filter(g => g.position.z > 131).map(g => g.position.y);
+  assert.deepEqual(shut,[-14.73,-29.15]);
   model.isolation.setSealed('D19-4',true);
   seals.show('D19',model);
   assert.ok(gates().length && gates().every(g => g.position.y>14.57));

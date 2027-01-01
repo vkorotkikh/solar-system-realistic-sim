@@ -8,6 +8,7 @@ import { aftRoom } from './aftHull.mjs';
 import { dorsalRoom, dorsalOutline } from './dorsalRooms.mjs';
 import { clipSector, pressureZones, sectorPlans } from './compartments.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { marineHall } from './marineHallLayout.mjs';
 
 const slab = .24, aftHatch = 4.14;
 const zoneIndex = deck => pressureZones.findIndex(zone => zone.decks.includes(deck.id));
@@ -144,7 +145,7 @@ function layer(parent, mesh, order) {
 }
 
 function outlines(deck, room) {
-  const {axis,cuts,dorsal} = sectorPlans[deck.id];
+  const {axis,cuts,dorsal,hall} = sectorPlans[deck.id];
   const coordinate = axis === 'x' ? 0 : 1;
   let rest = room.map(p => p.toArray());
   const faces = [];
@@ -155,6 +156,12 @@ function outlines(deck, room) {
   faces.push(rest);
   const shapes = faces.map(face => face.map(([x,y]) => new Vector2(x,y)));
   if (dorsal) shapes.push(dorsalOutline);
+  if (hall.length) {
+    // Follow the starboard edges inboard, then return along the port edges.
+    const side = hall.flatMap(({points}) => points.slice(1,3));
+    const port = side.toReversed().map(([x,y]) => [-x,y]);
+    shapes.push([...side,...port].map(([x,y]) => new Vector2(x,y)));
+  }
   return shapes;
 }
 
@@ -196,12 +203,16 @@ export function createSealOverlay(decks) {
   const levels = carrierDecks.map(deck => {
     const room = isAftDeck(deck) ? aftRoom : hull.userData.pressureRoom;
     const shapes = outlines(deck,room);
-    const {axis,dorsal,cuts} = sectorPlans[deck.id];
+    const {axis,dorsal,cuts,hall} = sectorPlans[deck.id];
     // Port, midships and starboard project onto the same side elevation.
     // Report all three there, even if the breach is behind the cut plane.
     const rows = axis === 'y' ? shapes.map((outline,i) => ({outline,start:i,end:i+1}))
       : [{outline:room,start:0,end:cuts.length+1}];
     if (dorsal) rows.push({outline:dorsalOutline,start:cuts.length+1,end:shapes.length});
+    for (const {points,height} of hall) {
+      const outline = points.map(([x,y]) => new Vector2(x,y));
+      rows.push({outline,height,start:shapes.length-1,end:shapes.length});
+    }
     return {deck,shapes,rows,color:cool[zoneIndex(deck)%cool.length]};
   });
 
@@ -216,7 +227,7 @@ export function createSealOverlay(decks) {
   const gate = paint(.68,shut);
   const shutters = [];
   for (const {deck} of levels) {
-    const {axis,cuts,dorsal} = sectorPlans[deck.id];
+    const {axis,cuts,dorsal,hall} = sectorPlans[deck.id];
     const add = (axis,cut,a,b,height,left,right) => {
       const door = layer(overlay,new Mesh(plane,gate),12);
       door.scale.set(b-a,height,1);
@@ -235,6 +246,11 @@ export function createSealOverlay(decks) {
       }
     }
     if (dorsal) add('y',dorsalRoom.wallY+.16,-1.2,1.2,2.78,2,4);
+    if (hall.length) {
+      const {innerY,gateHalf,gateHead,dockY,dockHalf,dockHead} = marineHall;
+      add('y',(innerY-dorsalRoom.wallY)/2,-gateHalf,gateHalf,gateHead,2,4);
+      add('y',dockY,-dockHalf,dockHalf,dockHead,4,4);
+    }
   }
 
   function show(mode, model, x = 0) {
@@ -263,7 +279,7 @@ export function createSealOverlay(decks) {
         }
         continue;
       }
-      for (const {outline,start,end} of rows) {
+      for (const {outline,start,end,height=deck.height-slab} of rows) {
         const [a,b] = spanAt(outline,x);
         if (!(b > a)) continue;
         let closed = false, damaged = false;
@@ -272,7 +288,6 @@ export function createSealOverlay(decks) {
           closed ||= s?.sealed;
           damaged ||= s?.health < 1;
         }
-        const height = deck.height-slab;
         stripe(band,a,b,deck.z+height/2,height,damaged ? breach : closed ? shut : color);
         if (closed || zoneEnd(deck)) stripe(rim,a,b,deck.z-slab/2,closed ? .5 : slab,closed ? shut : color);
       }

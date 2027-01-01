@@ -183,6 +183,7 @@
   #flight-bay-controls { grid-template-columns: minmax(0,1fr) auto; padding-top: 8px; text-align: left; }
   #flight-drop-controls .flight-row { grid-template-columns: minmax(4.5rem, .85fr) minmax(6rem, 1fr) minmax(0, 1.4fr); text-align: left; }
   #flight-drop-controls .flight-row > div { grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: wrap; justify-content: space-between; }
+  #flight-drop-walk { grid-column: 1 / -1; }
   .flight-drop-loadout { font-size: .74rem; line-height: 1.35; }
   #flight-drop-cutaway { float: none; display: block; min-height: 24px; font-weight: 500; }
   #flight-drop-staging { min-height: 24px; text-align: left; }

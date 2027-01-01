@@ -4,11 +4,13 @@ import { operatorBindings } from '../../../../../backend/shipyard/Martian/assaul
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { localLevels } from '../../../../../backend/shipyard/Martian/assault-carrier/airDistribution.mjs';
 import { bankLitres, banks } from '../../../../../backend/shipyard/Martian/assault-carrier/freshwater.mjs';
+import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
+import { cabinLayout } from '../../../../../backend/shipyard/Martian/assault-carrier/embarkedCabin.mjs';
 import { GOLIATH, MIN_DECK_LOAD } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
 import {
-  boardingDeck, bridgeSeats, carrierDecks, commandDeck, liftStops, slab, walkStations, type WalkStart,
+  boardingDeck, bridgeSeats, carrierDecks, chariotIndex, commandDeck, liftStops, resolveStation, slab, walkStations, type WalkStart,
 } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
@@ -120,18 +122,28 @@ export function openCarrierInterior(
   let scene: ReturnType<typeof carrierScene>;
   let normalRate = Array.from(rate.options).some(o => Number(o.value) === options.rate) ? options.rate : 1;
   let deck = boardingDeck(requestedDeck);
+  let berth = chariotIndex(deck);
+  let docked = false;
+  let cabinButton: HTMLButtonElement | undefined;
+  const isDocked = (index:number) => flight.dropships[index] === null && flight.dropDamage(index) !== 'destroyed';
   const compartments = new Map(flight.damage?.compartments.map(c => [c.id,c]));
   let view: CarrierView = requested === 'walk' || requested === 'stack' ? requested : 'deck';
   const directory = new Map<string, HTMLButtonElement>();
+  // Keep D17 selectable even though the other watch decks share one entry.
+  function directoryName(d: typeof deck) {
+    const index = chariotIndex(d);
+    return index < 0 ? d.name : d.name + ' · Chariot ' + pad(index+1);
+  }
   carrierDecks.forEach((d,i) => {
-    selector.add(new Option(d.id + ' · ' + d.name,String(i + 1)));
-    if (directory.has(d.name)) return;
+    const name = directoryName(d);
+    selector.add(new Option(d.id + ' · ' + name,String(i + 1)));
+    if (directory.has(name)) return;
     const item = document.createElement('button');
     const id = document.createElement('span');
     id.textContent = d.id;
-    item.append(id,d.name);
+    item.append(id,name);
     item.onclick = () => activate(i + 1);
-    directory.set(d.name,item);
+    directory.set(name,item);
     byId('directory').append(item);
   });
 
@@ -174,13 +186,28 @@ export function openCarrierInterior(
   }
   function setStation(index:WalkStart) {
     station = index;
-    scene.show(deck,view,true,station);
+    showScene(true);
+  }
+
+  function showScene(reset:boolean) {
+    docked = isDocked(berth);
+    station = resolveStation(deck,station,docked);
+    const sealed = berth >= 0 && !docked;
+    const reason = sealed ? 'Chariot ' + pad(berth+1) +
+      (flight.dropships[berth] ? ' launched.' : ' destroyed.') + ' Boarding gate sealed.' : '';
+    if (cabinButton) {
+      cabinButton.disabled = sealed;
+      cabinButton.title = reason || 'Enter Chariot ' + pad(berth+1);
+    }
+    set('note',sealed ? reason + ' The Marine hall remains open for training.' : deck.note);
+    scene.show(deck,view,reset,station,docked);
     syncSeat();
     update();
   }
 
   function activate(number:number, mode:CarrierView = view, start?:string) {
     deck = boardingDeck(number);
+    berth = chariotIndex(deck);
     view = mode;
     const walk = view === 'walk';
     dlg.dataset.view = view;
@@ -188,7 +215,7 @@ export function openCarrierInterior(
     button('up').disabled = deck === carrierDecks[0];
     button('down').disabled = deck === carrierDecks.at(-1);
     for (const b of views) b.setAttribute('aria-pressed',String(b.dataset.view === view));
-    for (const [name,b] of directory) b.setAttribute('aria-pressed',String(deck.name === name));
+    for (const [name,b] of directory) b.setAttribute('aria-pressed',String(directoryName(deck) === name));
     set('group',walk ? 'Scirocco / Crew view' : view === 'stack' ? 'Scirocco / Deck stack' : 'Scirocco / Deck plan');
     set('title',deck.id + '  ' + deck.name);
     set('height',deck.stationM + ' m from stern   ·   ' + (deck.height-slab).toFixed(2) + ' m clear');
@@ -216,15 +243,16 @@ export function openCarrierInterior(
     lifts.hidden = !walk;
     stations.replaceChildren();
     stations.hidden = !walk;
+    cabinButton = undefined;
     if (walk) stops.forEach(({ name },i) => {
       const b = document.createElement('button');
+      if (name === 'Chariot') cabinButton = b;
       b.textContent = name;
       b.onclick = () => setStation(i);
       stations.append(b);
     });
     air.hidden = !walk || deck.id !== 'D08';
     byId('trainer').hidden = !['D10','D11','D12','D13'].includes(deck.id);
-    set('note',deck.note);
     if (!walk) set('hint',view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
       : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');
     byId('walker').hidden = !walk;
@@ -232,9 +260,7 @@ export function openCarrierInterior(
     rate.value = String(walk ? 1 : normalRate);
     options.setRate(Number(rate.value));
     if (walk) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
-    scene.show(deck,view,false,station);
-    syncSeat();
-    update();
+    showScene(false);
   }
 
   const touch = matchMedia('(pointer:coarse)');
@@ -360,7 +386,7 @@ export function openCarrierInterior(
     set('lateral',Math.hypot(g.x,g.y).toFixed(4) + ' g');
     set('temperature',thermal.temperature.toFixed(1) + ' K');
     set('rotation',(attitude.omega.length()*180/Math.PI).toFixed(3) + '°/s');
-    set('boats',dropships.filter((craft,i) => !craft && flight.dropDamage(i) !== 'destroyed').length + ' / ' + dropships.length);
+    set('boats',dropships.filter((_,i) => isDocked(i)).length + ' / ' + dropships.length);
     const fill = propellant / vehicle.propellantKg;
     set('fuel',(100*fill).toFixed(1) + '%');
     const room = compartments.get(deck.id);
@@ -390,6 +416,14 @@ export function openCarrierInterior(
       : thermal.limited ? 'Drive temperature high. Thrust is limited.' : '');
     const contact = scene.seated ? 'Strapped in' : crew?.grounded ? 'On deck' : 'Floating';
     if (crew) {
+      if (berth >= 0) {
+        const { y } = crew.position;
+        const location = y >= marineHall.innerY ? 'Crew view'
+          : !docked ? 'Bay ' + pad(berth+1) + ' sealed'
+          : y >= marineHall.dockY ? 'Marine hall ' + pad(berth+1)
+          : y >= cabinLayout.aftDoorY ? 'Boarding lock ' + pad(berth+1) : 'Chariot ' + pad(berth+1);
+        set('group','Scirocco / ' + location);
+      }
       const speed = crew.velocity.length().toFixed(2) + ' m/s';
       const detail = scene.seated ? (deck === commandDeck ? bridgeSeats[seat.selectedIndex].name : watchNames[seat.selectedIndex])
         : !crew.suit && !crew.grounded ? crew.footroom.toFixed(2) + ' m clear' : speed;
@@ -479,7 +513,12 @@ export function openCarrierInterior(
   }
 
   return {
-    render() { scene.render(); update(); },
+    render() {
+      // Never step against a stale cabin collider after a launch or loss.
+      if (berth >= 0 && docked !== isDocked(berth)) showScene(true);
+      scene.render();
+      update();
+    },
     dispose() { dlg.close(); scene.dispose(); dlg.remove(); },
   };
 }

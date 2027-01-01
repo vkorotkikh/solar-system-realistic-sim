@@ -1,6 +1,7 @@
 import { carrierDecks, commandDeck } from './deckTour.mjs';
 import { avionicsPanels, flightOrigin, flightSeats } from './operations.mjs';
 import { capsuleScreens, capsuleSeats } from './capsuleConsoles.mjs';
+import { hallPlans } from './labelsSpine.mjs';
 import { watchPlatform } from './watchFloor.mjs';
 
 const avionics = carrierDecks[0].stationM;
@@ -40,8 +41,9 @@ export default {
     ['Damage control',17.12,6.4,bridge+2.95,'The response team checks hull damage and deck pressure here.'],
     ['Data racks',14.1,1.1,bridge+3.35,'The racks switch communications between local stations and the ship’s network.'],
     ['Local air',12.8,-11.5,bridge+3.2,'Three compressed air vessels, blowers and replaceable filters back up the air supply on D08–D10.'],
-    ['Local water',-12.8,-11.5,bridge+3.2,'A booster pump draws drinking water from three filtered reserve tanks for D08–D10.'],
-    ['Chariot 03',-2.18,-10,bridge+5.57,'A separate passage from the lift lobby leads to the boarding tube for Chariot 03.','section/ready3'],
+    ['Local water',-12.8,-11.5,bridge+3.2,'Three local tanks supply D08–D10. Their feed crosses above the boarding passage from the starboard main beside W03.','section/water3'],
+    ['Boarding passage',-2.18,-10,bridge+3.6,'The passage between the reserve rooms connects the lift lobby to the Marine hall.'],
+    ...hallPlans.D09,
   ],
   'section/bridge': [
     consoleLabel('helm','Watch pilot','The pilot monitors attitude from the gallery above operations.'),

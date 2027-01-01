@@ -4,6 +4,7 @@ import {
 } from 'three';
 import layout from './layout.json' with { type: 'json' };
 import { hullScale } from './scale.mjs';
+import { marineHall, marineHallDecks } from './marineHallLayout.mjs';
 import { dorsalRoom, hasDorsal } from './dorsalLayout.mjs';
 
 const reconDeckOccupants = layout.marines - (layout.troopDecks.length - 1) * layout.berthsPerDeck;
@@ -25,11 +26,11 @@ const levels = [
   { name: 'Chow hall', stations: [layout.messDeck], note: `Two serving lines feed 240 people per sitting. Three sittings serve all ${layout.crew + layout.marines} aboard.` },
   { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Stretcher lanes link triage to two scanners, two operating rooms and a 16-bed ward with four isolation bays.' },
   { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two treatment lines filter air and recover water. Local reserves on D09 back up D08–D10. The crew keeps replacement cartridges and filters on D22.' },
-  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'Flight control sits to port of the armored CIC. Communications and damage control occupy the starboard side. Air and water reserves for D08–D10 flank the passage to Chariot 03.' },
+  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'Flight control sits to port of the armored CIC. Communications and damage control occupy the starboard side. Air and water reserves for D08–D10 flank the route to Chariot 03’s embarkation hall.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have harness clips for free fall. Six flywheel presses face two drill courts. Boarding drills use a separate training bay on the ventral side of the ship.' },
   { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },
-  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop is to starboard. Both Marine prep lanes lead to Chariot 02. Take the lift to D09 for Chariot 03 or D17 for Chariot 01.` },
-  { name: 'Watch quarters', stations: layout.watchDecks, note: 'Each watch deck has 72 bunks in triple cabins, with privacy curtains and four-point harnesses. The boarding tube to Chariot 01 is on D17.' },
+  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop is to starboard. Marine prep opens directly into Chariot 02. Take the lift to D09 for Chariot 03 or D17 for Chariot 01.` },
+  { name: 'Watch quarters', stations: layout.watchDecks, note: 'Each watch deck has 72 bunks in triple cabins, with privacy curtains and four-point harnesses. Board Chariot 01 through the D17 training hall.' },
   { name: 'Stores', stations: [90], note: 'Cold lockers line the port side. The machine shop is to starboard, across the lift. Twin cranes serve 48 pallets and the freight lift.' },
   { name: 'Engineering', stations: [86], note: 'Six stations monitor the drives, four main CO₂ tanks and four nacelle buffers. Catwalks overlook the pumps and the switchgear for the two fusion reactors.' },
   ...layout.aftDecks.map(({ name, z }, i) => ({ name, stations: [z], note: aftNotes[i] })),
@@ -62,10 +63,17 @@ const plant = ['CO₂ main tanks', 'Deuterium · reactor fuel', 'Engineering mac
 const dorsalRoof = 'Pressure decks and lift · Interior · Dorsal roof';
 const engineering = carrierDecks.findIndex(deck => deck.id === 'D20');
 
-// The tanks run alongside D21–D25. Picking the equipment still leads to
+// The tanks and their feed lines run alongside D21–D25. Picking the equipment still leads to
 // engineering, while picking a floor or its fittings selects that deck.
 export function stackIndex(z, object) {
   if (plant.includes(object?.parent?.name)) return engineering;
+  // Hoists and lockers can sit above or below the adjoining deck slab.
+  if (object?.parent?.name === 'Chariot ready rooms') {
+    // Pick in the 5 cm gap between the skid top (+8.16) and
+    // the next hoist base (+8.21 relative to the same floor).
+    const floor = marineHallDecks.find(level => z < level+8.185) ?? marineHallDecks.at(-1);
+    return carrierDecks.findIndex(deck => deck.z === floor);
+  }
   // An annex roof belongs to the room underneath it, unlike a shared slab.
   if (object?.name === dorsalRoof) z -= floorThickness+.01;
   const index = carrierDecks.findIndex(deck => z >= deck.z - floorThickness - .001);
@@ -79,6 +87,8 @@ export function deckSection(decks, assembly) {
   const hidden = [];
   const floors = decks.children.filter(group => group.userData.fittings).flatMap(group => group.children);
   const canopies = floors.flatMap(floor => floor.children.filter(child => child.userData.canopy));
+  const hall = decks.getObjectByName('Chariot ready rooms');
+  if (hall) canopies.push(...hall.children.filter(part => /Hall (overhead|lighting)$/.test(part.name)));
   const cap = decks.getObjectByName(dorsalRoof);
   if (cap) canopies.push(cap);
   // Slice just outside the central lift, clear of the port tanks and
@@ -99,10 +109,16 @@ export function deckSection(decks, assembly) {
     [hatch,shoulder], [half,shoulder], [half,end], [port,end],
     [port,shoulder], [-hatch,shoulder], [-hatch,wallY], [port,wallY],
   ].map(([x,y]) => new Vector2(x,y)));
-  const [main, aft, dorsal] = [
+  const {half:width, outerY, innerY, dockY, apronHalf} = marineHall;
+  const embarkation = new Shape([
+    [port,dockY], [apronHalf,dockY], [apronHalf,outerY], [width,outerY],
+    [width,innerY], [starboard,innerY], [starboard,15], [port,15],
+  ].map(([x,y]) => new Vector2(x,y)));
+  const [main, aft, dorsal, embark] = [
     new BoxGeometry(starboard - port, 30, 1).translate(center,0,.5),
     new ExtrudeGeometry(arms, {depth:1, bevelEnabled:false}),
     new ExtrudeGeometry(spine, {depth:1, bevelEnabled:false}),
+    new ExtrudeGeometry(embarkation, {depth:1, bevelEnabled:false}),
   ].map(face => ({ face, outline:new EdgesGeometry(face) }));
   const band = new Mesh(main.face,
     new MeshBasicMaterial({ color:0xff844a, transparent:true, opacity:.28, depthWrite:false }));
@@ -112,6 +128,7 @@ export function deckSection(decks, assembly) {
   assembly.add(band);
 
   function hide() {
+    if (hall) hall.visible = true;
     for (const canopy of canopies) canopy.visible = true;
     for (const part of hidden) part.visible = true;
     hidden.length = 0;
@@ -121,7 +138,7 @@ export function deckSection(decks, assembly) {
   function show(stack) {
     hide();
     for (const group of decks.children) {
-      if (group.userData.fittings || group.name === 'Pressure decks and lift' || plant.includes(group.name)) continue;
+      if (group === hall || group.userData.fittings || group.name === 'Pressure decks and lift' || plant.includes(group.name)) continue;
       if (group.visible) hidden.push(group);
     }
     if (stack && walls?.visible) hidden.push(walls);
@@ -131,7 +148,9 @@ export function deckSection(decks, assembly) {
   function highlight(deck, walk = false) {
     for (const canopy of canopies) canopy.visible = walk || band.visible;
     for (const floor of floors) floor.visible = band.visible || floor.userData.deck === deck.id;
-    const shape = isAftDeck(deck) ? aft : hasDorsal(deck.z) ? dorsal : main;
+    const boarding = marineHallDecks.includes(deck.z);
+    if (hall) hall.visible = band.visible || boarding;
+    const shape = boarding ? embark : isAftDeck(deck) ? aft : hasDorsal(deck.z) ? dorsal : main;
     band.geometry = shape.face;
     edge.geometry = shape.outline;
     band.position.z = deck.z - floorThickness;
@@ -140,7 +159,7 @@ export function deckSection(decks, assembly) {
   function dispose() {
     hide();
     assembly.remove(band);
-    for (const {face,outline} of [main,aft,dorsal]) {
+    for (const {face,outline} of [main,aft,dorsal,embark]) {
       face.dispose();
       outline.dispose();
     }
@@ -201,10 +220,11 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     // The tank cradles reach farther toward the keel than the dorsal armor.
     const tanks = index >= engineering;
     const dorsal = hasDorsal(deck.z);
+    const boarding = marineHallDecks.includes(deck.z);
     const frame = mode === 'stack'
-      ? { dir:[-1,.28,.22], at:[section.x,0,stackCenter], w:141, h:54, portrait:true }
-      : { dir:[-.075,.12,1], at:[0,tanks ? -2 : dorsal ? 9 : 0,deck.stationM + height/2],
-          w:tanks ? 61 : 51, h:tanks ? 50 : dorsal ? 53 : 35 };
+      ? { dir:[-1,.28,.22], at:[section.x,-4,stackCenter], w:148, h:64, portrait:true }
+      : { dir:[-.075,.12,1], at:[0,boarding ? -7.25 : tanks ? -2 : dorsal ? 9 : 0,deck.stationM + height/2],
+          w:tanks ? 61 : 51, h:boarding ? 50 : tanks ? 50 : dorsal ? 53 : 35 };
     aim({ ...frame, title, note, labels:mode==='plan' ? 'plan/'+id : 'stack' }, !initial);
   }
   prev.onclick = () => select(current - 1);

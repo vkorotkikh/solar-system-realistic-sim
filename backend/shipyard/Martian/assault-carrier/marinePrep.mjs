@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import { testBench } from './marineChecks.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
@@ -199,7 +200,7 @@ function prepFrame() {
   return g;
 }
 
-// Local +Y points back through the gate toward the lift and boarding lock.
+// Local +Y points back through the gate toward the lift and boarding aisle.
 // The side opening beyond the lifeline connects back to the rack aisle.
 function lane(g,s) {
   const x = s*2.61;
@@ -242,7 +243,7 @@ function lane(g,s) {
   }
 
   // A rigid rail for clipping in during free fall. It stops ahead of the
-  // cross passage so a suited pair can turn into the lock approach.
+  // cross passage so a suited pair can turn toward the hall.
   for (const y of [-7.256,-8.648]) {
     block(g,'steel',x,y,.064,.235,.208,.128);
     drum(g,'edge',x,y,.602,.042,1.082,8);
@@ -297,8 +298,8 @@ function lane(g,s) {
   }
 }
 
-// Fit the two exposed cabin backs alongside the Chariot 02 stairs.
-// Stay outboard of the handrails at x ±1.68 m, even at the grab handles.
+// Fit the two exposed cabin backs alongside the Chariot 02 approach.
+// Keep even the grab handles outside the 3.6 m opening into the hall.
 function transferAisle(g,s) {
   const deck = layout.troopDecks[0];
   const trim = (paint,x,y,z,w,d,h) => block(g,paint,s*x,-y,deck+z,w,d,h);
@@ -344,19 +345,44 @@ function transferAisle(g,s) {
   }
 }
 
+function chevron(g,x,y,z,yaw=0) {
+  for (const s of sides) {
+    block(g,'cream',x+s*.135*Math.cos(yaw),y+s*.135*Math.sin(yaw),
+      z+.018,.401,.091,.023,yaw+s*.793);
+  }
+}
+
+// Continue the stripes between the two rows of suits around the lift to
+// the prep gates. Break the lines at the transverse freight crossing.
+function armorApproach(g,z) {
+  for (const s of sides) {
+    const x = 3.45+s*.926, y = 5.95-s*.926;
+    block(g,'oxide',(4.45+x)/2,y,z+.026,4.45-x,.077,.041);
+    block(g,'oxide',x,(y+1.76)/2,z+.026,.077,y-1.76,.041);
+    block(g,'oxide',x,-2.84,z+.026,.077,2.16,.041);
+  }
+  for (const x of [8.85,8.3,5.5,4.95]) chevron(g,x,5.95,z,-Math.PI/2);
+  for (const y of [4.28,3.73,.275,-.275,-3,-3.55]) chevron(g,3.45,y,z);
+}
+
+// Follow each lane to the lift, then turn down the centreline to the hall.
+export function boardingChevrons(g,z) {
+  for (const y of [-6.6,-7.15,-9.8,-10.35,-13,-13.55]) chevron(g,0,y,z);
+}
+
 export function marinePrep(g) {
-  const bench = locker(), frame = prepFrame();
+  armorApproach(g,layout.troopDecks[0]);
+  boardingChevrons(g,layout.troopDecks[0]);
+  const kitLocker = locker(), frame = prepFrame();
   for (const s of sides) {
     // Run athwartships between the reserve berths and the lift cross-aisle.
-    // Keep a clear centreline from the armor shop to the Chariot 02 stairs.
+    // Keep a clear centreline from the armor shop to the Chariot 02 ramp.
     transferAisle(g,s);
     const fittings = new Group();
     lane(fittings,-s);
     install(g,fittings,0,0,s*Math.PI/2);
-    for (let i=0;i<layout.dropshipSeats/2;i++) install(g,bench,-s*lockerY(i),-6.897);
+    install(g,testBench(s>0),s*10.7,-2.42);
+    for (let i=0;i<layout.dropshipSeats/2;i++) install(g,kitLocker,-s*lockerY(i),-6.897);
     for (let i=0;i<layout.dropshipClamps/2;i++) install(g,frame,s*13.49,-3.34-i*1.8,s*Math.PI/2);
-    for (const y of [-6.6,-7.15,-9.8,-10.35]) {
-      block(g,'cream',s*.135,y,layout.troopDecks[0]+.018,.401,.091,.023,s*.793);
-    }
   }
 }

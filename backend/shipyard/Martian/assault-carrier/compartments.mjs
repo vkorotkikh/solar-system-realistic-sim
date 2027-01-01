@@ -1,7 +1,8 @@
 import { aftDamage, annexShape, union } from './aftDamage.mjs';
 import { carrierDecks, isAftDeck } from './deckTour.mjs';
-import { hasDorsal } from './dorsalLayout.mjs';
+import { dorsalRoom, hasDorsal } from './dorsalLayout.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { marineHall, marineHallDecks } from './marineHallLayout.mjs';
 
 // Paired doors on the lift and service risers separate each of these groups.
 // Within a group, each sector can shut itself off from the common air supply.
@@ -41,12 +42,30 @@ const plans = {
   D25:['y',3.5,'Washdown','Lift passage','Sealed returns'],
 };
 
-export const sectorPlans = Object.fromEntries(carrierDecks.map(({id,z}) => {
+// Follow the clear space from the berth seal through the apron and hall
+// to the inner face of the pressure hull. Only D09's main hall rises to
+// the high training ceiling. Both doorways retain their own lower lintels.
+function hallSections({z,height}) {
+  if (!marineHallDecks.includes(z)) return [];
+  const {half,innerY,outerY,gateHalf,gateHead,apronHalf,apronTop,
+    dockY,dockHead,dockHalf,slab,wall} = marineHall;
+  const span = (x,a,b,h) => ({points:[[-x,a],[x,a],[x,b],[-x,b]],height:h});
+  return [
+    span(dockHalf,dockY,dockY+wall,dockHead),
+    span(apronHalf,dockY+wall,outerY,apronTop-wall),
+    span(half,outerY,innerY,height-slab-wall),
+    span(gateHalf,innerY,-dorsalRoom.wallY,gateHead),
+  ];
+}
+
+export const sectorPlans = Object.fromEntries(carrierDecks.map(deck => {
+  const {id,z} = deck;
   const [axis,span,...names] = plans[id];
   const cuts = Array.isArray(span) ? span : [-span,span];
-  const dorsal = hasDorsal(z);
+  const dorsal = hasDorsal(z), hall = hallSections(deck);
   if (dorsal) names.push('Dorsal stores');
-  return [id,{axis,cuts,names,dorsal}];
+  if (hall.length) names.push('Marine hall');
+  return [id,{axis,cuts,names,dorsal,hall}];
 }));
 
 // Clip the original convex room pieces. Keeping their bevels and gaps avoids
@@ -73,7 +92,7 @@ function area(points) {
 
 export function pressureDeck(deck,cabin,prism) {
   const {id,name,stationM,height} = deck;
-  const {axis,cuts,names} = sectorPlans[id], coordinate = axis === 'x' ? 0 : 1;
+  const {axis,cuts,names,hall} = sectorPlans[id], coordinate = axis === 'x' ? 0 : 1;
   const sectors = names.map(() => ({parts:[],volume:0}));
   function piece(i,points,aft,bow) {
     const shape = prism(points,aft,bow);
@@ -101,6 +120,10 @@ export function pressureDeck(deck,cabin,prism) {
     shape = divide(cabin,stationM,stationM+height);
     const annex = annexShape(deck,(...args) => piece(cuts.length+1,...args));
     if (annex) shape = union([shape,annex]);
+    if (hall.length) {
+      const bays = hall.map(({points,height}) => piece(names.length-1,points,stationM,stationM+height));
+      shape = union([shape,...bays]);
+    }
   }
   const rooms = sectors.map(({parts,volume}) => ({shape:union(parts),volume}));
   return {id,name,pressurized:true,shape,rooms};
@@ -157,7 +180,7 @@ export function createIsolation(decks,sections) {
     // A shut bulkhead reduces secondary blast damage. Direct penetrations
     // still pierce it. Automatic closure follows the initial shock.
     const first = hits[0]?.sector;
-    // All side rooms, including the dorsal store, open off the middle one.
+    // Side rooms, dorsal stores and Marine halls open off the middle sector.
     const closed = first?.sealed || deck.sectors[1].sealed;
     for (const {sector,loss} of hits) {
       const screened = blast && sector !== first && (closed || sector.sealed);

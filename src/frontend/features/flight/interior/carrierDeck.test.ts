@@ -282,13 +282,9 @@ describe('Scirocco boarding', () => {
     expect(crew.position.distanceTo(wall)).toBeCloseTo(.25);
   });
 
-  it('isolates the transfer trunk and leaves Marine prep stops on D13', () => {
-    for (const name of ['Boarding','Prep']) {
-      expect(walkStations.D09!.some(s => s.name === name)).toBe(false);
-      expect(walkStations.D13!.some(s => s.name === name)).toBe(true);
-    }
-    const { crew } = enter(boardingDeck(9));
-    crew.position.set(0,-8,crew.eyeHeight);
+  it('keeps the D09 boarding aisle separated from command reserves', () => {
+    const { crew } = enter(boardingDeck(9),walkStations.D09.findIndex(s => s.name === 'Boarding'));
+    crew.step(.4,new Vector3(0,-1,0),coast);
     crew.step(2,new Vector3(1,0,0),coast);
     expect(crew.position.x).toBeGreaterThan(1.4);
     expect(crew.position.x).toBeLessThan(2);
@@ -302,7 +298,7 @@ describe('Scirocco boarding', () => {
       [17,-3.43],[17,0],[17,-3.43], // Starboard freight lift
       [6.52,-3.43],[6.52,6.2],[0,6.42], // Starboard corridor and CIC
       [-6.91,6.2],[-6.91,.4],[-9.23,.4], // Port collar and bridge aisle
-      [-9.23,-3.43],[0,-3.43],[0,-10.65], // Lift lobby to Chariot 03 ladder
+      [-9.23,-3.43],[0,-3.43],[0,-10.65], // Lift lobby to Chariot 03 approach
     ];
     for (const [x,y] of route) go(x,y);
   });
@@ -612,17 +608,19 @@ describe('Goliath boarding', () => {
     }
   });
 
-  it('walks in armor from the D13 racks past the lift to prep and the Chariot 02 steps', () => {
+  it('walks in armor from the D13 racks past the lift to prep, testing and Chariot 02 boarding', () => {
     const stations = walkStations.D13!;
     const prep = stations.find(s => s.name === 'Prep')!;
+    const bench = stations.find(s => s.name === 'Test bench')!;
     const lock = stations.find(s => s.name === 'Boarding')!;
-    expect(walkStations.D09!.some(s => s.name === prep.name || s.name === lock.name)).toBe(false);
+    expect(walkStations.D09.some(s => s.name === prep.name || s.name === bench.name)).toBe(false);
     const walkTo = armoredWalk(stations.findIndex(s => s.name === 'Goliath'));
     walkTo(3.45,5.95);
     walkTo(3.45,0);
     walkTo(3.45,-4.85);
     walkTo(prep.x,-4.85);
     walkTo(prep.x,prep.y);
+    walkTo(bench.x,bench.y);
     walkTo(11.93,-3.34);
     walkTo(11.93,-4.85);
     walkTo(prep.x,-4.85);

@@ -21,6 +21,7 @@ export const flightCell = { halfWidth:2.36, aft:2.8, forward:8.72, floor:.25, ro
 export const landingRamp = { y:marineCell.floor, z:length-3.05, run:4.25, drop:2.23, tread:.024 };
 const sides = [-1,1];
 export const rampLatch = { y:.03, z:length-1.43 };
+export const rampLeafLength = Math.hypot(rampLatch.y-landingRamp.y,rampLatch.z-landingRamp.z);
 
 // Draw a profile in the same Z/Y coordinates as the production side section.
 // Extruding separate sill, roof and side plates keeps both cabins hollow.
@@ -142,7 +143,7 @@ function ramp(g, open) {
   const drop = open ? landingRamp.drop : y - rampLatch.y;
   panel.position.set(0,y,z);
   panel.rotation.x = Math.atan2(drop,reach);
-  const run = Math.hypot(rampLatch.y-y,rampLatch.z-z);
+  const run = rampLeafLength;
   block(panel,'steel',0,-.08,run/2,4.5,.16,run);
   block(panel,'black',0,-.171,run/2,4.11,.05,run-.45);
   for (const s of sides) {
@@ -296,10 +297,17 @@ function dorsal(g, open) {
   for (const side of sides) remoteGun(g,side,open);
 }
 
-export function lander(open = false) {
+// On the carrier's walking decks only the pressure hull and the hinged
+// boarding ramp are needed. The exterior model adds the flight hardware.
+export function pressureHull(open = false) {
   const craft = new Group();
   cabin(craft);
   ramp(craft,open);
+  return craft;
+}
+
+export function lander(open = false) {
+  const craft = pressureHull(open);
   belly(craft);
   dorsal(craft,open);
   for (const side of sides) {

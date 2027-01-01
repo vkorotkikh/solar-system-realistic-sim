@@ -1,15 +1,16 @@
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { boardingChevrons } from './marinePrep.mjs';
 
 const sides = [-1, 1];
 const head = 2.8;
-const lockHead = 5.57;
+const boardingHead = 3.6;
 // The port landing shares its inner two walls with flight control. The
 // return sits on the first frame, leaving the armor continuous above it.
 export const sideLobby = { inner:15.36, end:2.13, head:3.36 };
 
 // Trim is carried by the existing wall collision planes. Keep even the
 // deepest return behind the handrail, including in the two short collars.
-function lining(g,run,mid,step,service,tall) {
+function lining(g,run,mid,step,service,boarding) {
   const first = g.children.length;
   const width = step-.19;
   // The clipped face is a removable panel. Expose its dark gasket and
@@ -42,13 +43,12 @@ function lining(g,run,mid,step,service,tall) {
       run('steel',mid,.145,.723+i*.048,width*.68,.049,.017).rotateX(-.39);
     }
   }
-  if (tall) {
-    // Chariot 03 has a high transfer shaft. Clamp the feeds to a common
-    // channel and continue them across the gap between adjacent bays.
+  if (boarding) {
+    // Keep the boarding feeds above the handrails, under the new ceiling.
     run('steel',mid,.115,3.002,step,.104,.478);
     for (const t of sides) run(t>0?'black':'oxide',mid,.177,3.002+t*.084,step,.089,.075);
     run('plate',mid,.168,3.002,.094,.137,.413);
-    run('steel',mid,.114,4.364,.149,.126,2.322);
+    run('steel',mid,.114,(boardingHead+3.2)/2,.149,.126,boardingHead-3.2);
   }
   for (const part of g.children.slice(first)) part.userData.walkSurface = true;
 }
@@ -77,7 +77,7 @@ function wall(g, ax, ay, bx, by, height = head) {
     rail.rotation.set(0,Math.PI/2,yaw,'ZYX');
     rail.translateZ(mid).translateY(.223);
     // Each lift return has one service cover and one plain panel.
-    if (height !== sideLobby.head || i === 0) lining(g,run,mid,step,i%2===0,height===lockHead);
+    if (height !== sideLobby.head || i === 0) lining(g,run,mid,step,i%2===0,height===boardingHead);
   }
 }
 
@@ -217,15 +217,15 @@ export function commandPassages(g) {
   liftLobbies(g);
   watchAnnex(g);
 
-  // Chariot 03 is fixed to the taller D09 hull station. Isolate its raised
-  // sill and ladder in a transfer trunk. All equipment checks are on D13.
-  wall(g,-2.18,-4.83,-2.18,-14.48,lockHead);
-  wall(g,2.18,-14.48,2.18,-4.83,lockHead);
+  // Keep the CIC pressure hatch, then open out to the full width of the
+  // Marine hall. The overhead clears the sign above the 3.1 m gate.
+  wall(g,-2.18,-4.83,-2.18,-14.48,boardingHead);
+  wall(g,2.18,-14.48,2.18,-4.83,boardingHead);
   for (const s of sides) {
     block(g,'slate',s*1.68,-4.83,1.18,1.16,.162,2.36);
   }
-  block(g,'slate',0,-4.83,(lockHead+2.36)/2,4.36,.162,lockHead-2.36);
-  // Trace the turn into each access corridor and the path to the ladder.
+  block(g,'slate',0,-4.83,(boardingHead+2.36)/2,4.36,.162,boardingHead-2.36);
+  // Trace the turns into each access corridor.
   for (const s of sides) {
     const y = -3.43+s*.67, turn = 17-s*.67;
     block(g,'edge',0,y,.016,2*turn,.044,.008);
@@ -240,8 +240,13 @@ export function commandPassages(g) {
       block(g,'edge',side*12.8+s*.67,-6.5,.016,.044,4.8,.008);
     }
     block(g,'edge',13.235,6.4+s*.67,.016,4.33,.044,.008);
-    block(g,'oxide',s*.75,-8.22,.016,.057,5.98,.008);
+    // Flare from the lobby hatch to meet the two oxide lines in the hall.
+    const turnY = -7.3, wallY = -14.57;
+    const dx = s*(1.45-.75), dy = -5.06-turnY;
+    block(g,'oxide',s*1.1,turnY+dy/2,.009,.098,Math.hypot(dx,dy),.006,Math.atan2(dx,dy));
+    block(g,'oxide',s*1.45,(turnY+wallY)/2,.009,.098,turnY-wallY,.006);
   }
+  boardingChevrons(g,0);
   hatch(g,0,-4.83,1,-4.648);
-  roof(g,-2.26,2.26,-14.55,-4.75,lockHead);
+  roof(g,-2.26,2.26,-14.55,-4.75,boardingHead);
 }

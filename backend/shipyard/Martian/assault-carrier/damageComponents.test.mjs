@@ -225,6 +225,15 @@ test('launched, hidden and detached boats expose their berths to rails and blast
       assert.ok(vec(hit.entry).distanceTo(bay.point) < 1e-5);
       assert.ok(!hit.parts.some(p => p.kind === 'dropship'));
     }
+    // A small burst at the jamb should vent the apron, stopping short of
+    // the carrier deck and the other two halls.
+    damage.reset();
+    const hall = ['D17-4','D13-4','D09-4'][i];
+    const burst = damage.impact({...shot,kind:'blast',energy:.01});
+    assert.deepEqual(burst.affected.map(c => c.sectorIds),[[hall]]);
+    damage.step(20);
+    assert.deepEqual(damage.isolation.sectors.filter(s => s.pressure < 1).map(s => s.id),[hall]);
+    assert.ok(!burst.parts.some(p => p.kind === 'dropship'));
   }
   assert.equal(damage.canLaunch(0), false);
   damage.setLaunched(0, false);

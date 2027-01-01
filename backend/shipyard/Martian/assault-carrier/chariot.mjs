@@ -2,6 +2,7 @@ import * as T from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
 import { batchSkiff } from './skiffPDC.mjs';
 import { bindSkiffPDC } from './skiffMotion.mjs';
+import { boardingRamp } from './embarkedCabin.mjs';
 import { lander } from './bay.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
 import { chariotFinishes } from './goliath/chariotFinish.mjs';
@@ -62,9 +63,23 @@ function cabin(open,loaded=true) {
   return group;
 }
 
-export function dockedCabins(dropships) {
+export function dockedCabins(dropships, finish) {
   // The carrier cutaway already shows all twelve suits on D13.
-  const module = cabin(false,false);
+  // A cutaway replaces the sealed flight hull so its batched ramp
+  // cannot block the doorway. Damage mode keeps the original hull.
+  let module;
+  if (finish) {
+    module = lander();
+    boardingRamp(module);
+    batchSkiff(module);
+    module.traverse(finish);
+    const interior = new T.Group();
+    dropshipInterior(interior,true,false,undefined,{stowed:true});
+    batch(interior);
+    module.add(interior);
+  } else {
+    module = cabin(false,false);
+  }
   const group = new T.Group();
   for (const drop of dropships) {
     const inside = module.clone();

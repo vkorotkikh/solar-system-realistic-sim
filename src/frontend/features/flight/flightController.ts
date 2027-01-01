@@ -12,6 +12,8 @@ import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import carrierLayout from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { damagePresets } from '../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
 import { createIsolationControls } from '../../../../backend/shipyard/Martian/assault-carrier/damageIsolation.mjs';
+import { carrierDecks } from '../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { marineHallDecks } from '../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
 import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -115,6 +117,7 @@ export function createFlightController(options: Options) {
   const dropSelect = element<HTMLSelectElement>('flight-drop-select');
   const dropRate = element<HTMLSelectElement>('flight-drop-rate');
   const launchDrop = element<HTMLButtonElement>('flight-drop-launch');
+  const walkDrop = element<HTMLButtonElement>('flight-drop-walk');
   const followDrop = element<HTMLButtonElement>('flight-drop-follow');
   const showBays = element<HTMLButtonElement>('flight-drop-bays');
   for (const option of rate.options) {
@@ -299,6 +302,7 @@ export function createFlightController(options: Options) {
     launchDrop.disabled = !!boat || !!blocked;
     followDrop.hidden = !boat || following;
     showBays.hidden = !following;
+    walkDrop.hidden = following;
     if (!aboard && !dropPanel.hidden) time.setFlightRate(Number(dropRate.value));
   }
 
@@ -925,6 +929,12 @@ export function createFlightController(options: Options) {
   click(dropView, () => select('dropships'));
   click(element('flight-drop-return'), () => select('ship'));
   click(showBays, () => select('dropships'));
+  click(walkDrop, () => {
+    if (!flight || dropPanel.hidden) return;
+    const floor = marineHallDecks[flight.selectedDrop];
+    const deck = carrierDecks.findIndex(d => d.z === floor);
+    if (deck >= 0) void enter('walk', deck + 1, 'Boarding');
+  });
   click(followDrop, () => select('drop'));
   dropSelect.addEventListener('change', () => {
     if (!flight || dropSelect.selectedIndex < 0 || dropPanel.hidden) return;
@@ -935,7 +945,7 @@ export function createFlightController(options: Options) {
     if (flight && !dropPanel.hidden) dropshipInstruments(flight);
   }, { signal });
   click(launchDrop, () => {
-    if (!flight || state.paused || dropPanel.hidden) return;
+    if (!flight || aboard || state.paused || dropPanel.hidden) return;
     flightError = flight.launchDrop(flight.selectedDrop) ?? '';
     showSpecs(flight);
     instruments(flight);

@@ -160,8 +160,13 @@ test('losses accumulate independently of history limits and reset restores a pri
   damage.impact(rail(0));
   assert.equal(damage.drives[0],0);
   const leak = damage.impact(rail(1));
-  assert.deepEqual(ids(leak),['tank1','D24','tank2']);
-  assert.deepEqual(leak.affected[1].sectorIds,['D24-3']);
+  // The new tank shoulders reach aft of D25. Their centreline now clears
+  // all the service rooms, including the D24 pump stands.
+  assert.deepEqual(ids(leak),['tank1','tank2']);
+  for (const [i,part] of leak.affected.entries()) {
+    samePlace(part.point,[...layout.tankAxes[i].map(n => n*hullScale),88.775]);
+  }
+  assert.ok(damage.isolation.sectors.every(s => s.health === 1));
   const lost = id => 1-damage.compartments.find(c => c.id===id).health;
   near(damage.tankLeak,(lost('tank5')+6*(lost('tank1')+lost('tank2')))/28);
   for (let i=0; i<25; ++i) damage.impact(rail(4));

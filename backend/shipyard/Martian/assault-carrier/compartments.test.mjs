@@ -8,27 +8,32 @@ import { carrierDecks } from './deckTour.mjs';
 const close = (a,b) => assert.ok(Math.abs(a-b) < 1e-10, a+' vs '+b);
 const volume = sectors => sectors.reduce((sum,s) => sum+s.volume,0);
 const sector = (model,id) => model.isolation.sectors.find(s => s.id === id);
-const flightHit = {kind:'rail',origin:[-12,-80,161.5],direction:[0,1,0]};
+// Cross flight control outboard of the new training hall.
+const flightHit = {kind:'rail',origin:[-18.5,-80,161.5],direction:[0,1,0]};
 
 test('the pressure directory covers each level once and preserves the gross volume of every room', () => {
   const model = createDamage();
   const {zones,sectors} = model.isolation;
   assert.equal(zones.length,8);
-  assert.equal(sectors.length,79);
-  assert.equal(new Set(sectors.map(s => s.id)).size,79);
+  assert.equal(sectors.length,82);
+  assert.equal(new Set(sectors.map(s => s.id)).size,82);
   assert.deepEqual(zones.flatMap(zone => zone.decks),carrierDecks.map(deck => deck.id));
   assert.deepEqual(zones[2].decks,['D08','D09','D10']);
   assert.ok(zones.every(zone => [3,4].includes(zone.decks.length)));
   for (const {id,height} of carrierDecks) {
     const deck = model.compartments.find(c => c.id === id);
     const store = ['D14','D15','D18','D19'].includes(id);
-    assert.equal(deck.sectors.length,store ? 4 : 3);
+    const hall = ['D09','D13','D17'].includes(id);
+    assert.equal(deck.sectors.length,store || hall ? 4 : 3);
     assert.deepEqual(deck.sectors.map(s => s.name),sectorPlans[id].names);
     assert.ok(deck.sectors.every(s => sector(model,s.id) === s && s.zone === deck.zone && s.volume > 0));
     // The main footprint loses two beveled corners. The aft cross shares
     // one central rectangle. Neither the overlap nor the annex counts twice.
     const area = id < 'D21' ? 1129.4112 : 448.002;
-    close(volume(deck.sectors),height*(area+(store ? 75.696 : 0)));
+    const hallAir = hall ? 35.6*10.11*(id === 'D09' ? 6.56 : 3.56) +
+      15.6*3.95*3.56 + 4.5*.2*2.61 + 3.6*.32*3.1 : 0;
+    if (hall) close(deck.sectors[3].volume,hallAir);
+    close(volume(deck.sectors),height*(area+(store ? 75.696 : 0))+hallAir);
   }
 });
 
@@ -40,7 +45,10 @@ test('each pressure partition has identical edges on both sides of a grazing rai
       const along = axis === 'x'
         ? {origin:[cut,-80,z],direction:[0,1,0]} : {origin:[-80,cut,z],direction:[1,0,0]};
       const deck = model.impact({kind:'rail',...along}).affected.find(c => c.id === id);
-      assert.deepEqual(deck.sectorIds.slice(0,2),[id+'-'+(i+1),id+'-'+(i+2)]);
+      const expected = [id+'-'+(i+1),id+'-'+(i+2)];
+      if (['D09','D13','D17'].includes(id)) expected.unshift(id+'-4');
+      if (['D14','D15','D18','D19'].includes(id)) expected.push(id+'-4');
+      assert.deepEqual(deck.sectorIds,expected);
       model.reset();
     }
   }
@@ -84,7 +92,9 @@ test('manual isolation and automatic closure survive time warp and respect the r
   for (let i=0; i<600; i++) b.step(.1);
   for (const room of a.isolation.sectors) close(room.pressure,sector(b,room.id).pressure);
   const flight = sector(a,'D09-1'), ward = sector(a,'D07-3');
-  assert.ok(flight.pressure < .2);
+  // The unsealed hall increases Z3's volume and slows decompression.
+  const zone = a.isolation.sectors.filter(room => room.zone === flight.zone);
+  close(flight.pressure,Math.exp(-.24*(1-flight.health)*60*flight.volume/volume(zone)));
   assert.equal(ward.pressure,1);
   a.isolation.setAutoSeal(true);
   assert.ok(flight.sealed && !ward.sealed);

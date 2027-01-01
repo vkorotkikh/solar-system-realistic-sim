@@ -7,8 +7,9 @@ import { dorsalOutline, hasDorsal } from '../../../../../backend/shipyard/Martia
 import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/aftHull.mjs';
 import { isAftDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { pressureRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/interior.mjs';
+import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
 import { engineeringFloor } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
-import { slab, type CarrierDeck } from './carrierDeck';
+import { chariotIndex, slab, type CarrierDeck } from './carrierDeck';
 import type { Obstacle } from './crew';
 import { overheadMap, paintBulkhead, panelMap, treadMap } from './carrierPanels';
 
@@ -86,9 +87,15 @@ function treadPlates(standard:ShapeGeometry) {
 
 // Join the pressure vessel faces into one draw. Choose a whole number of
 // panel bays for each face. Short bevels take only the unmarked bays.
-function wallGeometry(room:Vector2[]) {
-  const faces = room.map((a,i) => {
+function wallGeometry(room:Vector2[], gate = 0) {
+  // The steel jambs and header are part of the pressure shell. Stop the
+  // removable liner on either side so it cannot cover an open hatch.
+  const edges = room.flatMap((a,i) => {
     const b = room[(i+1) % room.length];
+    if (!gate || i !== 0) return [[a,b]];
+    return [[a,new Vector2(-gate,a.y)], [new Vector2(gate,b.y),b]];
+  });
+  const faces = edges.map(([a,b]) => {
     const width = a.distanceTo(b);
     // Keep the wall centre free of lettering behind the transfer lock.
     const bays = 2*Math.max(1,Math.min(10,Math.round(width/3.24)));
@@ -193,6 +200,7 @@ export function carrierLining() {
     walls:wallGeometry(room), surface:new ShapeGeometry(new Shape(room)),
   });
   const main = lining(pressureRoom), aft = lining(aftRoom);
+  const boardingWalls = wallGeometry(pressureRoom,marineHall.gateHalf + marineHall.gateJamb);
   const dorsal = lining([...pressureRoom.slice(0,4), ...dorsalOutline, ...pressureRoom.slice(4)]);
   const catwalks = new ShapeGeometry(engineeringFloor(pressureRoom));
   const bulkhead = new Mesh(main.walls, new MeshStandardMaterial({
@@ -212,7 +220,7 @@ export function carrierLining() {
     floor.paint(solids,deck.id === 'D20' ? catwalks : room.surface);
     roof.geometry = room.surface;
     roof.position.z = height - .01;
-    bulkhead.geometry = room.walls;
+    bulkhead.geometry = chariotIndex(deck) >= 0 ? boardingWalls : room.walls;
     bulkhead.scale.z = height;
     const lounge = deck.name === 'R&R lounge';
     const quarters = deck.name.endsWith('quarters') || deck.name === 'Chow hall';
@@ -228,7 +236,7 @@ export function carrierLining() {
         part.material.map?.dispose();
         part.material.dispose();
       }
-      for (const geometry of [main.walls,main.surface,aft.walls,aft.surface,dorsal.walls,dorsal.surface,catwalks]) geometry.dispose();
+      for (const geometry of [main.walls,main.surface,boardingWalls,aft.walls,aft.surface,dorsal.walls,dorsal.surface,catwalks]) geometry.dispose();
       floor.dispose();
     },
   };

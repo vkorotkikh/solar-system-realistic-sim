@@ -36,7 +36,8 @@ shot through all 25 decks. The strip under the controls scrolls through the hits
 
 Choose **Isolation** in a [deck plan](index.html#plan/D19) to see the sector boundaries.
 The side cut shows eight pressure zones spanning three or four decks each.
-Every deck has three sectors, with a fourth in each of the four dorsal extensions.
+Each deck has three sectors. Four dorsal annexes and three embarkation halls
+add seven independently isolatable compartments for **82 sectors** in all.
 In the drill, **Auto-seal** contains leaks. Use the sector controls to close or
 reopen an individual seal. Air mixes by room volume. Walk shows the shutters
 retracted even when the drill has closed a sector.
@@ -136,8 +137,8 @@ places flight control beside the armored combat information center (CIC) on D09,
 | D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) behind the port bulkhead and an isolated transit passage to Chariot 03. Communications, damage control and backup air and water for D08–10 occupy 443 m² around the CIC. |
 | D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
 | D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
-| D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon), [Marine prep](index.html#section/prep) and the boarding tube to Chariot 02. |
-| D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding tube on D17](index.html#plan/D17) serves Chariot 01. |
+| D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon), [Marine prep](index.html#section/prep) and the [embarkation hall for Chariot 02](index.html#section/ready). |
+| D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding hall on D17](index.html#section/ready1) serves Chariot 01. |
 | D19 | [Stores](index.html#plan/D19) holds 48 pallet loads and 108 hand cases. Two cranes and roller tracks serve the freight lift beside the workshop and cold lockers. |
 | D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
 | D21 | [Repair stores](index.html#plan/D21) carry 42 hull patches and 20 shoring jacks. |
@@ -148,14 +149,14 @@ places flight control beside the armored combat information center (CIC) on D09,
 
 [Stores on D19](index.html#plan/D19) extend into the spine, as do D14, D15 and D18.
 Each extension adds a workbench and 18 sealed cases. In the aft cross-shaped
-rooms, all three lifts continue between the four tanks. D21 has 3.52 m clear
+rooms, all three lifts continue between the four tanks and their feed pipes. D21 has 3.52 m clear
 height. D22–25 each have 3.76 m.
 
 On D11–13 each deck has 12 four-person cabins. Every bunk has shoulder and lap belts
 so Marines can ride out a hard burn in bed. The three decks have 144 berths in all,
 with 24 spare on D13.
 
-### Command on D09 and boarding on D13
+### Command on D09 and Marine embarkation
 
 The [bridge section](index.html#section/bridge) shows a two-level capsule within the
 7 m deck spacing. Four consoles surround the lower operations area. Take the stairs
@@ -165,12 +166,27 @@ leads to the separate three-seat flight compartment.
 
 The two enclosed approaches form a loop. From the lift, follow the starboard
 passage through the CIC, cross to the bridge through the port hatch and return
-through the aft bridge hatch. The isolated D09 transit still serves Chariot 03.
+through the aft bridge hatch. An isolated passage leads to the Chariot 03 hall without crossing the command capsule.
 
 Take the lift to D13 and follow the chevrons to [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=prep).
 Two lanes hold six kits and two Goliath service frames each, near the Chariot 02
 [boarding hatch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=boarding).
 The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two facing rows of six.
+Use **Test bench** to inspect the helmet seal rig. Magnetic boot testing is across the lane.
+
+In the flight bay select a Chariot and choose **Walk to bay**. From **Boarding**, hold
+**W** to cross the hall, ramp and open airlock into the Marine cabin. Turn around
+to walk back. **Hall**, **Exercises** and **Chariot** jump to individual stops.
+A departed or destroyed craft leaves the gate sealed and the cabin button disabled.
+
+| Deck | Full route | Activity beside the lane | Cabin |
+| --- | --- | --- | --- |
+| D17 | [Chariot 01](index.html#section/board1) | [Stretcher and pallet drills](views/exercises-17.jpg) | [Aft cabin](views/chariot-17.jpg) |
+| D13 | [Chariot 02](index.html#section/board2) | [Goliath service](views/exercises-13.jpg) | [Middle cabin](views/chariot-13.jpg) |
+| D09 | [Chariot 03](index.html#section/board3) | [Belay training](views/exercises-9.jpg) | [Forward cabin](views/chariot-9.jpg) |
+
+The exercise equipment is static. The [interior study](interior-review.md) gives
+the clearances and pressure boundaries for each route.
 
 The raised watch, linked consoles and lit stair follow
 [Lee Fitzgerald’s Scirocco command study](https://leefitzgerald.artstation.com/projects/Z5Lg41).
@@ -416,15 +432,15 @@ The segmented sight flashes when damage registers. See also [motion designer Rhy
 In **Walk**, choose **Air**, **Water** or **Controls** to inspect each stage.
 
 Select [Fresh water](index.html#section/water) to see four separate reserves
-along the dorsal hull. The teal cylinders stack two high and two wide.
+in the armored shoulders outside the spine. The teal cylinders stack two high and two wide.
 Select a bank to see its baffles, gauge and shutoff. Two banks feed each main.
 
-| Bank | Side | Distance from stern |
+| Bank | Adjacent deck and side | Distance from stern |
 | --- | --- | --- |
-| [W01](index.html#section/water1) | Port | 120 m |
-| [W02](index.html#section/water2) | Starboard | 135 m |
-| [W03](index.html#section/water3) | Port | 151 m |
-| [W04](index.html#section/water4) | Starboard | 167 m |
+| [W01](index.html#section/water1) | D20 engineering, starboard | 117 m |
+| [W02](index.html#section/water2) | D13 Marines, port | 144 m |
+| [W03](index.html#section/water3) | D09 command, starboard | 161 m |
+| [W04](index.html#section/water4) | D04 crew quarters, port | 183 m |
 
 The 16 straight bores measure 2.16 m across and 9 m long. They hold about
 132,000 L per bank or **528,000 L total** before counting the curved ends.
@@ -482,12 +498,14 @@ the D20 switchgear. Branches serve the dorsal runs and D23. The model uses
 aggregate ratings. It does not simulate electrical losses or thermal limits.
 
 In the [tank cutaway](index.html#section/tanks), four blue CO₂ tanks span
-79.5–111.3 m. Paired shoes connect each hoop to the hull, leaving space for
-D21–25 in the middle. Four [nacelle buffers](index.html#section/buffers)
+72.875–104.675 m from the stern, 6.625 m closer to the drives. Paired shoes connect
+each hoop to the hull. D22–25 lie between the tanks and D21 between the feed lines. Four [nacelle buffers](index.html#section/buffers)
 span 21.2–42.4 m and together carry one seventh of the same propellant load. D20 monitors all eight
 vessels through the four existing feed stations. Each tank loses its own share of the total flow when
 punctured. A hit on Drive 1 can also puncture N01. The smaller outboard vessels with orange bands store deuterium for
 the two reactors. The ship’s fixed mass includes that fuel. The drives and steering jets draw CO₂ in flight.
+The [propellant study](propellant-study.md) compares the full 31,972.42 t load
+with shorter mains and smaller initial loads for different mission durations.
 
 | [D05 · Cinema](views/lounge.jpg) | [D10 · Training](views/training.jpg) |
 | --- | --- |
@@ -505,10 +523,10 @@ drill and flight simulation share the same 265 m hull.
 | --- | --- |
 | [Bow launchers](index.html#section/tubes) | Each of five large covers protects a 2 × 2 bank. The five smaller cells each serve one light round. Main rounds measure 6.63 m × 1.46 m in diameter and light rounds measure 3.45 m × 0.74 m. |
 | [Magazines](index.html#section/ammo) | Three racks hold 60 main reloads. Ten light rounds wait at the breeches and 48 more occupy two sections of the [spine](index.html#section/spine). An armored hoist connects them through the truss. |
-| [Hull cables](index.html#section/cables) | Two slim covered runs follow the inside of the hull below the [water reserves](index.html#section/water). Four occupied rooms extend between them. |
+| [Hull cables](index.html#section/cables) | Two slim covered runs follow the dorsal liner between the [water reserves](index.html#section/water). Four occupied rooms extend between them. |
 | [Backup power](index.html#section/reserve) | Emergency batteries sit on D01, D08, D13 and D20. |
 | [Reserve Chariot](index.html#section/spare) | A fourth lander sits on skids below the trainer and repair depot. A crane and removal of the lower guard are required to get it out. |
-| [Ready rooms](index.html#section/ready) | Each Chariot has two six-person staging rooms alongside its boarding sleeve. Kit lockers, suit checks and supply lifts occupy the space between the berths and the pressure hull. |
+| [Embarkation halls](index.html#section/ready) | Each hall has two six-seat benches beside a level ramp. Kit lockers, suit checks and supply lifts occupy the space between the berths and the pressure hull. |
 | [Boarding trainer](index.html#trainer/hull) | At 165–181 m from the stern, the trainer fits just forward of Chariot 03. The service pit aligns with D08. Three exercise floors line up with D07–D05. Walk mode on D10–D13 offers a shortcut to the separate drill. The D07 side lock stays shut. |
 | [Flank galleries](index.html#section/flanks) | Spaced liners, filter spares and cable trunks sit outboard of crew spaces. The passages clear the boarding locks. The [overhead ducts](index.html#section/air) connect to the air treatment risers through eight divided bays. |
 | [Repair depot](index.html#section/repairs) | Staged hull patches and telescoping shores separate the trainer from the [forward stores](index.html#section/stores). Cases and inspection drones fill the former bow training space, below the launch plant. |
@@ -524,7 +542,7 @@ The [TV specification card](https://www.projectrho.com/public_html/rocket/images
 names the three craft **Chariot-type attack dropships**. Each modeled Chariot is
 22 m long and 17.6 m wide. In the [ventral bay](index.html#bay), 12 m of the hull sits
 inside the cradle and the aft 10 m projects beyond its lip. The closed ramp faces
-inward toward the carrier’s boarding tube.
+inward toward the carrier’s embarkation hall. It lies flat for boarding in the cutaway and Walk.
 
 Follow the [boarding route](views/skiff-marine-cabin.jpg) from the ramp to the ladder.
 When deployed, the sliding extension gives the ramp a 4.80 m walking surface and a
@@ -629,7 +647,7 @@ returns to the carrier. Use **Reset orbit** to start again with three boats.
   The [TV breakdown](https://www.youtube.com/watch?v=w6X2deuBi4w&t=46s) lists twelve pods.
   The simulator leaves their passenger capacity unspecified.
   Open the [troop section](index.html#section/troops) to see the slope across the ship.
-- [Dropships](index.html#bay) looks up into the numbered cradles 127.2, 143.1 and 159 m from the stern.
+- [Dropships](index.html#bay) looks up into the numbered cradles 128.58, 144.58 and 160.58 m from the stern.
   Choose **Separate dropships** to move all three craft clear of the collars.
   **Return to bay** brings them home. [Inspect the separated craft](index.html#bay/separated)
   or [open the still](views/bay.jpg).

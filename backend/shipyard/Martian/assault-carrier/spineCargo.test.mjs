@@ -100,7 +100,7 @@ test('the two protected runs stay under 10% of the former gallery and feed both 
   assert.ok(gross<=.1*5.4*5.4*72);
 });
 
-test('the service void between freshwater banks stays open to the magazine bulkhead', () => {
+test('the dorsal service void stays open to the magazine bulkhead', () => {
   assert.ok(clear(volume([-2.7,19.08,60],[2.7,25.7,131.6]).expandByScalar(-1e-5)));
   assert.ok(!clear(volume([-.72,22.02,131.7],[.72,23.98,131.9])));
   const frame = spine.children.filter(part => part.isMesh).map(bounds);

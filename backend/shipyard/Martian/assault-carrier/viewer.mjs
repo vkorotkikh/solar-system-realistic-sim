@@ -7,8 +7,8 @@ import { hullScale, hullView } from './scale.mjs';
 import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView, kitView, squadView } from './chariot.mjs';
 import { shipMarkup } from './shipMarkup.mjs';
 import { sectionLabels } from './sectionLabels.mjs';
-import { banks } from './freshwater.mjs';
-import { inspectionCuts, litres, powerView } from './inspections.mjs';
+import { waterView, waterPlanes } from './waterView.mjs';
+import { inspectionCuts, tankStation, powerView } from './inspections.mjs';
 import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
 import { createSealOverlay } from './seals.mjs';
@@ -108,7 +108,7 @@ const overhead = id => {
   return deck.stationM + deck.height - .5;
 };
 // Cut above the flight watch displays and below the overhead warning lights.
-const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:overhead(11),
+const stations = {tanks:tankStation, recon:overhead(13), troops:overhead(11),
   bridge:commandDeck.stationM + 4.5, crew:overhead(3), flight:commandDeck.stationM+5.5,
   filters:overhead(8), prep:overhead(13)-.5};
 // Stations are metres from the stern, including the deck datum. Keep
@@ -118,7 +118,7 @@ const inspect = $('#inspect');
 for (const [key,[station,title,note,x,y,w,h]] of Object.entries(inspectionCuts)) {
   const route = 'section/'+key;
   stations[key] = station;
-  inspections.set(station,{route,title,note,view:{dir:[-.045,.065,1],at:[x,y,station-1],w,h}});
+  inspections.set(station,{route,title,note,view:{boarding:key.startsWith('board'),dir:[-.045,.065,1],at:[x,y,station-1],w,h}});
   inspect.add(new Option(title,route));
 }
 inspect.onchange = () => { if (inspect.value) navigate(inspect.value); };
@@ -134,7 +134,7 @@ manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
 const pressure = new T.Group();
 pressure.position.z = layout.deckOffsetM;
 assembly.add(pressure);
-let decks, seals, deckTour, systems, damage, active, fit, cabins, boat;
+let decks, seals, deckTour, systems, damage, active, fit, cabins, embarking, boat;
 let transverse = false, upright = false, framing = false;
 let separated = false, travel = 0, animation;
 
@@ -224,7 +224,7 @@ function movePlane() {
     const info = focus ? [focus.title,focus.note]
       : m === stations.tanks ? ['Propellant and fuel','Four blue tanks hold six sevenths of the CO₂. The balance rides in the nacelles. Orange bands identify reactor fuel.']
       : m === stations.filters ? ['D08 · Air treatment','Two primary banks feed the risers. Twelve decks have local filters and reserves. D09 backs up command and the two neighboring decks.']
-      : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames flank the boarding tube to Chariot 02. The lift connects to Chariot 03 on D09 and Chariot 01 on D17.']
+      : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames open onto the level route through the hall to Chariot 02. The lift connects to Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
       : null;
     if (info) {
@@ -243,6 +243,8 @@ function movePlane() {
 }
 
 function portrait() {
+  // On wide screens keep the full boarding path horizontal.
+  if (fit.boarding) return canvas.clientWidth > canvas.clientHeight;
   return !!fit.portrait && canvas.clientHeight > canvas.clientWidth;
 }
 
@@ -262,7 +264,8 @@ function aim(preset, preserve = false) {
     camera.position.add(delta);
   } else {
     upright = portrait();
-    assembly.rotation.set((upright || fit.bowUp) ? -Math.PI/2 : 0, 0, fit.water ? Math.PI/2 : 0);
+    const across = upright && fit.boarding;
+    assembly.rotation.set((upright && !across) || fit.bowUp ? -Math.PI/2 : 0, 0, fit.water || across ? Math.PI/2 : 0);
     renderer.shadowMap.needsUpdate = true;
     orbit.target.set(...fit.at).applyQuaternion(assembly.quaternion);
     camera.position.set(...fit.dir).applyQuaternion(assembly.quaternion).setLength(camera.isPerspectiveCamera ? Math.hypot(...fit.dir) : 550).add(orbit.target);
@@ -279,11 +282,8 @@ function waterOverview() {
   $('#waterButton').ariaPressed = 'true';
   $('#tools .station').hidden = true;
   inspect.value = 'section/water';
-  // Rotate the dorsal reserves into the clipping planes along world X.
-  renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),33.45), new T.Plane(new T.Vector3(-1,0,0),-24.9)];
-  aim({dir:[0,1,0],at:[0,29.5,143.5],w:74,h:38,water:true,labels:'section/water',
-    title:'Fresh water · Four reserves',
-    note:'16 cylinders · About '+litres(banks.length)+' L total. Select a bank to inspect its valves and connection to the drinking water main.'});
+  renderer.clippingPlanes = waterPlanes;
+  aim(waterView);
 }
 $('#waterButton').onclick = () => navigate('section/water');
 
@@ -415,7 +415,7 @@ function showStructure() {
     }
     return;
   }
-  for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
+  for (const root of [ship, decks, cabins, embarking, boat?.craft]) root?.traverseVisible(part => {
     if (!part.isMesh || part === lights || part.userData.sealOverlay) return;
     const edges = outline(part.geometry);
     if (!surfaces.has(part)) {
@@ -541,16 +541,22 @@ function select(event) {
     pressure.add(decks);
     seals = createSealOverlay(decks);
   }
-  if ((cut || exposed) && !cabins) {
+  if (cut && !embarking) {
+    embarking = dockedCabins(dropships, finish);
+    assembly.add(embarking);
+  }
+  if (embarking) embarking.visible = cut;
+  for (const craft of dropships) craft.visible = !cut;
+  if (exposed && !cabins) {
     cabins = dockedCabins(dropships);
     assembly.add(cabins);
   }
-  if (cabins) cabins.visible = cut || exposed;
+  if (cabins) cabins.visible = exposed;
   ship.visible = !tour && !isolated && (!trainer || inHull);
   if (cut && detail === 'power') {
     const hidden = decks.children.filter(g => g.visible && g.name !== 'Power distribution' && g.name !== 'Reactor');
     for (const group of hidden) group.visible = false;
-    ship.visible = cabins.visible = false;
+    ship.visible = embarking.visible = false;
     active = {
       show() {
         transverse = false;
@@ -648,7 +654,7 @@ canvas.addEventListener('pointerup', e => {
   }
   // Raycaster also visits hidden children. Inspect only parts actually drawn.
   const parts = [];
-  for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
+  for (const root of [ship, decks, cabins, embarking, boat?.craft]) root?.traverseVisible(part => {
     if (part.isMesh && part !== lights) parts.push(part);
   });
   const hit = ray.intersectObjects(parts,false).find(({ point,object }) =>

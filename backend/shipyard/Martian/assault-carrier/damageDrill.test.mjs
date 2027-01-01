@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
-import { createDamage } from './damage.mjs';
+import { createDamage, damagePresets } from './damage.mjs';
 import { carrierDecks, isAftDeck } from './deckTour.mjs';
+import layout from './layout.json' with { type: 'json' };
+import { marineHall } from './marineHallLayout.mjs';
 import { makeScirocco } from './model.mjs';
 import { hullScale } from './scale.mjs';
 
@@ -70,14 +72,21 @@ test('the boarding trainer spans the pit and three target decks with independent
   assert.deepEqual(sealed.map(c => c.id),carrierDecks.map(d => d.id));
 });
 
-test('a transverse rail clears the axis on either side of the main tanks', () => {
-  const state = createDamage(ship);
-  assert.deepEqual(transverse(state,0,53.1),[]);
-  assert.deepEqual(transverse(state,8,59.9),[]);
-  assert.deepEqual(transverse(state,0,84.5),[]);
-  assert.equal(state.tankLeak,0);
-  assert.deepEqual(transverse(state,8,60.1),['tank1','tank2']);
-  assert.ok(state.tankLeak > 0);
+test('the aft tank faces extend toward the drives and the former forward reach stays dry', () => {
+  for (const model of [null,ship]) {
+    const state = createDamage(model);
+    assert.deepEqual(transverse(state,0,53.1),[]);
+    assert.deepEqual(transverse(state,8,54.9),[]);
+    assert.deepEqual(transverse(state,8,79.1),['D22']);
+    assert.deepEqual(transverse(state,0,84.5),[]);
+    assert.equal(state.tankLeak,0);
+    assert.deepEqual(transverse(state,8,55.1),['tank1','tank2']);
+    assert.ok(state.tankLeak > 0);
+    assert.deepEqual(transverse(state,-8,78.9),['tank4','D22','tank3']);
+    const pump = state.impact({kind:'rail',origin:[80,8*hullScale,97],direction:[-1,0,0]});
+    assert.deepEqual(ids(pump),['tank1','D24','tank2']);
+    assert.deepEqual(pump.affected[1].sectorIds,['D24-3']);
+  }
 });
 
 test('magazines stay separate from the lift, launchers and forward stores', () => {
@@ -101,21 +110,52 @@ test('magazines stay separate from the lift, launchers and forward stores', () =
   }
 });
 
-test('a shot through an open Chariot berth reaches the sealed D17 transfer landing', () => {
+test('vacating each Chariot berth exposes its hall seal and the adjoining deck in order', () => {
   const state = createDamage(ship);
-  const shot = { kind:'rail', origin:[0,-85,127], direction:[0,1,0] };
-  const docked = state.impact(shot);
-  assert.equal(docked.entryPartId,'dropship1');
-  state.reset();
-  // After the boat leaves, only the pressure shell seals the passage.
-  state.setLaunched(0,true);
-  const hit = state.impact(shot);
-  assert.ok(!hit.parts.some(part => part.kind === 'dropship'));
-  assert.deepEqual(ids(hit),['D17','dorsal']);
-  assert.ok(hit.entry[1] < -14.5 && hit.entry[1] > -15);
-  const reverse = state.impact({ kind:'rail', origin:[0,85,127], direction:[0,-1,0] });
-  samePlace(reverse.exit,hit.entry);
-  assert.deepEqual(ids(reverse),['dorsal','D17']);
+  for (const [i,id] of ['D17','D13','D09'].entries()) {
+    const floor = carrierDecks.find(d => d.id === id).stationM;
+    const z = floor+1.5;
+    assert.ok(Math.abs(layout.dropshipStations[i]*hullScale-floor-2.58)<1e-6);
+    const shot = {kind:'rail',origin:[0,-85,z],direction:[0,1,0]};
+    assert.equal(state.impact(shot).entryPartId,'dropship'+(i+1));
+    state.reset();
+    state.setLaunched(i,true);
+    const hit = state.impact(shot);
+    assert.ok(!hit.parts.some(part => part.kind === 'dropship'));
+    assert.deepEqual(ids(hit),[id,'dorsal']);
+    assert.deepEqual(hit.affected[0].sectorIds,[id+'-4',id+'-2']);
+    samePlace(hit.entry,[0,marineHall.dockY,z]);
+    const reverse = state.impact({kind:'rail',origin:[0,85,z],direction:[0,-1,0]});
+    samePlace(reverse.exit,hit.entry);
+    assert.deepEqual(ids(reverse),['dorsal',id]);
+    assert.deepEqual(reverse.affected[1].sectorIds,[id+'-2',id+'-4']);
+    state.reset();
+  }
+});
+
+test('a rail confined to the Marine hall vents only its own pressure sector', () => {
+  const preset = damagePresets.find(p => p.name === 'Marine hall');
+  assert.equal(preset.compartmentId,'D13');
+  for (const model of [null,ship]) {
+    const state = createDamage(model);
+    for (const [id,z] of [['D17',127.5],['D13',143.5],['D09',164]]) {
+      const shot = id === 'D13' ? preset : {origin:[-80,-20,z],direction:[1,0,0]};
+      const hit = state.impact({...shot,kind:'rail'});
+      assert.deepEqual(ids(hit),[id]);
+      assert.deepEqual(hit.affected[0].sectorIds,[id+'-4']);
+      samePlace(hit.affected[0].point,[0,shot.origin[1],z]);
+      state.step(20);
+      const breached = state.isolation.sectors.filter(s => s.pressure < 1);
+      assert.deepEqual(breached.map(s => s.id),[id+'-4']);
+      assert.ok(breached[0].sealed);
+      state.isolation.setSealed(id+'-4',false);
+      state.step(5);
+      for (const room of state.isolation.sectors) {
+        assert.equal(room.pressure < 1,room.zone === breached[0].zone,room.id);
+      }
+      state.reset();
+    }
+  }
 });
 
 test('independent drills can share one hull, breach each deck in isolation and repair', () => {

@@ -32,17 +32,18 @@ export const powerRoutes = reactors.stations.flatMap((station, i) => {
     ]);
   });
 
-  // Reach the full hull section before piercing the armour. The lines turn
-  // inside the fixed pedestal and end under opposite sides of the race.
+  // Fan out behind the aft tank lids, then pass above the two risers.
+  // Separate shoes on the shoulder keep the jackets apart up to the race.
   const guns = [-1,1].map(s => {
     const { t, depth, z:seat } = railgunSeat;
-    const bearing = d => flankPoint(s,t,d).map(n => n*scale);
-    const foot = bearing(-1.4), riser = bearing(i ? 3.5 : 4.4);
+    const bearing = (d,offset=0) => flankPoint(s,t+offset,d).map(n => n*scale);
+    const foot = bearing(-1.4,-.75*i), riser = bearing(i ? 3.5 : 4.4);
     const level = seat*scale + side*.55;
     const lane = i ? 3.45 : 4.8;
     return route(source,'railgun'+sideName(s),.14,[
       [s*terminal,socket,z], [s*10.9,socket,z],
       [s*10.9,lane,z+2.5], [s*10.9,lane,68.25+i],
+      [s*22.7,15.6-.9*i,layout.tankAftM*scale-1.1+.7*i],
       [...foot,78.7+i], [...riser,81.7+i], [...riser,level], [...bearing(depth),level],
     ]);
   });

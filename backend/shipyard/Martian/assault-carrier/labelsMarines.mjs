@@ -1,10 +1,11 @@
-import { carrierDecks } from './deckTour.mjs';
+import { carrierDecks, commandDeck } from './deckTour.mjs';
 import { dorsalRun } from './dorsalPlant.mjs';
+import { hallPlans } from './labelsSpine.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { hullScale } from './scale.mjs';
 
 const [gym, upper, lower, recon] = carrierDecks.slice(9, 13).map(deck => deck.stationM);
-const [, middleBoat, forwardBoat] = layout.dropshipStations.map(z => z * hullScale);
+const middleBoat = layout.dropshipStations[1] * hullScale;
 
 function quarters(floor) {
   return [
@@ -20,7 +21,7 @@ function quarters(floor) {
 
 const armor = ['Goliath shop', 9.09, 7.99, recon + 3.36, 'Two facing rows hold six Goliath suits each for Force Recon.'];
 const kits = ['Pressure kits', -9.9, -6.35, recon + .48, 'Each lane has six lockers with pressure suits, helmets and air bottles.'];
-const hatch = ['Boarding hatch', .72, -14.16, recon + 1.93, 'Three steps lead up to the sealed passage to Chariot 02.'];
+const bench = ['Seal test bench', 10.7, -2.348, recon + 2.264, 'The starboard rig checks helmet seals. Rams at the port bench test the grip of magnetic boots.'];
 
 export default {
   'plan/D10': [
@@ -38,10 +39,10 @@ export default {
     ['Regular Marines', -10.27, 13.65, recon + 2.14, 'Twelve regular Marines share the three cabins on the port side.'],
     ['Recon cabins', 12.6, 13.65, recon + 2.14, 'Twelve Force Recon Marines bunk behind the armor shop.'],
     ['Squad tables', -6.92, 5.97, recon + 1, 'Two six-seat tables face the squad lockers and workbench.'],
-    armor, kits,
+    armor, kits, bench,
     ['Goliath checks', 13.56, -4.85, recon + 3.32, 'Two service frames stand at the end of each prep lane.'],
     ['Spare berths', -10.27, -13.65, recon + 2.14, 'The six cabins beside the prep lanes provide 24 spare berths.'],
-    hatch,
+    ...hallPlans.D13,
   ],
   'section/troops': [
     ['Cable covers', dorsalRun.x * hullScale, (dorsalRun.y + dorsalRun.height/2) * hullScale, upper + 3.08,
@@ -51,7 +52,7 @@ export default {
     ['Squad tables', -11.35, -5.97, upper + 1, 'Each pair of tables seats the twelve Marines in one squad.'],
     ['Cable drums', -28.38, 1.81, upper + 2.03, 'The orange reels carry spare cable between the boarding pod locks.'],
     ['Filter stores', 30.61, -9.42, upper + 3.23, 'Two rows of spare filter cassettes sit beneath the pod sleeves.'],
-    ['Chariot 03 stores', 9.89, -17.24, forwardBoat - 6.46, 'A rail hoist serves the cargo racks below the forward ready rooms.'],
+    ['Chariot 03 stores', 9.89, -17.24, commandDeck.stationM - 5.26, 'Two rail hoists serve the cargo racks beneath the forward boarding hall.', 'section/ready3'],
     ['Chariot 02', 0, -39, middleBoat + 4.83, 'Marines board the middle dropship two decks aft on D13.'],
   ],
   'section/recon': [
@@ -59,18 +60,20 @@ export default {
     armor,
     ['Boarding pod lock', -33.5, -1.67, recon + 1.04, 'The angled collar connects a breaching pod to its narrower transfer sleeve.'],
     ['Marine prep', 9.37, -7.09, recon + 3.29, 'Two lanes hold twelve pressure kits and four Goliath service frames.'],
-    ['Service platforms', -10, -20.24, middleBoat + 2.37, 'The flat plates support charging equipment above the two ready rooms.'],
-    ['Transfer tube', 0, -20.24, middleBoat + 2.03, 'The tube runs from the D13 boarding hatch to the middle dropship.'],
-    ['Chariot 02', 0, -39, middleBoat + 1.55, 'The dropship carries twelve folding seats and four Goliath clamps.'],
+    bench,
+    ['Goliath service', 9.6, -23.817, recon + 2.6205, 'Marines make final armor checks beside the boarding lane.'],
+    ['Boarding hall', 1.45, -21.4, recon + .009, 'The marked lane runs level from Marine prep to the ramp of Chariot 02.', 'section/ready'],
+    ['Chariot 02', 0, -39, middleBoat + .03, 'The dropship carries twelve folding seats and four Goliath clamps.'],
   ],
   'section/prep': [
     ['Prep gates', -6.02, -4.85, recon + 2.9, 'Both gates open toward the central boarding aisle.'],
     kits,
     ['Service frames', 13.42, -5.14, recon + 2.77, 'Marines back into these frames for pressure and power checks.'],
     ['Safety rail', 8, -2.61, recon + 1.11, 'Marines clip onto the short rail in free fall.'],
+    bench,
     ['Supply cylinders', -13.39, -6.44, recon + 2.57, 'A pair of cylinders supplies the service frames in each lane.'],
     ['Boarding route', .135, -7.15, recon + .03, 'The white chevrons turn from both lanes toward the boarding hatch.'],
     ['Reserve cabins', 10.27, -13.2, recon + 2.96, 'Two tiers of bunks line the far wall of each spare cabin.'],
-    hatch,
+    ['Boarding hatch', 1.91, -14.57, recon + 1.52, 'The open hatch leads straight into the boarding hall for Chariot 02.', 'section/ready'],
   ],
 };

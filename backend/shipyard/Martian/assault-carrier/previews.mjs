@@ -145,7 +145,7 @@ try {
   await expect(page.locator('#note')).toContainText('528,000 L');
   await expect(slice).toBeHidden();
   await capture('freshwater');
-  for (const [i,station] of [120,135,151,167].entries()) {
+  for (const [i,station] of [117,144,161,183].entries()) {
     await page.locator('#annotations a[href="#section/water'+(i+1)+'"]').click();
     await page.waitForURL(url.href+'#section/water'+(i+1));
     await expect(slice).toHaveValue(String(station));
@@ -164,7 +164,7 @@ try {
   await axis('transverse').click();
   await expect(axis('transverse')).toHaveAttribute('aria-pressed', 'true');
   const zones = [
-    ['tanks', 93, 'tankage'], ['crew', 188.5], ['bridge', 162.5],
+    ['tanks', 92.5, 'tankage'], ['crew', 188.5], ['bridge', 162.5],
     ['flight', 163.5, 'flight-control'], ['filters', 168.5, 'filters'], ['prep', 145, 'prep-plan'],
     ['recon', 145.5], ['troops', 153.5, 'troops'],
   ];
@@ -191,8 +191,9 @@ try {
 
   const inspectors = [
     ['cables',136,'dorsal-stores'], ['spare',185.5,'reserve-chariot'], ['reserve',117.5,'battery-backup'],
-    ['buffers',32,'nacelle-buffers'], ['cooling',99.5,'keel-cooling'],
-    ['ready',144,'ready-rooms'], ['flanks',147,'service-galleries'],
+    ['buffers',32,'nacelle-buffers'], ['cooling',93,'keel-cooling'],
+    ['board1',127,'route-01'], ['board2',143,'route-02'], ['board3',159,'route-03'],
+    ['ready1',127.5,'hall-aft'], ['ready',143.5,'ready-rooms'], ['ready3',159.5,'hall-forward'], ['flanks',147,'service-galleries'],
     ['air',154.5,'ducts'], ['spine',188,'spine-magazine'],
     ['repairs',197.5,'repair-depot'], ['stores',210.5,'forward-stores'],
     ['ammo',215,'magazines'], ['tubes',236.5,'bow-tubes'],
@@ -288,7 +289,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(143);
+  await expect(tiles).toHaveCount(158);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -298,7 +299,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('143 / 143');
+    await expect(page.locator('#caption')).toContainText('158 / 158');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -339,7 +340,8 @@ try {
     ['flight-control','index.html#section/flight'], ['flight-plan','index.html#plan/D01'],
     ['avionics','&aboard=walk&deck=1'], ['briefing','&aboard=walk&deck=2'],
     ['bridge','index.html#plan/D09'], ['aboard','&aboard=walk&deck=9'],
-    ['prep','&deck=13&station=prep'], ['boarding','&deck=13&station=boarding'],
+    ...[17,13,9].flatMap(deck => ['hall','exercises','chariot'].map(station => [station+'-'+deck, '&deck='+deck+'&station='+station])),
+    ['test-bench','&deck=13&station=test%20bench'], ['prep','&deck=13&station=prep'], ['boarding','&deck=13&station=boarding'],
     ...['watch','operations','capsule','flight','helm','navigator','director'].map(station =>
       [station === 'watch' ? 'gallery-watch' : station === 'flight' ? 'pilot' : station, '&deck=9&station='+station]),
   ]) {

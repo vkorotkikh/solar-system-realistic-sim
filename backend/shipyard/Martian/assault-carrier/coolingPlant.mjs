@@ -37,12 +37,12 @@ function pump(g, side, x, y, z) {
   }
 }
 
-// One transverse pair remains between the two cradle frames at 72 and
-// 78. The inboard pumps draw from the keel and discharge into the upper
-// headers. The lower headers collect the returns from the three stacks.
+// Center the transverse pair between the third and fourth tank hoops.
+// The pumps draw from the keel and discharge into the upper headers.
+// The lower headers collect the returns from the three stacks.
 function aftBank(g, s) {
-  const z = deckZ(75), p = z-1.9;
-  const start = deckZ(61), end = deckZ(86-.44);
+  const z = deckZ(layout.tankAftM + 5*layout.tankLengthM/8), p = z-1.9;
+  const start = deckZ(layout.tankAftM+1), end = deckZ(86-.44);
   for (const [x,paint] of [[feed,'oxide'],[back,coolant]]) {
     pipe(g,'z',paint,s*x,keel,(start+end)/2,.39,end-start);
     for (const u of [start+.21,end-.21]) drum(g,'steel',s*x,keel,u,.49,.42,12);
@@ -74,9 +74,9 @@ function aftBank(g, s) {
   for (let j=0; j<3; j++) block(g,j===2?'oxide':'edge',s*1.34,keel+.18-j*.18,z+1.91,.09,.08,.48);
 }
 
-// Alongside the transfer compartments and the forward stores the same
-// packs sit in single file. Branches drop to the existing longitudinal
-// pipes between frames, leaving the transfer sleeves and hoists clear.
+// Alongside the boarding halls and forward stores the same packs sit
+// in single file. Branches drop to the longitudinal pipes between frames,
+// leaving the Marine staging areas and hoists clear.
 function sideBank(g, s, z) {
   const x = s*26.4, y = -17.6, header = -20.12;
   const p = z-5.85, outlet = 25.65;

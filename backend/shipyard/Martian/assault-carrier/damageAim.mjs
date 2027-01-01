@@ -1,5 +1,6 @@
 import layout from './layout.json' with { type: 'json' };
 import { carrierDecks } from './deckTour.mjs';
+import { marineHall, marineHallDecks } from './marineHallLayout.mjs';
 import { powerRoutes } from './powerFeeds.mjs';
 import { hullScale } from './scale.mjs';
 import { angle, flankPoint, keel, railgunSeat } from './section.mjs';
@@ -17,6 +18,7 @@ const { t, depth, z } = railgunSeat;
 // already in metres and its stern faces away from the berth.
 const stern = (keel.y - 2.2) * hullScale - layout.dropshipLengthM;
 const switching = carrierDecks.find(deck => deck.id === 'D23');
+const embarkation = carrierDecks.find(deck => deck.z === marineHallDecks[1]);
 const diagonal = layout.reactors.majorRadius / Math.SQRT2;
 
 // Interpolate the actual cable centreline. Even a small change in its
@@ -41,10 +43,14 @@ export const componentPresets = [
   // Cross each ring between the nacelles, clear of the four feed ports.
   ...layout.reactors.stations.map((station,i) => target('Reactor '+(i+1),
     {compartmentId:'reactor'+(i+1)}, metres([diagonal, diagonal, station]), [-1,-1,0])),
-  feed('R1 · Drive 1 feed', 'reactor1-drive1', 1, .1, [.1,.45,1]),
+  // Pass above the aft face of T01 after crossing the drive terminal.
+  feed('R1 · Drive 1 feed', 'reactor1-drive1', 1, .1, [.1,.5,1]),
   feed('R2 · Stbd gun feed', 'reactor2-railgunS', -3, .5, [.5,-1,.08]),
   // Focus inside the port arm so the flight camera clears the outer plate
   // and its 12 m near plane still shows the breach.
   target(switching.name, {compartmentId:switching.id},
     [-17, -2.4, switching.stationM + switching.height/2], [1,0,0]),
+  // Traverse the staging floor clear of the main deck and docked Chariot.
+  target('Marine hall', {compartmentId:embarkation.id},
+    [-15, (marineHall.innerY+marineHall.outerY)/2, embarkation.stationM+1.5], [1,0,0]),
 ];

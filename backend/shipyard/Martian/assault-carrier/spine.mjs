@@ -280,8 +280,11 @@ function neck(deck) {
   hoistPlate(deck, 'black', [[x,high,59], [-x,high,59], [-x,high,180], [x,high,180]], high-low);
   strip(deck, 'black', [x,low,180], [x,high,180],
     [x,high,rake(high) - .04], [x,low,rake(low) - .04], [2*x,0,0]);
+  // Follow the shorter shoulder taper. At the first tank saddle the
+  // neck rests on the outer skin, leaving the inner face for the feet.
+  const seat = (z,base,cut) => [z,0,(high+base)/2,x,(high-base)/2,cut];
   loft(deck, 'black', [
-    [51,0,14.5,12,.78,.2], [54,0,16.35,x,1.45,.25], [59,0,17.35,x,.45,.15],
+    [51,0,14.5,12,.78,.2], seat(54,16.1,.25), seat(layout.tankAftM,low,.15), seat(59,low,.15),
   ]);
 }
 

@@ -11,15 +11,15 @@ The aft ring also supplies the port service line and the forward ring supplies s
 | Destination | Runs | Jacket diameter | Combined length | Nominal volume |
 | --- | ---: | ---: | ---: | ---: |
 | Four drives | 8 | 0.46 m | 84.39 m | 14.03 m³ |
-| Two railgun mounts | 4 | 0.28 m | 318.53 m | 19.61 m³ |
+| Two railgun mounts | 4 | 0.28 m | 331.36 m | 20.40 m³ |
 | D20 service lines | 2 | 0.32 m | 158.79 m | 12.77 m³ |
 | Branches to dorsal trays | 2 | 0.22 m | 11.53 m | 0.44 m³ |
 | Branches to D23 | 2 | 0.32 m | 15.87 m | 1.28 m³ |
-| **Total** | **18** | | **589.11 m** | **48.12 m³** |
+| **Total** | **18** | | **601.94 m** | **48.91 m³** |
 
 The [route model](powerFeeds.mjs) uses metres. For each straight segment, multiply its centerline length by π times the squared outer radius. The total uses unrounded values. The eight short drive runs, for example, contribute 4 × (9.182 + 11.917) × π × 0.23² ≈ 14.03 m³.
 
-A more conservative estimate encloses each jacket, elbow, support band and disconnect in its own box aligned with the part. Summing these boxes counts overlaps and gives about **77.81 m³** for the whole table including fittings. For comparison, the former central trunk's straight jacket alone enclosed π × (13.515 / 2)² × 41.075 ≈ **5,893 m³** before its bands and tapered head. These estimates exclude the equipment at either end, local wiring inside the decks and clearance for maintenance.
+A more conservative estimate encloses each jacket, elbow, support band and disconnect in its own box aligned with the part. Summing these boxes counts overlaps and gives about **79.16 m³** for the whole table including fittings. For comparison, the former central trunk's straight jacket alone enclosed π × (13.515 / 2)² × 41.075 ≈ **5,893 m³** before its bands and tapered head. These estimates exclude the equipment at either end, local wiring inside the decks and clearance for maintenance.
 
 ## How the spine meets the 10% limit
 

@@ -39,7 +39,7 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await number('ringRating'), 82.5);
   assert.equal(await number('plantRating'), 165);
   assert.equal(await read('ringOutput'), '77.635 PW');
-  assert.equal(await number('com'), 107.29);
+  assert.equal(await number('com'), 105.16);
 
   // The 265 m hull occupies 600 drawing units. The boats stay 22 m long.
   assert.ok((await read('launch')).includes(`${layout.dropshipWidthM} m wide`));
@@ -64,7 +64,14 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.deepEqual(section.rings, [89, 89, 131, 131]);
   assert.equal(section.floors, 5);
   assert.equal(await page.locator('[data-drop]').count(), 3);
+  const seals = await page.locator('use[href="#dockSeal"]').evaluateAll(nodes => nodes.map(el => el.x.baseVal.value));
+  assert.equal(seals.length, 3);
   for (let i = 1; i <= 3; i++) {
+    const x = Number(await page.getAttribute('#lander' + i, 'x'));
+    const station = layout.dropshipStations[i - 1] * layout.lengthM / layout.referenceLengthM;
+    assert.ok(Math.abs((x - 20) * layout.lengthM / 600 - station) < .001);
+    assert.ok(Math.abs(x - seals[i - 1]) < .001);
+    assert.ok((await read('launch')).includes(station.toFixed(2)));
     await page.click('[data-drop="' + i + '"]');
     assert.equal(await number('startMass'), initial - 300 * i);
     assert.equal(await page.getAttribute('#lander' + i, 'opacity'), '.12');

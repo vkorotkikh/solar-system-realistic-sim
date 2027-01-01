@@ -1,6 +1,6 @@
 # Scirocco interior study
 
-The [25-deck refit](index.html#stack/D21) adds **2,463 m² of enclosed floor** without reducing propellant capacity. Five service decks fit between the CO₂ tanks and four existing decks extend into the spine. On D09, three new doors open up 443 m² of existing floor beside the armored command center.
+The [25-deck refit](index.html#stack/D21) adds **3,734 m² of enclosed floor** without reducing propellant capacity. Three dedicated halls connect the pressure decks to the landers. Five service decks fit between the CO₂ tanks and their pipes. Four existing decks extend into the spine. On D09, three new doors open up 443 m² of existing floor beside the armored command center.
 
 In the [cutaway](index.html#section), stations run from the stern at 0 m to the bow at 265 m. Positive X points starboard and positive Y points dorsal. Multiply [drawing dimensions](scale.mjs) by 1.325 for metres. Add 28 m to [deck elevations](deckTour.mjs) to get stern stations.
 
@@ -9,9 +9,22 @@ In the [cutaway](index.html#section), stations run from the stern at 0 m to the 
 | Original D01–D20 | 22,084.66 m² | 89,719 m³ |
 | Five aft decks | +2,160.01 m² | +8,018 m³ |
 | Four spine extensions | +302.78 m² | +1,138 m³ |
-| **Total** | **24,547.45 m²** | **98,875 m³** |
+| Three embarkation halls and aprons | +1,270.76 m² | +5,600 m³ |
+| **Total** | **25,818.21 m²** | **104,475 m³** |
 
-The **11.15% gain** includes aisles, partitions and equipment footprints. Each original floor spans 1,129.41 m² inside the walls before deducting the 4 × 4 m lift opening. Six [D20 inspection wells](engineering.mjs) subtract another 183.57 m². Most decks have 3.76 m between slabs. D01 and D09 have 6.76 m. The survey excludes the raised watch platform, outer lift shafts and unpressurized stores.
+The **16.91% gain** includes aisles, partitions and equipment footprints. Each original floor spans 1,129.41 m² inside the walls before deducting the 4 × 4 m lift opening. Six [D20 inspection wells](engineering.mjs) subtract another 183.57 m². Most decks have 3.76 m between slabs. D01 and D09 have 6.76 m. The survey excludes the raised watch platform, outer lift shafts, unpressurized stores and the landers themselves.
+
+## From the lift to a docked Chariot
+
+The [hall pressure boundaries](compartments.mjs) give 423.59 m² per berth. Each main space measures 35.6 × 10.11 m. A narrower apron and the two thresholds account for the remaining 63.67 m². The D09 hall uses the higher ceiling for belay practice. The [breaching simulator](index.html#trainer/hull) remains at 165–181 m.
+
+| Walkable route | Floor from stern | Lander origin | Outboard activity |
+| --- | ---: | ---: | --- |
+| [D17 to Chariot 01](index.html#section/board1) | 126 m | 128.58 m | Stretcher and pallet loading |
+| [D13 to Chariot 02](index.html#section/board2) | 142 m | 144.58 m | Force Recon suit service |
+| [D09 to Chariot 03](index.html#section/board3) | 158 m | 160.58 m | Rappel walls and belays |
+
+The [Chariot hinge](dropshipHull.mjs) sits 2.58 m aft of its origin in the carrier frame. The ramp therefore meets the walking floor on each deck. The first gate is 3.6 m wide and 3.1 m high. The two pressure doors inside the lander leave 2.94 × 2.42 m open, enough for a 2.24 m Goliath. The carrier seals the boarding gate if the lander leaves or is destroyed. The walkthrough ends at the cabin ladder.
 
 ## How did the new decks fit?
 
@@ -31,13 +44,13 @@ Each cross measures 39.36 × 5.70 + 10.50 × (27 − 5.70) ≈ 448 m², leaving 
 
 ### How the hull carries the new equipment
 
-The [flank section](index.html#section/flanks) shows the [internal girders](structure.mjs) between the pressure rooms and the armor. Four longitudinal members per side run from 78.84 to 227.90 m. Sixteen transverse ties and 15 diagonals brace each lower flank. Three outer stringers on each side reinforce the upper armor, lower flank and keel. The upper pair ends before the forward steering jets.
+The [flank section](index.html#section/flanks) shows the [internal girders](structure.mjs) between the pressure rooms and the armor. Four longitudinal members per side run from 72.875 to 227.90 m. Sixteen transverse ties and 15 diagonals brace each lower flank. Three outer stringers on each side reinforce the upper armor, lower flank and keel. The upper pair ends before the forward steering jets.
 
 These are geometric checks. Hull stresses, joint strength under thrust and radiation shielding remain unverified.
 
 ### Fuel retained
 
-The four blue mains span 79.5–111.3 m. Their 31.8 m cylinders of radius 8.28125 m hold 27,404.93 m³ of CO₂. Four [nacelle buffers](index.html#section/buffers) add 4,567.49 m³. At the simulator's 1 t/m³ loading this gives **31,972.42 t of propellant** for the drives and steering jets. Cutting 1 m from each main would cost 861.79 t in total. The four smaller orange-banded outboard vessels hold reactor deuterium, included in fixed mass.
+The four blue mains span 72.875–104.675 m. Their 31.8 m cylinders of radius 8.28125 m hold 27,404.93 m³ of CO₂. Four [nacelle buffers](index.html#section/buffers) add 4,567.49 m³. At the simulator's 1 t/m³ loading this gives **31,972.42 t of propellant** for the drives and steering jets. The aft shift of 6.625 m leaves 565 mm between the outlet risers and the drive couplings. D22–25 sit between cylinders, D21 between the feeds. Cutting 1 m from each main would cost 861.79 t in total. The [capacity study](propellant-study.md) estimates 103.52 powered days at 1 g with a 10% reserve, falling to 84.17 days with mains 25% shorter. These values use the simulation’s 10× economy setting. The four smaller orange-banded outboard vessels hold reactor deuterium, included in fixed mass.
 
 ## What replaced the central trunk?
 
@@ -47,7 +60,7 @@ The [two toroidal reactors](index.html#reactor) sit in the thrust frame at 30.47
 
 Follow the orange and blue [power feeds](index.html#section/power) from either ring to all four drives and both shoulder railgun mounts. The eight drive feeds each carry about 19.824 PW at that setting. The four gun feeds have no simulated firing load. Two ship feeds reach the D20 switchgear, with four branches to the dorsal cables at 81.5 m and the D23 breakers at 101 m.
 
-The 18 [routes](powerFeeds.mjs) total 589.11 m. Round jackets occupy 48.12 m³. Bounding boxes around all parts, including bends and clamps, total 77.81 m³, excluding loads, switchgear, spine trays and access space. The [power budget](power-budget.md) explains how the missing voltage, conductor properties and loss limits prevent physical cable sizing.
+The 18 [routes](powerFeeds.mjs) total 601.94 m. Round jackets occupy 48.91 m³. Bounding boxes around all parts, including bends and clamps, total 79.16 m³, excluding loads, switchgear, spine trays and access space. The [power budget](power-budget.md) explains how the missing voltage, conductor properties and loss limits prevent physical cable sizing.
 
 ## What changed in the spine?
 
@@ -65,13 +78,13 @@ On the [D09 plan](index.html#plan/D09) at 158 m, flight control remains to port 
 | Port at X −12.8 m | Three potable water buffers, filters and booster pumps | 152.45 m² |
 | Starboard at X +12.8 m | Three compressed air vessels, blowers and filter packs | 152.45 m² |
 
-The L-shaped annex covers two surveyed rectangles of 7.10 × 15.60 m and 4.02 × 6.75 m. Each utility room takes in at least 16.79 × 9.08 m. Together these areas use **39.8% of D09's 1,113.41 m²**, including service aisles. D08 retains two primary treatment lines. Four [freshwater banks](index.html#section/water) at 120, 135, 151 and 167 m provide about 528,000 L in 16 straight bores. Flight omits water consumption.
+The L-shaped annex covers two surveyed rectangles of 7.10 × 15.60 m and 4.02 × 6.75 m. Each utility room takes in at least 16.79 × 9.08 m. Together these areas use **39.8% of the original 1,113.41 m² on D09**, including service aisles. D08 retains two primary treatment lines. Four [freshwater banks](index.html#section/water) sit in alternating protected shoulders at 117 m (D20 engineering), 144 m (D13 Marine prep), 161 m (D09 command) and 183 m (D04 crew quarters). Sixteen straight bores provide about 528,000 L. D08 feeds the two port banks and two starboard banks separately. The D09 local buffers are separate from the four reserves. Flight omits water consumption.
 
 ## What sits under the tanks?
 
-The finned stacks are [secondary heat exchangers](index.html#section/cooling). One pair of banks remains under the tanks at 99.4 m. Two pairs flank the Chariot transfers at 132.5 and 148.4 m. The last pair flanks the forward stores at 210.7 m. Eight pumps each serve three stacks on the keel circuit.
+The finned stacks are [secondary heat exchangers](index.html#section/cooling). One pair of banks remains under the tanks at 92.75 m. Two pairs flank the embarkation halls at 132.5 and 148.4 m. The last pair flanks the forward stores at 210.7 m. Eight pumps each serve three stacks on the keel circuit.
 
-The [emergency batteries](index.html#section/reserve) occupy separate shoulder pockets outside the pressure rooms. The port cabinets serve D20 pumps at 116 m and D08 life support at 167 m. The starboard pair serves D13 boarding locks at 144 m and D01 avionics at 196 m. Each has six drawers, a power conditioner, a disconnect and a local feed. The simulation assigns no battery endurance or individual heat rejection rating to these fittings.
+The [emergency batteries](index.html#section/reserve) occupy separate shoulder pockets outside the pressure rooms. The port cabinets serve D20 pumps at 116 m and D08 life support at 167 m. The starboard pair serves D13 boarding hall at 144 m and D01 avionics at 196 m. Each has six drawers, a power conditioner, a disconnect and a local feed. The simulation assigns no battery endurance or individual heat rejection rating to these fittings.
 
 ## What lies forward of the repair depot?
 
@@ -85,7 +98,7 @@ Follow the keel toward the bow. Two heavy frames separate the [repair depot](ind
 | 221.0 m | Workshop benches, six rotary fixtures, diagnostic panels and tool drawers |
 | 227.6–234.1 m | Two inspection drones on charging cradles and service cabinets |
 
-Separate stores on [D19](index.html#plan/D19) include 48 pallet loads, 108 hand cases and ten cold lockers beside the freight lift. Six [Chariot ready rooms](index.html#section/ready) have another 120 cases below them. The hoists are static. The model does not simulate moving cargo between these spaces.
+Separate stores on [D19](index.html#plan/D19) include 48 pallet loads, 108 hand cases and ten cold lockers beside the freight lift. Three [embarkation halls](index.html#section/ready) have another 120 cases below them. The hoists are static. The model does not simulate moving cargo between these spaces.
 
 ## Does a spare Chariot fit?
 
@@ -95,7 +108,9 @@ The 300 t spare counts against the 88,000 t dry mass allowance. With 430 crew, 1
 
 ## How does pressure isolation work?
 
-The [damage drill](index.html#damage) divides the ship into **eight pressure zones and 79 sectors**. The zones cover D01–04, D05–07, D08–10, D11–13, D14–16, D17–19, D20–22 and D23–25. Every deck has three sectors, plus a fourth for each spine extension. Extra collars surround the three lift shafts at zone boundaries. Shutter tracks mark sector crossings. The aft boundary follows the cross, so a hit confined to a tank recess misses the pressure room.
+The [damage drill](index.html#damage) divides the ship into **eight pressure zones and 82 sectors**. The zones cover D01–04, D05–07, D08–10, D11–13, D14–16, D17–19, D20–22 and D23–25. Every deck has three sectors, plus a fourth on each of the four decks with spine extensions and the three decks with embarkation halls. Extra collars surround the three lift shafts at zone boundaries. Shutter tracks mark sector crossings. The aft boundary follows the cross, so a hit confined to a tank recess misses the pressure room.
+
+A hit in a Marine hall can isolate that hall independently. Choose **Marine hall** for a shot through the D13 sector.
 
 Select **CO₂ tanks** and **Railgun**, leave **Auto-seal** on and press **Fire** once on an intact hull. The shot crosses two tanks and the D24 pump test stands. After 15 seconds the test sector has about **14% air** while the ship still reads **99%**. D23 and D25 retain full pressure.
 

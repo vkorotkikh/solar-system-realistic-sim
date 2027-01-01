@@ -1,9 +1,9 @@
 import { Mesh, RingGeometry } from 'three';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
-import { engineeringPlant, pumpHead } from './engineeringPlant.mjs';
+import { engineeringPlant } from './engineeringPlant.mjs';
 import layout from './layout.json' with { type: 'json' };
-import { hullScale } from './scale.mjs';
 import { keel, shoulder } from './section.mjs';
+import { riser, riserAft, riserFore, tankLines } from './tankPlumbing.mjs';
 
 const { tankAftM: aft, tankLengthM: length, tankRadiusM: radius } = layout;
 const mid = aft + length/2, fore = aft + length;
@@ -12,12 +12,6 @@ const sides = [-1, 1];
 const liner = material('edge').clone();
 liner.name = 'CO₂ liner';
 liner.color.setHex(0x4f9cbd);
-
-// Positive offset carries discharge, negative offset carries vapor relief.
-// The two lines sit outboard of each tank in the same drawing frame.
-function riser(x, y, offset) {
-  return [x + Math.sign(x)*(radius + 1.1), y + Math.sign(y)*offset];
-}
 
 function span(g, finish, x, y, u, v, z, r) {
   const pipe = drum(g,finish,(x+u)/2,(y+v)/2,z,r,Math.hypot(u-x,v-y),12);
@@ -37,7 +31,8 @@ function cradle(g, x, y, z) {
     block(g,'plate',u,v,z,1.32,.22,.56,-side*sy*a);
     drum(g,'oxide',u,v,z,.15,.62,10);
     span(g,'edge',u,v,foot,skin-sy*.19,z,.215);
-    block(g,'steel',foot,skin-sy*.15,z,1.32,.3,.66);
+    // Keep the entire foot on the flat, clear of the aft hull taper.
+    block(g,'steel',foot,skin-sy*.15,z,1.32,.3,.58);
 
     // Each line clamp picks up the same hoop, clear of the pressure decks.
     const [rx, ry] = riser(x,y,side);
@@ -49,6 +44,7 @@ function cradle(g, x, y, z) {
 export function tankage(g) {
   const band = new RingGeometry(radius,radius+.13,32);
   const baffle = new RingGeometry(radius*.7,radius,32);
+  const riserMid = (riserAft+riserFore)/2;
   for (const [x,y] of layout.tankAxes) {
     function annulus(profile, z) {
       const face = new Mesh(profile,material('edge'));
@@ -58,7 +54,7 @@ export function tankage(g) {
     drum(g,'edge',x,y,mid,radius,length,32).material = liner;
     drum(g,'slate',x,y,mid,.8,length,12);
     for (const side of sides) {
-      drum(g,side > 0 ? 'edge' : 'oxide',...riser(x,y,side),mid,.65,length+2,12);
+      drum(g,side > 0 ? 'edge' : 'oxide',...riser(x,y,side),riserMid,.65,riserFore-riserAft,12);
     }
     // Keep the end bands flush so the pipe bridges can cross the lids.
     for (const z of [aft+.3,...baffles,fore-.3]) {
@@ -85,30 +81,24 @@ function bridge(g, finish, x, y, u, v, z, r) {
 
 export function machinery(g) {
   engineeringPlant(g);
-  const lid = fore*hullScale - layout.deckOffsetM;
-  const z = (lid+pumpHead)/2, rise = pumpHead-lid;
-  const joint = (fore+1)*hullScale - layout.deckOffsetM;
-  const outlet = pumpHead+1-.42;
-  for (const [x,y] of layout.tankAxes) {
-    const sx = Math.sign(x), sy = Math.sign(y);
-    const [px,py] = layout.pumpAxes.find(([u,v]) => x*u > 0 && y*v > 0);
-    // Pick up the central standpipe and a separate inboard vapor port.
-    for (const [port, header, neck, bore, paint] of [
-      [y,py,.8,.29,'edge'], [y-sy*radius*.76,sy*3.77,.453,.198,'oxide'],
-    ]) {
-      const tx = x*hullScale, ty = port*hullScale;
-      drum(g,'plate',tx,ty,z,neck*hullScale,rise,24,neck);
-      drum(g,'steel',px,header,z,neck,rise,24);
-      bridge(g,paint,tx,ty,px,header,z,bore);
+  for (const {kind,socket,bore,neck,points} of tankLines) {
+    const [[x,y,start],[,,bend],[u,v],[,,end]] = points;
+    const from = start-layout.deckOffsetM, z = bend-layout.deckOffsetM;
+    const paint = kind === 'suction' || kind === 'discharge' ? 'edge' : 'oxide';
+
+    // Reduce each drawing-scale port to the service bore. Long straight
+    // spools run up beside D21 into the fixed manifold under D20.
+    drum(g,'plate',x,y,from+.25,socket,.5,24,bore+.06);
+    drum(g,'steel',x,y,from+.07,socket+.03,.14,24);
+    drum(g,paint,x,y,(from+z)/2,bore,z-from,16);
+    for (const at of [from+.56,(from+z)/2,z-.63]) {
+      drum(g,'steel',x,y,at,bore+.09,.15,16);
     }
-    // The discharge and relief headers sit one metre higher. Their two
-    // return runs terminate over the long risers outside the tank hoops.
-    for (const side of sides) {
-      const [rx,ry] = riser(x,y,side).map(d => d*hullScale);
-      const u = px+sx*7.35, v = py+sy*side;
-      drum(g,'plate',rx,ry,joint,.92,.91,16);
-      drum(g,'steel',u,v,outlet,side > 0 ? .65 : .64,.84,16);
-      bridge(g,side > 0 ? 'edge' : 'oxide',rx,ry,u,v,outlet,.37);
-    }
+
+    // Capped elbows join both ends of the crossover without projecting
+    // past the mating face of the pump skid.
+    drum(g,'plate',x,y,z,bore+.13,2*(bore+.05),16);
+    drum(g,'steel',u,v,z,neck,2*(end-bend),24);
+    bridge(g,paint,x,y,u,v,z,bore);
   }
 }

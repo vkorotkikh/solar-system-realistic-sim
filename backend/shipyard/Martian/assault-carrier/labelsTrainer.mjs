@@ -1,11 +1,12 @@
 import { bay } from './boardingBay.mjs';
 import { aftDoor, landingRamp as ramp, rampDoor } from './dropshipHull.mjs';
+import { marineHallDecks } from './marineHallLayout.mjs';
 import { hullScale } from './scale.mjs';
 import layout from './layout.json' with { type:'json' };
 
 const pit = layout.deckOffsetM + bay.station;
 const entry = pit + bay.pitch;
-const berth = layout.dropshipStations[2] * hullScale;
+const [,middle,forward] = marineHallDecks.map(z => z + layout.deckOffsetM);
 
 export default {
   trainer: [
@@ -25,10 +26,10 @@ export default {
     ['Boarding trainer', -10, bay.offsetY, entry + 5.5, 'The three mock decks occupy the ventral bay beside D07 through D05.'],
     ['D07 side lock', 23.68, -17.5, entry + 1.4, 'The passage turns back toward the infirmary and ends at a sealed hatch.'],
     ['Service pit', 4.77, bay.offsetY + 2.95, pit + 1.31, 'The space beneath the pod and gangway aligns with D08 life support.'],
-    ['Chariot 03 tube', 0, bay.offsetY, berth + 1.27, 'The sloping boarding sleeve leads from D09 toward the forward dropship.'],
-    ['Ready rooms', -8.43, -19.48, berth + .18, 'Two six-person rooms flank the tube with suit checks and kit lockers.'],
-    ['Reserve stores', 9.89, -17.24, berth - 5.6, 'Two tiers of sealed cases feed the hoists under the ready rooms.'],
-    ['Charging skids', -8.73, -18.01, layout.dropshipStations[1]*hullScale + 3.99, 'The cylinders and cabinets service the locks between Chariots 02 and 03.'],
+    ['Chariot 03 hall', 1.45, bay.offsetY, forward + .009, 'The boarding lane crosses D09 at the same height as the forward ramp.', 'section/ready3'],
+    ['Suit checks', -9.82, -16.255, forward + 1.85, 'Four frames face the training walls across the forward hall.'],
+    ['Reserve stores', 9.89, -18.125, forward - 4.4, 'Two tiers of sealed cases supply the hoists under the hall.'],
+    ['Charging skids', -8.73, -18.57, middle + 5.42, 'Cylinders and charging cabinets sit above the middle boarding hall.', 'section/ready'],
   ],
   boat: [
     ['Pressure hatch', 0, .16, 4.24, 'Two leaves drop clear of the seal and slide under the flight deck.'],

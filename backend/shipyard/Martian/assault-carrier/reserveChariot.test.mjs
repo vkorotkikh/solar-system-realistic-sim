@@ -71,9 +71,13 @@ test('the stowed reserve clears the closed guard, trainer, repair stores and thr
   clear(hull,bounds(sled).expandByScalar(-.0001));
   const launches = hull.children.filter(g=>/^Dropship \d+$/.test(g.name));
   assert.equal(launches.length,3);
-  for (const active of launches) {
+  for (const [i,active] of launches.entries()) {
     // Separation translates the boat along -Y at a fixed hull station.
-    assert.ok(bounds(craft).min.z - bounds(active).max.z > 6.9);
+    // Even the forward craft keeps over five metres to the yard spare.
+    const launch = bounds(active);
+    near(bounds(craft).min.z - launch.max.z,[37.37,21.37,5.37][i]);
+    launch.min.y = -Infinity;
+    assert.ok(!launch.expandByScalar(5).intersectsBox(bounds(reserve)),active.name);
   }
   for (const name of ['Mosquito boarding trainer','Forward replenishment']) {
     assert.ok(bounds(craft).max.y + 8.7 < bounds(decks.getObjectByName(name)).min.y);

@@ -7,7 +7,7 @@
   "nozzleRadiusM": 7,
   "driveCaseRadiusM": 9.25,
   "tankRadiusM": 6.25,
-  "tankAftM": 60,
+  "tankAftM": 55,
   "tankLengthM": 24,
   "nacelleTank": {"aftM": 16, "lengthM": 16, "radiusM": 3.125},
   "launchers": {
@@ -26,7 +26,7 @@
   "tankAxes": [[10.75, 8.8], [-10.75, 8.8], [-10.75, -8.8], [10.75, -8.8]],
   "pumpAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
   "reserveChariotM": [0, -39, 182],
-  "dropshipStations": [96, 108, 120],
+  "dropshipStations": [97.04150943396228, 109.11698113207548, 121.19245283018869],
   "dropshipLengthM": 22,
   "dropshipWidthM": 17.6,
   "dropshipJetOffsetM": 4.06,
