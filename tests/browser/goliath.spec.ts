@@ -127,22 +127,7 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
   await expect(equip).toHaveText('Doff Goliath');
   await expect(fuel).toHaveText(remaining);
   await expect(contact).toContainText('Eye 2.08 m');
-  await test.step('Open the cinematic and check its link back to this rack', async () => {
-    const opened = page.waitForEvent('popup');
-    await aboard('cinematic').click();
-    const film = await opened;
-    try {
-      await expect(film.locator('#shot')).toHaveText('Armor check', { timeout: 25_000 });
-      await expect(film.locator('#wear')).toHaveAttribute('href', '/?flight=scirocco&aboard=walk&deck=13&station=goliath');
-      await film.locator('#inspect').click();
-      await expect(film.locator('#inspect')).toHaveAttribute('aria-pressed', 'true');
-      await film.locator('#seek').press('End');
-      await expect(film.locator('#play')).toHaveText('Replay');
-      await expect(film.locator('#inspect')).toHaveAttribute('aria-pressed', 'false');
-    } finally {
-      await film.close();
-    }
-  });
+  await expect(aboard('cinematic')).toBeVisible();
 
   await aboard('close').click();
   await expect(page.locator('#flight-live-g')).toHaveText('0.38 g');
@@ -152,7 +137,7 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
 test.describe('phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('use Goliath controls by touch', async ({ page }) => {
+  test('use Goliath controls and open the cinematic by touch', async ({ page }) => {
     const { aboard, errors } = await visitRack(page);
     await aboard('equip').tap();
     await expect(aboard('equip')).toHaveText('Doff Goliath');
@@ -165,6 +150,25 @@ test.describe('phone', () => {
     await expect(aboard('equip')).toHaveText('Equip Goliath');
     await expect(aboard('camera')).toBeHidden();
     await expect(aboard('boots')).toBeHidden();
+
+    // Use the shorter rack visit for the second WebGL scene so it has time
+    // to start independently of the desktop walk and jet maneuvers.
+    await test.step('Open the cinematic and check its link back to this rack', async () => {
+      const opened = page.waitForEvent('popup');
+      await aboard('cinematic').tap();
+      const film = await opened;
+      try {
+        await expect(film.locator('#shot')).toHaveText('Armor check', { timeout: 25_000 });
+        await expect(film.locator('#wear')).toHaveAttribute('href', '/?flight=scirocco&aboard=walk&deck=13&station=goliath');
+        await film.locator('#inspect').tap();
+        await expect(film.locator('#inspect')).toHaveAttribute('aria-pressed', 'true');
+        await film.locator('#seek').press('End');
+        await expect(film.locator('#play')).toHaveText('Replay');
+        await expect(film.locator('#inspect')).toHaveAttribute('aria-pressed', 'false');
+      } finally {
+        await film.close();
+      }
+    });
     expect(errors).toEqual([]);
   });
 });
