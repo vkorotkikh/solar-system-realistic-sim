@@ -157,16 +157,11 @@ async function expectReachableTarget(target: Locator) {
 
 test('compiled artifact loads real bundles, worker, verified catalog and legal notice', async ({ page, browser, baseURL }, testInfo) => {
   const record = await captureBrowserEvidence(page, baseURL!, browser.version());
-  const { origin, requests, responses, failedRequests, pageErrors, assetResponses, evidence } = record;
+  const { origin, requests, assetResponses, evidence } = record;
 
   try {
-    const document = await page.goto('/?renderScale=0.5&maxPixelRatio=1');
-    expect(document?.ok()).toBe(true);
-    await expect(page.locator('#space-canvas')).toHaveAttribute('data-orbital-worker', 'ready', { timeout: 60_000 });
-    await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'verified', { timeout: 60_000 });
+    await loadCompiledApp(page);
     await expect(page.locator('#status-catalog')).toContainText('100,000 stored rows');
-    await expect(page.locator('#status-zoom')).toHaveText(/^Range · (?!—).+ AU$/);
-    await expect(page.locator('#renderer-unavailable')).toBeHidden();
     expect(await page.evaluate(() => '__uiFixture' in window)).toBe(false);
     // ADR 0009: a default build has no observed-field switch and never asks for the sidecar.
     // The hidden attribute itself: the Display section is closed, so visibility alone proves nothing.
@@ -222,10 +217,6 @@ test('compiled artifact loads real bundles, worker, verified catalog and legal n
     const backendRequests = requests.filter(request => isBackend(new URL(request.url)));
     expect(backendRequests.map(request => new URL(request.url).pathname)).toEqual(expect.arrayContaining(['/solar/physics', '/solar/realtime']));
     expect(backendRequests.filter(request => new URL(request.url).origin !== origin), 'build-time backend origin must match preview').toEqual([]);
-    expect(requests.filter(request => /^\/(?:src|@vite|node_modules|tests|fixtures)\//.test(new URL(request.url).pathname))).toEqual([]);
-    expect(responses.filter(response => new URL(response.url).origin === origin && !isBackend(new URL(response.url)) && response.status >= 400), 'unexpected local asset failures').toEqual([]);
-    expect(failedRequests.filter(request => new URL(request.url).origin === origin && !isBackend(new URL(request.url))), 'local asset downloads must succeed').toEqual([]);
-    expect(pageErrors).toEqual([]);
     assertBrowserHealth(record);
   } finally {
     await testInfo.attach('compiled-startup-evidence', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });

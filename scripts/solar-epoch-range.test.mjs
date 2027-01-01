@@ -3,91 +3,19 @@
 // Actual client/controller/status; owned transport/timers, no provider or science claim.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { SolarPhysicsClient } from '../src/frontend/features/solar/solarPhysicsClient.ts';
-import { createSunController } from '../src/sunController.ts';
-import { SolarDataAnnouncer } from '../src/frontend/features/solar/solarDataStatus.ts';
+import {
+  JD, OUTSIDE, RANGE, attemptMetrics, deferred, fixture, flush, payload, rangeError, response,
+} from './solar-epoch.fixtures.mjs';
 
-const JD = 2451545;
-const RANGE = { min_jd_tdb: JD - 365.25, max_jd_tdb: JD + 365.25 };
-const OUTSIDE = RANGE.max_jd_tdb + 1;
-const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body });
-function payload(jd) {
-  return { schema: { name: 'solar_physics_state', version: 2 }, epoch_jd_tdb: jd, wall_epoch_jd_tdb: jd, jd_time_scale: 'TDB',
-    forcing: 'hybrid', effective_forcing: 'synthetic', live_data_requested: true, live_data_enabled: false,
-    fallback_reason: 'disabled_unvalidated', activity_index: 0.42,
-    forcing_status: { requested: 'hybrid', effective: 'synthetic', observed_input_status: 'disabled_unvalidated', runtime_eligible: false, fallback_reason: 'disabled_unvalidated' } };
-}
-function rangeError(range = RANGE, status = 400, code = 'jd_out_of_range') {
-  return response({ detail: { code, message: 'Owned configured solar interval.', retryable: false, valid_jd_range: range } }, status);
-}
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
-}
-async function flush() { for (let i = 0; i < 100; i++) await Promise.resolve(); }
-function attemptMetrics(status) {
-  return Object.fromEntries(['lastError', 'lastFailure', 'consecutiveFailures', 'lastSuccessMs', 'lastRefreshMs', 'lastLatencyMs'].map(key => [key, structuredClone(status[key])]));
-}
-async function fixture({ controller: useController = true, jd = OUTSIDE } = {}, run) {
-  const saved = { fetch: globalThis.fetch, now: Date.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout,
-    performance: Object.getOwnPropertyDescriptor(globalThis, 'performance') };
-  let now = Date.UTC(2026, 9, 24), timerId = 0, base = 'http://owned-a.invalid', client, controller;
-  const timers = new Map(), physics = [], realtime = [], publications = [], announcements = [], pending = [];
-  const state = { julianDate: jd, paused: true, timeScaleDaysPerSec: 120, timeScaleDirty: false };
-  const announcer = new SolarDataAnnouncer({ textContent: '' });
-  let handler = request => request.jd < RANGE.min_jd_tdb || request.jd > RANGE.max_jd_tdb ? rangeError() : response(payload(request.jd));
-  Date.now = () => now;
-  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
-  globalThis.setTimeout = (fn, ms) => { const id = ++timerId; timers.set(id, { fn, at: now + Number(ms) }); return id; };
-  globalThis.clearTimeout = id => timers.delete(id);
-  globalThis.fetch = (input, init) => {
-    const url = new URL(String(input));
-    if (url.pathname.endsWith('/solar/realtime')) { realtime.push(String(input)); return Promise.resolve(response({ detail: 'Owned realtime unavailable.' }, 503)); }
-    assert(url.pathname.endsWith('/solar/physics'), 'no health/provider/unexpected request in this fixture');
-    const request = { url: String(input), jd: Number(url.searchParams.get('jd_tdb')), signal: init.signal };
-    physics.push(request);
-    try { return Promise.resolve(handler(request, physics.length - 1)); } catch (error) { return Promise.reject(error); }
-  };
-  try {
-    if (useController) controller = createSunController({
-      camera: {}, simState: state, backendBaseUrl: () => base,
-      configureLoadedTexture: () => assert.fail('no eligible observation in fixture'),
-      observationTextureLoader: { load: () => assert.fail('no texture acquisition in fixture') },
-      getSunRadiusAu: () => 0.01, isMagneticFieldEnabled: () => false,
-      onSolarDataStatus: status => { publications.push(structuredClone(status)); if (announcer.observe(status)) announcements.push(structuredClone(status)); },
-    });
-    else client = new SolarPhysicsClient({ baseUrl: () => base });
-    const f = {
-      state, physics, realtime, publications, announcements,
-      status: () => controller ? controller.getSolarDeliveryStatus().physics : client.status(),
-      retained: () => controller ? controller.getSolarDeliveryStatus().geometry.snapshotEpochJdTdb : client.latestState()?.epoch_jd_tdb ?? null,
-      setHandler(value) { handler = value; }, setBase(value) { base = value; },
-      start(force = false) { if (controller) controller.maybeRefreshPhysics(now, force); else pending.push(client.maybeRefresh(state.julianDate, force)); },
-      async refresh(force = false) { f.start(force); await flush(); },
-      dispose() { if (controller) controller.disposeSolarDelivery(); else client.dispose(); },
-      async advance(ms) {
-        const target = now + ms;
-        for (let n = 0; n < 100; n++) {
-          const next = [...timers.entries()].filter(([, timer]) => timer.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
-          if (!next) { now = target; await flush(); return; }
-          now = next[1].at; timers.delete(next[0]); next[1].fn(); await flush();
-        }
-        assert.fail('owned timer loop exceeded bound');
-      },
-    };
-    await run(f);
-  } finally {
-    try { controller?.disposeSolarDelivery(); client?.dispose(); await flush(); await Promise.all(pending); assert.equal(timers.size, 0, 'owned timers retired'); }
-    finally { globalThis.fetch = saved.fetch; Date.now = saved.now; globalThis.setTimeout = saved.setTimeout; globalThis.clearTimeout = saved.clearTimeout;
-      Object.defineProperty(globalThis, 'performance', saved.performance); }
-  }
-}
-
-test('contract: one discovery suppresses identical and advancing unsupported epochs without new attempt metrics', async () => {
+test('contract: one range failure announces once and suppresses unsupported epochs without new attempt metrics', async () => {
   await fixture({}, async f => {
-    await f.refresh(); const metrics = attemptMetrics(f.status());
-    assert.equal(f.physics.length, 1); assert.equal(metrics.lastFailure.httpStatus, 400);
+    await f.refresh();
+    assert.equal(f.physics.length, 1); assert.equal(f.status().consecutiveFailures, 1);
+    assert.equal(f.status().lastFailure.httpStatus, 400); assert.equal(f.status().lastFailure.code, 'jd_out_of_range');
+    assert.equal(f.publications.at(-1).state, 'error'); assert.equal(f.announcements.length, 1);
+    assert(f.status().epochRangeBlocked);
+    assert.match(f.announcements[0].announcementKey, /range/);
+    const metrics = attemptMetrics(f.status());
     for (const jd of [OUTSIDE, OUTSIDE + 500, RANGE.min_jd_tdb - 1]) { f.state.julianDate = jd; await f.advance(30000); await f.refresh(); }
     assert.equal(f.physics.length, 1, 'learned bounds suppress all subsequent outside physics requests');
     assert.deepEqual(attemptMetrics(f.status()), metrics);
@@ -132,17 +60,6 @@ test('contract: later outside admission is explicit stale state, with one immedi
     assert.equal(f.publications.at(-1).state, 'backend');
     f.state.julianDate = OUTSIDE; await f.advance(1); await f.refresh();
     assert.equal(f.announcements.length, announcements + 3, 'recovery and next outside episode each announce once');
-  });
-});
-
-test('contract: first discovery publishes only one unavailable range announcement and counts its actualHTTP once', async () => {
-  await fixture({}, async f => {
-    await f.refresh();
-    assert.equal(f.physics.length, 1); assert.equal(f.status().consecutiveFailures, 1);
-    assert.equal(f.status().lastFailure.httpStatus, 400); assert.equal(f.status().lastFailure.code, 'jd_out_of_range');
-    assert.equal(f.publications.at(-1).state, 'error'); assert.equal(f.announcements.length, 1);
-    assert(f.status().epochRangeBlocked);
-    assert.match(f.announcements[0].announcementKey, /range/);
   });
 });
 

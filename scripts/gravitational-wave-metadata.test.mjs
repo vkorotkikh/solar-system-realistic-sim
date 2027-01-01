@@ -19,14 +19,21 @@ function assertIllustrativeMetadata(text) {
   assert.match(text, /educational/i);
 }
 
-test('control: existing visual defaults remain display-only and hidden', () => withGrid((grid, u) => {
+test('default display is hidden and describes an illustrative grid without orbital predictions', () => withGrid((grid, u) => {
   assert.equal(u.strainAmplitude.value, 0.05);
   assert.equal(u.frequency.value, 50);
   assert.equal(u.enabled.value, 0);
   assert.equal(grid.mesh.visible, false);
   assert.equal(grid.mesh.geometry.parameters.width, 2);
   assert.equal(grid.mesh.geometry.parameters.height, 2);
-  assert.match(grid.getInfoText(), /educational/i);
+  const text = grid.getInfoText();
+  assertIllustrativeMetadata(text);
+  assert.match(text, /Gravitational Wave Visualization \(Educational\)/);
+  assert.ok(text.includes('Display amplitude: illustrative, not physically calibrated.'));
+  assert.ok(text.includes('This illustrative grid does not predict orbital-distance changes.'));
+  assert.doesNotMatch(text, /Earth[-–]Sun distance change|femto(?:meter|metre)s?|atomic nucleus/i);
+  assert.doesNotMatch(text, /(?:zero|no) measurable effect/i);
+  assert.doesNotMatch(text, /Real strain amplitude:/i);
 }));
 
 test('control: setParams preserves supplied values and copies the direction', () => withGrid((grid, u) => {
@@ -41,15 +48,25 @@ test('control: setParams preserves supplied values and copies the direction', ()
   assert.deepEqual(u.propagationDir.value.toArray(), [1, 0, 0]);
 }));
 
-test('control: reading metadata changes neither shader nor visual state', () => withGrid((grid, u) => {
+test('control: getter is pure across configured and reset display states', () => withGrid((grid, u) => {
+  const initial = grid.getInfoText();
   grid.setParams({ strain: 0.125, frequency: 6 });
   grid.toggle(true);
   grid.update(0.25);
-  const before = JSON.stringify({ uniforms: u, visible: grid.mesh.visible,
-    vertex: grid.mesh.material.vertexShader, fragment: grid.mesh.material.fragmentShader });
-  assert.equal(grid.getInfoText(), grid.getInfoText());
-  assert.equal(JSON.stringify({ uniforms: u, visible: grid.mesh.visible,
-    vertex: grid.mesh.material.vertexShader, fragment: grid.mesh.material.fragmentShader }), before);
+  const snapshot = () => JSON.stringify({uniforms: u, visible: grid.mesh.visible,
+    vertex: grid.mesh.material.vertexShader, fragment: grid.mesh.material.fragmentShader});
+  const active = snapshot();
+  for (let read = 0; read < 2; read++) {
+    assert.equal(grid.getInfoText(), initial);
+    assert.equal(snapshot(), active);
+  }
+  assert.equal(u.strainAmplitude.value, 0.125);
+  grid.reset();
+  const reset = snapshot();
+  assert.equal(grid.getInfoText(), initial);
+  assert.equal(snapshot(), reset);
+  assert.equal(u.strainAmplitude.value, 0);
+  assert.equal(grid.mesh.visible, false);
 }));
 
 test('control: actual AGN trigger and reset keep existing visual amplitudes', () => withGrid((grid, u) => {
@@ -66,11 +83,6 @@ test('control: actual AGN trigger and reset keep existing visual amplitudes', ()
     assert.equal(u.strainAmplitude.value, 0);
     assert.equal(grid.mesh.visible, false);
   } finally { engine.dispose(); }
-}));
-
-test('metadata: default display does not claim a calibrated fixed amplification', () => withGrid((grid, u) => {
-  assert.equal(u.strainAmplitude.value, 0.05);
-  assertIllustrativeMetadata(grid.getInfoText());
 }));
 
 test('metadata: configurable amplitude does not retain the fixed amplification claim', () => withGrid((grid, u) => {

@@ -2,6 +2,7 @@
 // Separate retained primary-lookup regression; not TOOL083 admission or current-main acceptance.
 // Actual model/core comparisons protect existing fallback semantics, not independent orbital accuracy.
 import { afterEach, expect, test, vi } from 'vitest';
+import { bootWorker } from './satellite-worker.fixtures.mjs';
 import { PRIMARY_MODELS, createMutableVec3, propagateAroundPrimary } from '../src/frontend/features/planetary/satellitePropagationCore.ts';
 import { OrbitalSatelliteSystem } from '../src/frontend/features/planetary/satelliteSystem.ts';
 
@@ -32,24 +33,13 @@ function ownerSelection(primaryId, expectedModel) {
 }
 
 async function workerSelection(primaryId, expectedModel) {
-  vi.resetModules();
-  const posted = [];
-  const transfers = [];
-  const scope = { onmessage: null, postMessage(message, options = {}) {
-    const buffers = options.transfer ?? [];
-    const before = buffers.map(buffer => buffer.byteLength);
-    posted.push(structuredClone(message, { transfer: buffers }));
-    transfers.push({ before, after: buffers.map(buffer => buffer.byteLength) });
-  } };
-  vi.stubGlobal('self', scope);
-  await import('../src/frontend/features/planetary/satellitePropagationWorker.ts');
-  expect(typeof scope.onmessage).toBe('function');
+  const { posted, transfers, send } = await bootWorker();
   const record = validRecord();
   const init = { type: 'init', satellites: [record] };
   if (primaryId !== undefined) init.primaryId = primaryId;
-  expect(() => scope.onmessage({ data: structuredClone(init) })).not.toThrow();
+  send(init);
   expect(posted).toEqual([{ type: 'ready', count: 1 }]);
-  expect(() => scope.onmessage({ data: structuredClone({ type: 'snapshot', jd0: JD, jd1: JD + .125, applyJ2: false }) })).not.toThrow();
+  send({ type: 'snapshot', jd0: JD, jd1: JD + .125, applyJ2: false });
   expect(posted).toHaveLength(2);
   const message = posted[1];
   expect([message.type, message.count, message.jd0, message.jd1]).toEqual(['snapshot', 1, JD, JD + .125]);

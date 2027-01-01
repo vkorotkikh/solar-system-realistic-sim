@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { afterEach, test, vi } from 'vitest';
+import { test } from 'vitest';
+import { withWorker } from '../workers/modelWorker.testSupport';
 import { SolarSystemModel, type SolarSystemCatalog } from './solarSystemModel';
 import { createSolarSystemCatalog } from './catalog';
 import type { KeplerOrbit } from './orbitMath';
 import {
   buildCatalogIndexContract, buildModelWorkerCatalog,
   type ModelWorkerCatalog, type ModelWorkerCatalogBody, type ModelWorkerInboundMessage,
-  type ModelWorkerOutboundMessage, type ModelWorkerReadyMessage, type ModelWorkerStateMessage,
+  type ModelWorkerReadyMessage, type ModelWorkerStateMessage,
 } from '../workers/modelWorkerContract';
 
 // FE-WORKER-PARENT /qa 2026-10-24: deliberate graph rejection at real public boundaries.
@@ -21,29 +22,6 @@ type GraphFixture = [string, () => TestCatalog];
 type ValidFixture = [string, () => TestCatalog, string[], number[], number[], number[] | null];
 type CompatibleFixture = [string, () => { catalog: TestCatalog; parents: number[]; xs: number[] }];
 const deliberateGraphError = (error: unknown) => error instanceof Error && !(error instanceof RangeError);
-
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
-
-async function withWorker(run: (
-  send: (message: ModelWorkerInboundMessage) => void,
-  posted: ModelWorkerOutboundMessage[],
-) => void | Promise<void>): Promise<void> {
-  vi.resetModules();
-  const posted: ModelWorkerOutboundMessage[] = [];
-  const worker = {
-    onmessage: null as ((event: { data: ModelWorkerInboundMessage }) => void) | null,
-    postMessage: (message: ModelWorkerOutboundMessage) => posted.push(message),
-  };
-  vi.stubGlobal('self', worker);
-  try {
-    await import('../workers/modelWorker');
-    assert.equal(typeof worker.onmessage, 'function');
-    await run(data => worker.onmessage!({ data }), posted);
-  } finally {
-    vi.unstubAllGlobals();
-    vi.resetModules();
-  }
-}
 
 interface ConstructorChildResult {
   stdout: string;
@@ -193,11 +171,9 @@ for (const [name, fixture] of unsafe) {
       const catalog = fixture();
       const before = JSON.stringify(catalog);
       if (boundary === 'contract') {
-        assert.throws(() => buildCatalogIndexContract(catalog), Error);
         assert.throws(() => buildCatalogIndexContract(catalog), deliberateGraphError);
       }
       else if (boundary === 'constructor') {
-        assert.throws(() => new SolarSystemModel(catalog as unknown as SolarSystemCatalog), Error);
         assert.throws(() => new SolarSystemModel(catalog as unknown as SolarSystemCatalog), deliberateGraphError);
       }
       else await withWorker((send, posted) => {
@@ -294,7 +270,11 @@ for (const includeMoons of [false, true]) {
     assert.equal(contract.idToIndex.size, count);
     assert.deepEqual(contract.idByIndex, catalog.bodies.map(body => body.id));
     assert.deepEqual([...contract.sourceIndexByIndex], catalog.bodies.map(body => body.sourceIndex));
-    assert.equal(catalog.bodies.every(body => !body.parentId || contract.idToIndex.has(body.parentId)), true);
+    for (const [i, body] of catalog.bodies.entries()) {
+      assert.equal(contract.idToIndex.get(body.id), i);
+      assert.equal(source.bodies[contract.sourceIndexByIndex[i]].id, body.id);
+      assert.equal(contract.parentIndexByIndex[i], body.parentId ? contract.idToIndex.get(body.parentId) : -1);
+    }
     const model = new SolarSystemModel(catalog as unknown as SolarSystemCatalog);
     assert.doesNotThrow(() => model.update(JD));
     await withWorker((send, posted) => {
@@ -328,7 +308,7 @@ test('reachable duplicate cannot hang the actual constructor (bounded owned chil
   assert.equal(result.closed, true);
 }, 15000);
 
-// Reviewed 25-case supplement; original43 assertions and fixtures above are retained.
+// Reviewed 25-case supplement to the 43 original graph cases.
 const reviewUnsafe: GraphFixture[] = [
   ['healthy-root-plus-disconnected-cycle', () => asWorker([
     {id:'healthy-root',orbit:null}, {id:'healthy-child',parentId:'healthy-root',orbit},
@@ -344,11 +324,9 @@ for (const [name, fixture] of reviewUnsafe) {
       const catalog = fixture();
       const before = structuredClone(catalog);
       if (boundary === 'contract') {
-        assert.throws(() => buildCatalogIndexContract(catalog), Error);
         assert.throws(() => buildCatalogIndexContract(catalog), deliberateGraphError);
       }
       else if (boundary === 'constructor') {
-        assert.throws(() => new SolarSystemModel(catalog as unknown as SolarSystemCatalog), Error);
         assert.throws(() => new SolarSystemModel(catalog as unknown as SolarSystemCatalog), deliberateGraphError);
       }
       else await withWorker((send, posted) => {

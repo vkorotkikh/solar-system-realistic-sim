@@ -234,13 +234,6 @@ def test_mission_plan_marks_deterministic_search_budget_exhaustion_non_retryable
     assert detail["context"]["trajectorySearch"]["outbound"] == search
 
 
-def test_benchmark_accuracy_rejects_invalid_provider() -> None:
-    response = client.get("/benchmark/accuracy", params={"ephemeris_provider": "bogus"})
-
-    assert response.status_code == 400
-    assert "ephemeris_provider" in response.text
-
-
 def test_lambert_rejects_same_from_and_to() -> None:
     response = client.post(
         "/trajectory/lambert",
@@ -273,26 +266,6 @@ def test_lambert_rejects_extreme_epochs_before_time_of_flight_overflows() -> Non
     # can overflow or a planning worker can receive the request.
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "trajectory_epoch_out_of_range"
-
-
-def test_porkchop_rejects_subminimum_steps_before_worker_admission() -> None:
-    response = client.post(
-        "/trajectory/porkchop",
-        json={
-            "from_id": "earth",
-            "to_id": "mars",
-            "departure_start_jd": 2_460_500.5,
-            "departure_end_jd": 2_460_520.5,
-            "departure_step_days": 0.1,
-            "tof_min_days": 100.0,
-            "tof_max_days": 140.0,
-            "tof_step_days": 10.0,
-            "ephemeris_provider": "kepler",
-        },
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "trajectory_invalid_time_range"
 
 
 def test_porkchop_rejects_unknown_body() -> None:

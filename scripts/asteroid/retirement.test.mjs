@@ -1,5 +1,4 @@
-import { expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { it } from 'vitest';
 import { assertRetired } from './catalog_fetcher.fixtures.mjs';
 
 // The retired entrypoint never parses its arguments; one bare run and one with every legacy flag,
@@ -15,11 +14,3 @@ for (const args of [[], ['--source', 'jpl,mpc', '--cache-dir', 'cache', '--outpu
     assertRetired(args, LEGACY_FILES);
   });
 }
-
-it('removes the disconnected resolver that manufactured taxonomy and albedo', () => {
-  expect(existsSync(new URL('../../src/data/asteroidTaxonomyResolver.ts', import.meta.url))).toBe(false);
-});
-
-it('removes the unreachable pipeline that assigned taxonomy by semi-major axis', () => {
-  expect(existsSync(new URL('../../src/sim/asteroids', import.meta.url))).toBe(false);
-});

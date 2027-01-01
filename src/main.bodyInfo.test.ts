@@ -1,8 +1,5 @@
-/// <reference types="node" />
-
-import { readFileSync } from 'node:fs';
+import { frameStages, instantiate, mainSource } from './main.testSupport';
 import { Vector3 } from 'three';
-import * as ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AU_KM, J2000_JD } from './constants';
 import { createSolarSystemCatalog } from './sim/catalog';
@@ -14,82 +11,15 @@ type MainBodyInfoRuntime = {
   frameStages: Array<{ name: string; run: (frame: FrameContext) => void }>;
 };
 
-const MAIN_BINDINGS = [
-  'bodyById', 'model', 'dom', 'timeController', 'updateModelState',
-  'updateBodyRotations', 'simState', 'syncAsteroidBeltInputs',
-  'kuiperBeltUpdater', 'sunCtrl', 'applyMetricDisplayOffsets', 'applyMoonAltitudeDisplay', 'faceMoonTowardEarth', 'updateEarthSatellites', 'refreshMoonOrbitLines', 'updateObservedField', 'bodyNodes',
-  'updateFollowTarget', 'flight', 'shipyard', 'viewportCamera', 'bodyMeshes', 'Vector3',
-  'backgroundStars', 'camera', 'controls', 'updateCameraClipPlanes', 'updateEarthSurface', 'terrainSession', 'earthNavigation', 'earthApproach', 'earthDepth', 'applyEarthDepth',
-  'renderer', 'scene', 'AU_KM', 'updateZoomStatus', 'updateLabels', 'refreshMoonStatus',
-] as const;
-
 function productionBodyInfoRuntime(bindings: Record<string, unknown>): MainBodyInfoRuntime {
-  const source = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-  const sourceFile = ts.createSourceFile(
-    'main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS,
+  const source = mainSource(
+    'BODY_INFO_DISTANCE_REFRESH_INTERVAL_MS', 'lastBodyInfoDistanceRefreshTimestamp',
+    'updateBodyInfoDistance', 'refreshBodyInfoDistance', 'updateBodyInfoPanel',
   );
-  const wantedFunctions = new Set([
-    'updateBodyInfoDistance',
-    'refreshBodyInfoDistance',
-    'updateBodyInfoPanel',
-  ]);
-  const wantedVariables = new Set([
-    'BODY_INFO_DISTANCE_REFRESH_INTERVAL_MS',
-    'lastBodyInfoDistanceRefreshTimestamp',
-  ]);
-  const declarations = new Set<ts.Node>();
-  let panelDeclaration: ts.FunctionDeclaration | undefined;
-  let frameStages: ts.ArrayLiteralExpression | undefined;
-
-  const visit = (node: ts.Node) => {
-    if (ts.isFunctionDeclaration(node) && node.name) {
-      if (node.name.text === 'updateBodyInfoPanel') panelDeclaration = node;
-      if (wantedFunctions.has(node.name.text)) declarations.add(node);
-    }
-    if (ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => (
-      ts.isIdentifier(declaration.name) && wantedVariables.has(declaration.name.text)
-    ))) {
-      declarations.add(node);
-    }
-    if (ts.isVariableDeclaration(node)
-      && ts.isIdentifier(node.name)
-      && node.name.text === 'frameLifecycle'
-      && node.initializer
-      && ts.isCallExpression(node.initializer)) {
-      const options = node.initializer.arguments[0];
-      if (options && ts.isObjectLiteralExpression(options)) {
-        const stages = options.properties.find(property => (
-          ts.isPropertyAssignment(property)
-          && ((ts.isIdentifier(property.name) && property.name.text === 'stages')
-            || (ts.isStringLiteral(property.name) && property.name.text === 'stages'))
-        ));
-        if (stages && ts.isPropertyAssignment(stages)
-          && ts.isArrayLiteralExpression(stages.initializer)) {
-          frameStages = stages.initializer;
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-
-  if (!panelDeclaration || !frameStages) {
-    throw new Error('Could not load the production body-info declarations and frame stages');
-  }
-  const declarationSource = [...declarations]
-    .sort((left, right) => left.getStart(sourceFile) - right.getStart(sourceFile))
-    .map(node => source.slice(node.getStart(sourceFile), node.getEnd()))
-    .join('\n');
-  const stageSource = source.slice(frameStages.getStart(sourceFile), frameStages.getEnd());
-  const javascript = ts.transpileModule(
-    `${declarationSource}\nconst __frameStages = ${stageSource};`,
-    { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
-  ).outputText;
-  const instantiate = Function(
-    ...MAIN_BINDINGS,
-    `${javascript}\nreturn { updateBodyInfoPanel, frameStages: __frameStages };`,
-  ) as (...values: unknown[]) => MainBodyInfoRuntime;
-  return instantiate(...MAIN_BINDINGS.map(name => bindings[name]));
+  return instantiate<MainBodyInfoRuntime>(
+    `${source}\nconst stages = ${frameStages().getText()};`,
+    'return { updateBodyInfoPanel, frameStages: stages };', bindings,
+  );
 }
 
 class CountingText {
@@ -168,7 +98,8 @@ function makeHarness() {
     bodyNodes: new Map(),
     updateFollowTarget: () => undefined,
     flight: { advance: () => undefined, renderInterior: () => false },
-    shipyard: undefined,
+    shipyard: undefined, terrainSession: undefined, earthNavigation: undefined,
+    earthApproach: undefined, earthDepth: undefined,
     viewportCamera: { applyPendingActions: () => undefined },
     bodyMeshes: new Map(),
     Vector3,

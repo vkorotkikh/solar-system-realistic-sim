@@ -1,6 +1,6 @@
 // Regression found during gstack QA; consolidated audit 2026-10-24.
 // FE-OPEN-ORBIT / FE095 / raw P081: visual path closure, not physical recurrence.
-import { readFileSync } from 'node:fs';
+import { mainFile, instantiate, mainSource } from './main.testSupport';
 import * as THREE from 'three';
 import * as ts from 'typescript';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,28 +8,13 @@ import { createSolarSystemCatalog, type CatalogBody } from './sim/catalog';
 import { sampleOrbitLoop } from './sim/orbitMath';
 import { createRuntimeLifetime } from './frontend/app/runtimeLifetime';
 
-const mainPath = new URL('./main.ts', import.meta.url);
 type OrbitLine = THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
 type Runtime = { createOrbitLine(body: CatalogBody): OrbitLine | null };
-const source = readFileSync(mainPath, 'utf8');
-const sourceFile = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-const declarations: ts.FunctionDeclaration[] = [];
-const wanted = new Set(['ownDisposable', 'createOrbitLine']);
-function visit(node: ts.Node): void {
-  if (ts.isFunctionDeclaration(node) && node.name && wanted.has(node.name.text)) declarations.push(node);
-  ts.forEachChild(node, visit);
-}
-visit(sourceFile);
-if (declarations.length !== wanted.size) throw new Error('Missing actual production orbit declarations');
-declarations.sort((a, b) => a.getStart(sourceFile) - b.getStart(sourceFile));
-const javascript = ts.transpileModule(declarations.map(node => source.slice(node.getStart(sourceFile), node.getEnd())).join('\n'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-}).outputText;
 // Supply only constructors actually imported by main, so a missing LineLoop
 // import cannot be masked by this extraction harness.
 const constructors = new Set(['BufferGeometry', 'Float32BufferAttribute', 'Color', 'Vector3', 'Line', 'LineLoop', 'LineBasicMaterial']);
 const threeBindings: Record<string, unknown> = {};
-for (const node of sourceFile.statements) {
+for (const node of mainFile.statements) {
   if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier) || node.moduleSpecifier.text !== 'three') continue;
   const named = node.importClause?.namedBindings;
   if (!named || !ts.isNamedImports(named)) continue;
@@ -67,7 +52,7 @@ function harness() {
   // At the orbits' epoch, so a moon's date-aware sampling matches the plain sampler below.
   const bindings = { ...threeBindings, startup, sampleOrbitLoop: sample, simState: { julianDate: 2451545 },
     solarSystemGroup, bodyNodes, orbitLineByBodyId, orbitLines };
-  const runtime = Function(...Object.keys(bindings), `${javascript}\nreturn { createOrbitLine };`)(...Object.values(bindings)) as Runtime;
+  const runtime = instantiate<Runtime>(mainSource('ownDisposable', 'createOrbitLine'), 'return { createOrbitLine };', bindings);
   const result = { startup, deferred, sample, solarSystemGroup, parentNode, sunNode,
     bodyNodes, orbitLineByBodyId, orbitLines, runtime };
   active.push(result);
@@ -90,14 +75,10 @@ function assertClosed(line: OrbitLine, samples: number): void {
 
 for (const type of ['planet', 'dwarf', 'moon'] as const) {
   const samples = type === 'moon' ? 256 : 512;
-  it(`closes the existing ${type} visual path without requiring orbit recurrence`, () => {
-    const h = harness();
-    assertClosed(h.runtime.createOrbitLine(bodyOf(type))!, samples);
-  });
-  it(`draws the ${type} loop sampler's Float32 samples and display metadata`, () => {
+  it(`closes the ${type} loop and retains its Float32 samples and display metadata`, () => {
     const h = harness(), body = bodyOf(type), line = h.runtime.createOrbitLine(body)!;
+    assertClosed(line, samples);
     const positions = line.geometry.getAttribute('position');
-    expect([samples, samples + 1]).toContain(positions.count);
     // Sampler equivalence only; orbitMath.test.ts checks the loop against the analytic ellipse.
     const expected = new Float32Array(samples * 3);
     expect(sampleOrbitLoop(body.orbit!, samples, expected)).toBe(true);

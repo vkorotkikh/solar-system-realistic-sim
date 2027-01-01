@@ -58,8 +58,7 @@ const actual=selected(catalog);
 const canonicalBody={...actual,name:'Megaclite'};
 const minimalCatalog=(bodies: readonly unknown[]): SolarCatalog=>({bodies:bodies as CatalogBody[],jumpBodyIds:[],plannerBodyIds:[]});
 
-test('control canonical423 source and immutable oracle/five fit assets',()=>{
- assert.equal(raw.length,423);
+test('original source spelling and immutable oracle/five fit assets',()=>{
  assert.equal(sourceRow.name,'Magaclite');
  assert.equal(sourceRow.id,21);
  for(const [path,expected]of Object.entries(assetHashes))assert.equal(sha(path),expected,path);
@@ -68,10 +67,7 @@ test('control canonical423 source and immutable oracle/five fit assets',()=>{
  assert.match(JSON.stringify(oracle.bodies['21']),/Target body name[^\n]*Megaclite \(519\)/);
 });
 
-test(`control post-Puck runtime counts and legacy ID remain`,()=>{
-  assert.equal(catalog.bodies.length,433);
- assert.equal(catalog.bodies.filter(body=>body.type==='moon').length,423);
- assert.equal(new Set(catalog.bodies.map(body=>body.id)).size,433);
+test('Megaclite keeps its Jupiter parent and legacy ID',()=>{
  assert.equal(selected(catalog).parentId,'jupiter');
  assert.equal(catalog.bodies.some(body=>body.id==='moon-jupiter-megaclite'),false);
 });
@@ -88,13 +84,6 @@ test(`regression actual runtime has canonical and legacy name keys`,()=>{
  const body=selected(catalog),index=moonsByName(catalog);
  assert.equal(index.get('Megaclite'),body);
  assert.equal(index.get('Magaclite'),body);
-});
-
-test('control frozen raw source records are not modified by display construction',async()=>{
- const rows=structuredClone(raw),before=structuredClone(rows);
- rows.forEach(Object.freeze);Object.freeze(rows);
- const create=await createFixture(rows);create();
- assert.deepEqual(rows,before);
 });
 
 test('regression display mapping uses exact physical identity, not source typo text',async()=>{

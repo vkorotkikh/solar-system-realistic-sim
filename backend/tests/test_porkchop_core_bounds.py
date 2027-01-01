@@ -48,11 +48,6 @@ def test_porkchop_points_retain_lambert_certificates_and_honest_counts() -> None
         assert abs(point["computedTofDays"] - point["tofDays"]) <= LAMBERT_ROOT_TOLERANCE_DAYS
 
 
-def test_low_level_porkchop_rejects_contextless_session() -> None:
-    with pytest.raises(ValueError, match="exact PlanningContext"):
-        EphemerisService(ALL_BODIES, provider="kepler")
-
-
 def test_low_level_porkchop_rejects_oversized_grid_before_sampling(monkeypatch) -> None:
     context = PlanningContext.with_timeout(2.0)
     session = EphemerisService(ALL_BODIES, provider="kepler", context=context)

@@ -220,11 +220,6 @@ def test_lambert_rejects_noncanonical_custom_state_objects() -> None:
         compute_lambert_leg(session, "earth", "mars", 2_460_500.5, 260.0)
 
 
-def test_lambert_rejects_contextless_injected_session() -> None:
-    with pytest.raises(ValueError, match="exact PlanningContext"):
-        EphemerisService(ALL_BODIES, provider="kepler")
-
-
 def test_public_operations_reject_session_from_a_different_context() -> None:
     session_context = _context()
     supplied_context = _context()

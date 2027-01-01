@@ -26,7 +26,7 @@ async function instrument(page: Page, mode: Mode = 'healthy') {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.text().startsWith('[phase-1]')) catalogLogs.push(message.text()); });
   // The solar backend is not part of this startup ownership contract.
-  await page.route('http://127.0.0.1:9401/solar/**', route => route.fulfill({ status: 503,
+  await page.route(url => url.pathname.startsWith('/solar/'), route => route.fulfill({ status: 503,
     contentType: 'application/json', body: '{"detail":"owned unavailable fixture"}',
     headers: { 'Access-Control-Allow-Origin': '*' } }));
   await page.addInitScript(mode => {
@@ -234,11 +234,6 @@ interface OwnedWindow extends Window {
 }
 const startupUrl = '/?uiWidth=500&uiHeight=700&renderScale=0.5&maxPixelRatio=1';
 const marker = 'OWNED_STARTUP_ALLOCATION_OR_FINAL_RESIZE_FAILURE';
-
-test.beforeEach(async ({ browserName }) => {
-  test.skip(browserName !== 'chromium', 'Actual WebGL startup ownership regression');
-});
-test.setTimeout(60_000);
 
 async function ownStartup(page: Page, mode: Mode, baseURL: string) {
   let releaseCatalog!: () => void;
@@ -485,7 +480,7 @@ test('final resize failure retires worker and solar owners and gates queued runt
   const owned = await ownStartup(page, 'late', baseURL!);
   try {
     await page.goto(startupUrl); owned.releaseCatalog(); await milestone(page, 'late'); const before = await snapshot(page);
-    owned.releaseCatalog(); const catalog = await sharedCatalog(page); await page.waitForTimeout(100);
+    const catalog = await sharedCatalog(page); await page.waitForTimeout(100);
     const afterCatalog = await snapshot(page);
     await page.evaluate(() => {
       window.dispatchEvent(new Event('resize'));
@@ -508,7 +503,7 @@ test('final resize failure retires worker and solar owners and gates queued runt
     expect(owned.held.catalog).toBe(1);
     // A correctly aborted native fetch may never reach Playwright's route callback.
     // Acquisition/retirement is proved by the forwarded fetch and its native signal.
-    expect(owned.held.solar).toBeGreaterThanOrEqual(0); expect(owned.held.solar).toBeLessThanOrEqual(1);
+    expect(owned.held.solar).toBeLessThanOrEqual(1);
     expect(afterCatalog.solarFetches).toBe(1); expect(closed.solarFetches).toBe(1);
     expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000); expect(afterCatalog.phaseFetches).toBe(2); expect(afterCatalog.phaseAborts).toBe(0);
     recovered(before, owned.errors); expect(before.workerTerminates).toBe(1); expect(before.solarAborts).toBe(1);

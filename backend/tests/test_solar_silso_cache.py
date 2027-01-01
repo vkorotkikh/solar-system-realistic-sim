@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections import deque
 from datetime import date, datetime, timedelta, timezone
 import threading
-import time
 from typing import Any
 
 import pytest
@@ -128,8 +127,12 @@ def _expire_after_next_silso_parse(
     monkeypatch.setattr(provider, "_parse_silso_document", parse_then_expire)
 
 
-def test_snapshot_serves_fresh_silso_cache_after_swpc_exhausts_deadline(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("start", "cache_status"),
+    [(200.0, "fresh"), (21_701.0, "stale_lkg")],
+)
+def test_snapshot_serves_cached_silso_after_swpc_exhausts_deadline(
+    monkeypatch: pytest.MonkeyPatch, start: float, cache_status: str,
 ) -> None:
     provider = SolarRealtimeDataProvider(timeout_s=1.0)
     _freeze_silso_clock(monkeypatch, provider)
@@ -144,14 +147,14 @@ def test_snapshot_serves_fresh_silso_cache_after_swpc_exhausts_deadline(
     unexpected_http: list[str] = []
 
     def exhaust_budget() -> dict[str, Any]:
-        monotonic_now[0] = 202.0
+        monotonic_now[0] = start + 2.0
         raise TimeoutError("SWPC stalled")
 
     def forbid_silso_http(_request, *, timeout_s: float):
         unexpected_http.append(f"timeout={timeout_s}")
-        raise AssertionError("fresh SILSO cache attempted HTTP")
+        raise AssertionError("SILSO attempted HTTP after the deadline")
 
-    monotonic_now[0] = 200.0
+    monotonic_now[0] = start
     monkeypatch.setattr(provider, "_fetch_swpc", exhaust_budget)
     monkeypatch.setattr(provider, "_open_response", forbid_silso_http)
     monkeypatch.setattr(
@@ -165,52 +168,12 @@ def test_snapshot_serves_fresh_silso_cache_after_swpc_exhausts_deadline(
     assert snapshot["source_status"]["swpc"]["ok"] is False
     assert snapshot["source_status"]["silso"]["ok"] is True
     assert snapshot["silso"]["daily_sunspot_number"] == 58.0
-    assert snapshot["silso"]["acquisition"]["cache_status"] == "fresh"
+    assert snapshot["silso"]["acquisition"]["cache_status"] == cache_status
+    if cache_status == "stale_lkg":
+        assert snapshot["silso"]["acquisition"]["failure_code"] == "acquisition_deadline"
+    assert provider._silso_failure is None
     assert snapshot["source_status"]["sdo_aia"]["ok"] is False
     assert "acquisition_deadline" in snapshot["source_status"]["sdo_aia"]["error"]
-    assert unexpected_http == []
-
-
-def test_snapshot_serves_stale_silso_lkg_after_swpc_exhausts_deadline(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    provider = SolarRealtimeDataProvider(timeout_s=1.0)
-    _freeze_silso_clock(monkeypatch, provider)
-    monotonic_now = [100.0]
-    monkeypatch.setattr(
-        solar_realtime_data.time,
-        "monotonic",
-        lambda: monotonic_now[0],
-    )
-    _install_responses(monkeypatch, provider, [_ok_response(provider)])
-    provider._fetch_silso()
-    unexpected_http: list[str] = []
-
-    def exhaust_budget() -> dict[str, Any]:
-        monotonic_now[0] = 21_703.0
-        raise TimeoutError("SWPC stalled")
-
-    def forbid_silso_http(_request, *, timeout_s: float):
-        unexpected_http.append(f"timeout={timeout_s}")
-        raise AssertionError("stale SILSO LKG attempted HTTP")
-
-    monotonic_now[0] = 21_701.0
-    monkeypatch.setattr(provider, "_fetch_swpc", exhaust_budget)
-    monkeypatch.setattr(provider, "_open_response", forbid_silso_http)
-    monkeypatch.setattr(
-        provider,
-        "_fetch_sdo_aia",
-        lambda _jd: (_ for _ in ()).throw(AssertionError("AIA started after deadline")),
-    )
-
-    snapshot = provider._fetch_snapshot(None)
-
-    assert snapshot["source_status"]["swpc"]["ok"] is False
-    assert snapshot["source_status"]["silso"]["ok"] is True
-    assert snapshot["silso"]["daily_sunspot_number"] == 58.0
-    assert snapshot["silso"]["acquisition"]["cache_status"] == "stale_lkg"
-    assert snapshot["silso"]["acquisition"]["failure_code"] == "acquisition_deadline"
-    assert provider._silso_failure is None
     assert unexpected_http == []
 
 
@@ -577,46 +540,63 @@ def test_silso_rejects_oversized_response_validator_without_retaining_it(
     assert provider._silso_cache is None
 
 
-def test_silso_cold_fetch_is_singleflight(
+def _concurrent_silso_fetches(
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    provider = SolarRealtimeDataProvider()
-    _freeze_silso_clock(monkeypatch, provider)
+    provider: SolarRealtimeDataProvider,
+    response: _Response | BaseException,
+):
+    """Hold the HTTP response until the second caller joins the same fetch."""
     entered = threading.Event()
-    release = threading.Event()
-    fetch_count = 0
+    waiting = threading.Event()
+    opened = _install_responses(monkeypatch, provider, [response])
+    open_response = provider._open_response
 
-    def open_response(_request, *, timeout_s: float):
-        nonlocal fetch_count
-        assert timeout_s > 0.0
-        fetch_count += 1
+    def gated_response(request, *, timeout_s: float):
         entered.set()
-        assert release.wait(timeout=2.0)
-        return _ok_response(provider)
+        assert waiting.wait(timeout=2.0)
+        return open_response(request, timeout_s=timeout_s)
 
-    monkeypatch.setattr(provider, "_open_response", open_response)
+    monkeypatch.setattr(provider, "_open_response", gated_response)
     results: list[dict[str, Any]] = []
     failures: list[BaseException] = []
 
     def fetch() -> None:
         try:
             results.append(provider._fetch_silso())
-        except BaseException as exc:  # pragma: no cover - diagnostic collection
+        except BaseException as exc:
             failures.append(exc)
 
     first = threading.Thread(target=fetch)
     second = threading.Thread(target=fetch)
     first.start()
     assert entered.wait(timeout=1.0)
+    with provider._lock:
+        flight, = provider._inflight_fetches.values()
+        event = flight["event"]
+    wait = event.wait
+
+    def wait_for_response(timeout=None):
+        waiting.set()
+        return wait(timeout)
+
+    monkeypatch.setattr(event, "wait", wait_for_response)
     second.start()
-    time.sleep(0.05)
-    release.set()
     first.join(timeout=2.0)
     second.join(timeout=2.0)
+    assert not first.is_alive() and not second.is_alive()
+    assert len(opened) == 1
+    return results, failures, opened
+
+
+def test_silso_cold_fetch_is_singleflight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = SolarRealtimeDataProvider()
+    _freeze_silso_clock(monkeypatch, provider)
+    results, failures, _ = _concurrent_silso_fetches(monkeypatch, provider, _ok_response(provider))
 
     assert failures == []
     assert len(results) == 2
-    assert fetch_count == 1
     assert {result["daily_sunspot_number"] for result in results} == {58.0}
     assert results[0] is not results[1]
     assert results[0]["schema"] is not results[1]["schema"]
@@ -649,41 +629,10 @@ def test_silso_singleflight_waiters_share_response_reference_date(
             return value
 
     monkeypatch.setattr(provider, "_utc_now", crossing_midnight)
-    entered = threading.Event()
-    release = threading.Event()
-    fetch_count = 0
-
-    def open_response(_request, *, timeout_s: float):
-        nonlocal fetch_count
-        assert timeout_s > 0.0
-        fetch_count += 1
-        entered.set()
-        assert release.wait(timeout=2.0)
-        return _ok_response(provider)
-
-    monkeypatch.setattr(provider, "_open_response", open_response)
-    results: list[dict[str, Any]] = []
-    failures: list[BaseException] = []
-
-    def fetch() -> None:
-        try:
-            results.append(provider._fetch_silso())
-        except BaseException as exc:  # pragma: no cover - diagnostic collection
-            failures.append(exc)
-
-    first = threading.Thread(target=fetch)
-    second = threading.Thread(target=fetch)
-    first.start()
-    assert entered.wait(timeout=1.0)
-    second.start()
-    time.sleep(0.05)
-    release.set()
-    first.join(timeout=2.0)
-    second.join(timeout=2.0)
+    results, failures, _ = _concurrent_silso_fetches(monkeypatch, provider, _ok_response(provider))
 
     assert failures == []
     assert len(results) == 2
-    assert fetch_count == 1
     assert {result["source_age_days"] for result in results} == {62}
     assert {result["acquisition"]["cache_status"] for result in results} == {
         "refreshed"
@@ -1202,37 +1151,9 @@ def test_silso_timeout_waiters_use_failure_date_for_lkg_at_midnight(
             return value
 
     monkeypatch.setattr(provider, "_utc_now", crossing_midnight)
-    entered = threading.Event()
-    release = threading.Event()
-    request_count = 0
-
-    def timeout_response(_request, *, timeout_s: float):
-        nonlocal request_count
-        assert timeout_s > 0.0
-        request_count += 1
-        entered.set()
-        assert release.wait(timeout=2.0)
-        raise TimeoutError("secret midnight timeout")
-
-    monkeypatch.setattr(provider, "_open_response", timeout_response)
-    results: list[dict[str, Any]] = []
-    failures: list[BaseException] = []
-
-    def fetch() -> None:
-        try:
-            results.append(provider._fetch_silso())
-        except BaseException as exc:  # pragma: no cover - diagnostic collection
-            failures.append(exc)
-
-    first = threading.Thread(target=fetch)
-    second = threading.Thread(target=fetch)
-    first.start()
-    assert entered.wait(timeout=1.0)
-    second.start()
-    time.sleep(0.05)
-    release.set()
-    first.join(timeout=2.0)
-    second.join(timeout=2.0)
+    results, failures, opened = _concurrent_silso_fetches(
+        monkeypatch, provider, TimeoutError("secret midnight timeout")
+    )
 
     assert results == []
     assert len(failures) == 2
@@ -1241,7 +1162,6 @@ def test_silso_timeout_waiters_use_failure_date_for_lkg_at_midnight(
         and str(failure) == "SILSO acquisition unavailable"
         for failure in failures
     )
-    assert request_count == 1
     assert clock_reads == [
         before_midnight,
         before_midnight,
@@ -1256,7 +1176,7 @@ def test_silso_timeout_waiters_use_failure_date_for_lkg_at_midnight(
     monkeypatch.setattr(provider, "_utc_now", lambda: after_midnight)
     with pytest.raises(RuntimeError, match="^SILSO acquisition unavailable$"):
         provider._fetch_silso()
-    assert request_count == 1
+    assert len(opened) == 1
 
 
 def test_scientifically_expired_silso_304_is_not_published_or_retried(

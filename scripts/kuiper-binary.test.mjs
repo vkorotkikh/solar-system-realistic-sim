@@ -121,8 +121,8 @@ for (const [phase, direction] of [
   });
 }
 
-// Existing mass policy, not a new physical density/floor recommendation.
-for (const [diameterKm, expectedPrimaryKm] of [[100, 50000], [50, SEP_KM / 9], [10, SEP_KM / 21]]) {
+// The 0° circular case above covers equal 100 km diameters. Vary the companion here.
+for (const [diameterKm, expectedPrimaryKm] of [[50, SEP_KM / 9], [10, SEP_KM / 21]]) {
   test(`control: diameter ${diameterKm} preserves the primary mass share at periapsis`, () => {
     assertPrimaryOffset(body({ binary: { diameterKm } }), JD, [-expectedPrimaryKm, 0, 0]);
   });
@@ -202,34 +202,28 @@ function assertBarycentre({ barycentre, primary, companion }, q) {
 }
 
 for (const mass of MASS_CASES) {
-  test(`${mass.label} pair retains the full mutual separation at periapsis`, () => {
-    assertSeparation(pairAtPeriapsis(body({ binary: { diameterKm: mass.diameterKm } })), [SEP_KM, 0, 0]);
-  });
-  test(`${mass.label} pair retains its mass-weighted barycentre at periapsis`, () => {
-    assertBarycentre(pairAtPeriapsis(body({ binary: { diameterKm: mass.diameterKm } })), mass.q);
+  test(`${mass.label} pair retains its full separation and weighted barycentre at periapsis`, () => {
+    const pair = pairAtPeriapsis(body({ binary: { diameterKm: mass.diameterKm } }));
+    assertSeparation(pair, [SEP_KM, 0, 0]);
+    assertBarycentre(pair, mass.q);
   });
 }
 
 for (const eccentricity of [0.2, 0.6]) {
-  test(`eccentric e=${eccentricity} periapsis separation is a(1-e)`, () => {
-    assertSeparation(pairAtPeriapsis(body({ binary: { eccentricity } })), [SEP_KM * (1 - eccentricity), 0, 0]);
-  });
-  test(`eccentric e=${eccentricity} periapsis retains the weighted centre`, () => {
-    assertBarycentre(pairAtPeriapsis(body({ binary: { eccentricity } })), 1);
+  test(`eccentric e=${eccentricity} periapsis retains separation a(1-e) and the weighted centre`, () => {
+    const pair = pairAtPeriapsis(body({ binary: { eccentricity } }));
+    assertSeparation(pair, [SEP_KM * (1 - eccentricity), 0, 0]);
+    assertBarycentre(pair, 1);
   });
 }
 
-function inclinedBody() {
+test('inclined periapsis pair retains its oriented separation and weighted barycentre', () => {
   // Hand-worked periapsis axis for Omega=90, i=60, omega=90:
   // P=(-1/2,0,sqrt(3)/2). Mutual inclination rotates Q, not this P axis.
-  return body({ orbit: { ascendingNodeDeg: 90, iDeg: 60, argPeriapsisDeg: 90 },
-    binary: { inclinationDeg: 30 } });
-}
-test('inclined periapsis pair retains the independently oriented full separation', () => {
-  assertSeparation(pairAtPeriapsis(inclinedBody()), [-SEP_KM / 2, 0, SEP_KM * Math.sqrt(3) / 2]);
-});
-test('inclined periapsis pair retains its mass-weighted barycentre', () => {
-  assertBarycentre(pairAtPeriapsis(inclinedBody()), 1);
+  const pair = pairAtPeriapsis(body({ orbit: { ascendingNodeDeg: 90, iDeg: 60, argPeriapsisDeg: 90 },
+    binary: { inclinationDeg: 30 } }));
+  assertSeparation(pair, [-SEP_KM / 2, 0, SEP_KM * Math.sqrt(3) / 2]);
+  assertBarycentre(pair, 1);
 });
 test('the original equal-mass 200000 km example is not displayed at half separation', () => {
   assertSeparation(pairAtPeriapsis(body({ binary: { separationKm: 200000 } })), [200000, 0, 0]);
