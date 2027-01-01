@@ -1,37 +1,31 @@
 // The ground solver works relative to the occupied deck. The climb samples
 // the same path in both directions. Only the eye and hands enter the shaft.
 import { MathUtils } from 'three';
-import { flightCell, landingRamp, touchdownY } from '../dropshipHull.mjs';
+import { flightCell, flightLanding, landingRamp, touchdownY } from '../dropshipHull.mjs';
 import { sternY } from './earthPlan.mjs';
 
 const {smoothstep,lerp} = MathUtils;
-const marine = landingRamp.y - touchdownY, cockpit = flightCell.floor - touchdownY;
-// The sloped light housings and their end brackets project up to 418 mm.
-const landingHalfWidth = flightCell.halfWidth-.42;
-const turn = Math.PI/2;
-const hatchY = sternY-4.4, landingY = sternY-5.43;
-export const ladderStart = {x:0,y:sternY-6.8};
+const landingStation = 5.43, approachStation = 6.8;
+export const ladderStart = {x:0,y:sternY-approachStation};
 const align = .68, opening = 1.15, climb = 3.65;
 const duration = opening+climb;
 const towards = (a,b,t) => a + t*Math.atan2(Math.sin(b-a),Math.cos(b-a));
 
 export function flightAccess(moveHatch) {
-  let upper = false, trip;
   // Limit the upper landing to the rail return and backs of the two seats.
   const lowerBanks = new Map();
   const stops = [
-    {y:sternY-7.90,hy:1}, {y:sternY-3.8,hy:1},
+    {y:sternY-flightLanding.forward-1,hy:1}, {y:sternY-flightLanding.aft+1,hy:1},
   ].map(row => ({...row,x:0,hx:flightCell.halfWidth,angle:0,c:1,s:0}));
 
-  function changeDeck(crew) {
-    upper = !upper;
+  function changeDeck(crew,upper) {
     if (upper) {
       // Only the crew solver's copies move. The lower cabin, squad and
       // projectile traces retain the clearance between the Marine racks.
       for (const bank of crew.obstacles) {
-        if (bank.kind!=='skiff' || Math.abs(bank.y-landingY)>=bank.hy) continue;
+        if (bank.kind!=='skiff' || Math.abs(bank.y-(sternY-landingStation))>=bank.hy) continue;
         lowerBanks.set(bank,bank.x);
-        bank.x = Math.sign(bank.x)*(bank.hx+landingHalfWidth);
+        bank.x = Math.sign(bank.x)*(bank.hx+flightLanding.halfWidth);
       }
       crew.obstacles.push(...stops);
     } else {
@@ -43,11 +37,22 @@ export function flightAccess(moveHatch) {
       }
     }
   }
+  return ladderMotion(moveHatch,sternY,landingRamp.y-touchdownY,1,changeDeck);
+}
+
+// The Earth approach faces +Y at the ladder. The berth faces -Y and
+// already uses the Marine deck as its vertical datum.
+export function ladderMotion(moveHatch,stern,marine,facing,changeDeck) {
+  let upper = false, trip;
+  const turn = facing*Math.PI/2;
+  const hatchY = stern-facing*4.4, landingY = stern-facing*landingStation;
+  const cockpit = marine+flightLanding.floor;
 
   function action({x,y}) {
     if (trip) return null;
     if (upper) return 'descend';
-    if (Math.abs(x)<1.36 && y>=ladderStart.y-.05 && y<hatchY) return 'climb';
+    const z = facing*(stern-y);
+    if (Math.abs(x)<1.36 && z<=approachStation+.05 && z>4.4) return 'climb';
     return null;
   }
 
@@ -56,7 +61,7 @@ export function flightAccess(moveHatch) {
     const {x,y} = crew.position;
     trip = {x,y,yaw,pitch,time:0};
     crew.velocity.set(0,0,0);
-    crew.suit.resetMotion();
+    crew.suit?.resetMotion();
     return true;
   }
 
@@ -76,32 +81,31 @@ export function flightAccess(moveHatch) {
     const stepLift = steady ? 0 : .014*Math.sin(height*18*Math.PI);
     const rise = cockpit-marine;
     const floor = marine+(rise-.4)*height+.4*exit+stepLift;
-    const face = upper ? -turn : start.yaw;
     const approach = smoothstep(elapsed,0,align);
     const landing = smoothstep(t,0,align);
-    const nearY = upper ? sternY-5.34 : start.y;
-    const shaftY = hatchY-.15*grip;
+    const nearY = upper ? stern-facing*5.34 : start.y;
+    const shaftY = hatchY-facing*.15*grip;
     const y = lerp(lerp(nearY,shaftY,reach),landingY,exit);
     const offset = upper ? 1-landing : 1-approach;
     crew.position.x = start.x*offset;
     crew.position.y = upper ? lerp(start.y,y,landing) : y;
-    // Look up to watch the plugs withdraw, then track handholds. At the
-    // top, pivot on the landing before walking forward between the rails.
-    const angle = turn-Math.PI*smoothstep(p,.78,.98);
+    // Aim at the rungs from either end, then pivot towards the exit.
+    // Interpolating towards a rotating target could reverse the turn
+    // halfway through a descent as the angle passed the opposite heading.
+    const pivot = smoothstep(p,.78,.98);
+    const yaw = towards(start.yaw,turn,upper ? 1-pivot : approach)
+      - 2*turn*(upper ? 1-approach : pivot);
     // Track the centre seam as it approaches, including when the
     // operator starts right up against the ladder.
-    const elevation = Math.atan2(.62,hatchY+.16-y);
+    const elevation = Math.atan2(.62,facing*(hatchY-y)+.16);
     const watch = elevation*(1-smoothstep(elapsed,.87,1.48));
     const glance = .08-.34*smoothstep(p,.26,.42)+.31*smoothstep(p,.6,.78)-.33*exit;
-    let yaw = towards(face,angle,approach);
     let pitch = lerp(upper ? -.04 : start.pitch,glance+watch,approach);
-    if (upper) {
-      yaw = towards(start.yaw,yaw,landing);
-      pitch = lerp(start.pitch,pitch,landing);
-    }
+    if (upper) pitch = lerp(start.pitch,pitch,landing);
     moveHatch(MathUtils.clamp((elapsed-.43)/(opening-.43),0,1));
     if (t>=duration) {
-      changeDeck(crew);
+      upper = !upper;
+      changeDeck(crew,upper);
       trip = null;
     }
     return {yaw,pitch,floor,progress:p};

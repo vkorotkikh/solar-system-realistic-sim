@@ -34,8 +34,9 @@ export type CarrierView = 'stack' | 'deck' | 'walk';
 
 export function carrierScene(
   canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void, takeSeat: (index:number) => void,
+  paused: () => boolean,
 ) {
-  const { root, cabin, flightScreens, enter, obstacles, racks } = carrierInterior();
+  const { root, cabin, flightScreens, enter, obstacles, racks, ladder } = carrierInterior();
   const finishes = carrierFinishes(root);
   let display: ReturnType<typeof bridgeDisplays> | undefined;
   let instruments: ReturnType<typeof flightDeckDisplays> | undefined;
@@ -136,6 +137,7 @@ export function carrierScene(
   function fit(marine:Crew, fromRack = false) {
     if (!armor) {
       armor = wornGoliath(renderer,true);
+      ladder.attachHands(armor.root);
       scene.add(armor.root);
     }
     marine.wear(suit,field);
@@ -165,9 +167,21 @@ export function carrierScene(
     return index;
   }
 
+  function ladderAction() {
+    return crew && cabin.visible && seatHeading === undefined ? ladder.action(crew) : null;
+  }
+
   function suitControl(code:string) {
-    if (!crew) return;
+    if (!crew || ladder.moving) return;
     if (code === operatorBindings.interact) {
+      // A failed grab must never doff the suit under the hatch.
+      if (ladderAction()) {
+        if (!paused() && ladder.begin(crew,yaw,pitch)) {
+          input.clear();
+          stance.reset();
+        }
+        return;
+      }
       const seat = seatInReach();
       if (seatHeading !== undefined || seat >= 0) return takeSeat(seat);
       if (emptyRack) {
@@ -185,7 +199,7 @@ export function carrierScene(
       input.wear(!!crew.suit);
       stance.reset();
       renderer.shadowMap.needsUpdate = true;
-    } else if (seatHeading !== undefined) return;
+    } else if (seatHeading !== undefined || (ladder.upper && code === operatorBindings.view)) return;
     else if (code === operatorBindings.crouch) {
       stance.crouched = !stance.crouched;
     } else if (code === operatorBindings.boots) {
@@ -198,6 +212,7 @@ export function carrierScene(
     size();
     const previous = deck;
     const walk = view === 'walk';
+    if (!walk) ladder.reset();
     const boarding = chariotIndex(next) >= 0;
     const keep = !reset && previous && !walk && !crew && stack === (view === 'stack')
       && (stack || (isAftDeck(previous) === isAftDeck(next) && hasDorsal(previous.z) === hasDorsal(next.z)
@@ -405,11 +420,12 @@ export function carrierScene(
       [0,(rampDoorY+aftDoorY)/2,2.28,0xffeecc,10,5],
       [0,(aftDoorY+aisleY)/2,2.28,0x91bbff,14,7],
       [0,(aisleY+backY)/2,2.28,0xff8462,12,7],
+      [0,backY+1.2,5.05,0xd0e7ff,16,7],
     );
     else fixtures.push([0,dockY+1,2.45,0xff4730,9,5]);
   }
-  function boardingLighting(x:number,y:number) {
-    const squared = ([u,v]:number[]) => (x-u)**2 + (y-v)**2;
+  function boardingLighting(x:number,y:number,z:number) {
+    const squared = ([u,v,h]:number[]) => (x-u)**2 + (y-v)**2 + (z-h)**2;
     fixtures.sort((a,b) => squared(a)-squared(b));
     lamps.forEach((light,i) => {
       const [u,v,z,color,power,range] = fixtures[i];
@@ -434,13 +450,34 @@ export function carrierScene(
     if (crew) {
       const dt = Math.min(.1,(now-previousFrame)/1000);
       const intent = input.read(dt);
-      turn(intent.turn,intent.tilt);
-      if (seatHeading === undefined) {
-        if (flight.elapsed > then) crew.step(flight.elapsed-then,stance.movement(yaw,intent),field);
-        stance.update(yaw,intent.lean,dt);
+      const climbing = ladder.moving;
+      if (climbing) {
+        const pose = ladder.step(crew,paused() ? 0 : dt,input.reducedMotion ?? steady.matches);
+        if (pose) ({yaw,pitch} = pose);
+        if (!ladder.moving) input.clear();
+      } else {
+        turn(intent.turn,intent.tilt);
+        if (ladder.upper) {
+          intent.jump = intent.jog = false;
+          intent.lift = Math.min(intent.lift,0);
+        }
+        if (seatHeading === undefined && flight.elapsed > then) {
+          crew.step(flight.elapsed-then,stance.movement(yaw,intent),field);
+        }
       }
+      if (seatHeading === undefined) stance.update(yaw,climbing ? 0 : intent.lean,dt);
       if (deck === commandDeck && crew.position.y > -11.5) commandLighting(crew.position.x,crew.position.y);
-      else if (chariotIndex(deck) >= 0) boardingLighting(crew.position.x,crew.position.y);
+      else if (chariotIndex(deck) >= 0) {
+        const {x,y,z} = crew.position;
+        boardingLighting(x,y,z);
+        // Ease off the helmet lamp as the walls close in beyond the hatch.
+        const cabinLight = Math.max(0, Math.min(1,(cabinLayout.aftDoorY-y)/3));
+        torch.intensity = (deck === commandDeck ? 3 : 7)*(1-cabinLight) + .82*cabinLight;
+        // Chariot's two decks share the same opening in the carrier.
+        // Keep the adjacent carrier deck clipped when back in the hall.
+        top.constant = deck.z + (cabin.visible && y < cabinLayout.aftDoorY
+          ? Math.max(deck.height,5.6) : deck.height) - .001;
+      }
       if (hasDorsal(deck.z)) {
         // Shift the two dorsal lamps from the cabins to the passage and
         // repair bench as the observer approaches the pressure hatch.
@@ -448,7 +485,7 @@ export function carrierScene(
         lamps[2].position.set(spine ? 0 : -9,spine ? 19 : 8,deck.z+3.28);
         lamps[3].position.set(spine ? 0 : 9,spine ? dorsalRoom.end-3 : 8,deck.z+3.28);
       }
-      const follow = crew.suit && suitCamera.follow(camera,crew,yaw,pitch,stance.eye);
+      const follow = crew.suit && !climbing && !ladder.upper && suitCamera.follow(camera,crew,yaw,pitch,stance.eye);
       if (armor && crew.suit) {
         armor.root.visible = !!follow;
         armor.update(crew,deck.z,flight.elapsed,Math.max(0,flight.elapsed-then),yaw,pitch,
@@ -474,6 +511,10 @@ export function carrierScene(
 
   return {
     show, render, suitControl,
+    get ladderAction() { return ladderAction(); },
+    get climbing() { return ladder.moving; },
+    get flightDeck() { return ladder.upper; },
+    get ladderLabel() { return ladder.label; },
     get availableSeat() { return seatInReach(); },
     get availableLift() { return crew && seatHeading === undefined ? nearbyLift(crew,yaw) : undefined; },
     get eyeHeight() { return stance.eye.z; },
@@ -482,9 +523,10 @@ export function carrierScene(
     get availableRack() { return rackInReach()?.name; },
     get yaw() { return yaw; },
     get visor() { return suitCamera.visor; },
-    get blocked() { return suitCamera.blocked; },
+    get blocked() { return ladder.moving || ladder.upper || suitCamera.blocked; },
     get seated() { return seatHeading !== undefined; },
     strapIn(index:number) {
+      if (ladder.moving || ladder.upper) return;
       const bridge = deck === commandDeck ? bridgeSeats[index] : undefined;
       const seat = deck.id === 'D20' ? engineeringSeats[index] : bridge;
       if (!crew || crew.suit || !seat) return;
@@ -524,6 +566,7 @@ export function carrierScene(
       doors.material.dispose();
       gate.geometry.dispose();
       gate.material.dispose();
+      ladder.dispose();
       disposeCabin(cabin);
       armor?.dispose();
       // D13 armor and matching decks share geometry and materials.

@@ -17,6 +17,12 @@ export const lockLength = 3.5, rampDoor = length-3.35, aftDoor = rampDoor-lockLe
 // for the ladder bay and docking collar. The upper shell stays straight.
 export const marineCell = { halfWidth:3, aft:4.6, forward:aftDoor-.19, floor:-2.58, roof:.03 };
 export const flightCell = { halfWidth:2.36, aft:2.8, forward:8.72, floor:.25, roof:2.65 };
+// Between the rail ends and the pilot cradles. Leave room for the sloping
+// light brackets at the sides and the trays hanging under the deckhead.
+export const flightLanding = {
+  aft:4.8, forward:6.9, halfWidth:flightCell.halfWidth-.42,
+  floor:flightCell.floor-marineCell.floor, ceiling:flightCell.roof-marineCell.floor-.14,
+};
 
 export const landingRamp = { y:marineCell.floor, z:length-3.05, run:4.25, drop:2.23, tread:.024 };
 const sides = [-1,1];
@@ -290,19 +296,19 @@ function remoteGun(g,side,open) {
 }
 
 function dorsal(g, open) {
-  spine(g);
   addSkiffFittings(g,open);
   sensorHouse(g);
   addSkiffPDC(g, open);
   for (const side of sides) remoteGun(g,side,open);
 }
 
-// On the carrier's walking decks only the pressure hull and the hinged
-// boarding ramp are needed. The exterior model adds the flight hardware.
+// A berthed cabin needs the spine too. It closes the roof above the
+// flight deck, between the overhead trays and behind the ladder.
 export function pressureHull(open = false) {
   const craft = new Group();
   cabin(craft);
   ramp(craft,open);
+  spine(craft);
   return craft;
 }
 

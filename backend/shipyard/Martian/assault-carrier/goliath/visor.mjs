@@ -1,12 +1,13 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh, Vector3 } from 'three';
 import { material } from './kit.mjs';
 
-// The occupied suit has a smoked pressure window. Leave the empty rack's
-// black backing and the shared palette untouched.
+// Soften reflected strip lights over the curved shield. Only the occupied
+// suit lets a little of the helmet's interior light through.
 const windowGlass = material('visor').clone();
 windowGlass.color.setHex(0x161c23);
+windowGlass.roughness = .18;
 windowGlass.transparent = true;
-windowGlass.opacity = .48;
+windowGlass.opacity = .85;
 windowGlass.depthWrite = false;
 
 // Work in millimetres so the seat, seal and trim share one set of dimensions.

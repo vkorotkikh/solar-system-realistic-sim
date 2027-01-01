@@ -97,6 +97,16 @@ try {
       await capture(label.toLowerCase()+'-'+deck);
     }
   }
+  await page.selectOption('#aboard-deck','13');
+  await page.locator('#aboard-stations').getByRole('button',{name:'Chariot',exact:true}).click();
+  const canvas = page.locator('#aboard-canvas');
+  await canvas.focus();
+  await page.keyboard.down('w');
+  await page.locator('#aboard-ladder').waitFor({timeout:25000});
+  await page.keyboard.up('w');
+  await canvas.press('f');
+  await expect(page.locator('#aboard-group')).toContainText('Chariot 02 · Flight deck',{timeout:45000});
+  await capture('chariot-flight-deck');
   await page.locator('#aboard-close').click();
   await flight('reset').click();
   await flight('rate').selectOption('1');

@@ -19,7 +19,8 @@ test('the wearer and goggles fit the helmet as one opaque vertex-coloured mesh',
 // Trace through the front of the face in millimetres relative to eye level.
 function front(x,z) {
   const eye = new Vector3(x/1000,-.4,2.048+z/1000);
-  const [hit] = new Raycaster(eye,new Vector3(0,1,0)).intersectObject(face);
+  const hits = new Raycaster(eye,new Vector3(0,1,0)).intersectObject(face);
+  const [hit] = hits;
   assert.ok(hit,'missing surface at '+[x,z]);
   const {a,b,c} = hit.face;
   const tint = new Color(0,0,0);
@@ -27,7 +28,7 @@ function front(x,z) {
     const color = new Color().fromBufferAttribute(face.geometry.attributes.color,vertex);
     tint.add(color.multiplyScalar(hit.barycoord.getComponent(i)));
   }
-  return {depth:-hit.point.y*1000,tint};
+  return {depth:-hit.point.y*1000,tint,spread:(hits.at(-1).distance-hit.distance)*1000};
 }
 
 test('one uninterrupted copper mirror spans both eyes and wraps down onto the cheeks', () => {
@@ -47,11 +48,23 @@ test('one uninterrupted copper mirror spans both eyes and wraps down onto the ch
 });
 
 test('the nose flares beneath the mirror and the broad chin rises below the lower lip', () => {
+  const tip = front(0,-37);
   for (const side of [-1,1]) {
+    assert.ok(tip.depth-front(side*5,-37).depth<4,'pointed nose tip');
     const wing = front(side*15,-41), cheek = front(side*22,-41);
     assert.ok(wing.depth>cheek.depth+8 && wing.depth>front(side*11,-44).depth+3);
     const cleft = front(side*11,-78);
     assert.ok(front(side*11,-69).depth>cleft.depth+4);
     assert.ok(front(side*11,-90).depth>cleft.depth+2);
+  }
+});
+
+test('both lips meet in a recessed seam on one continuous surface', () => {
+  for (const x of [-11,0,11]) {
+    const upper = front(x,-61), seam = front(x,-64), lower = front(x,-67);
+    // A ray can touch two triangles at a shared edge, both at the same depth.
+    for (const sample of [upper,seam,lower]) assert.ok(sample.spread<.01,'lip overlay at '+x);
+    assert.ok(Math.min(upper.depth,lower.depth)>seam.depth+.5,'flat lips at '+x);
+    assert.ok(seam.tint.r<Math.min(upper.tint.r,lower.tint.r),'missing lip shadow at '+x);
   }
 });

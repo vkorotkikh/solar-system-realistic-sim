@@ -49,7 +49,11 @@ export class Crew {
   readonly obstacles: (Obstacle & { c: number; s: number })[];
   private readonly scratch = new Vector3();
 
-  readonly ceiling: number;
+  private readonly deckCeiling: number;
+  // A ladder can lead to a separate pressure compartment above this deck.
+  // Keep the same local z datum for physics, the camera and the colliders.
+  landing?: { floor:number; ceiling:number };
+  get ceiling() { return this.landing?.ceiling ?? this.deckCeiling; }
   private armor?: SuitPhysics;
   private crewBoots: boolean;
   get suit() { return this.armor; }
@@ -63,7 +67,7 @@ export class Crew {
   private readonly terrace?: Terrace & { stair: Obstacle; landing: Obstacle };
 
   constructor(obstacles: Obstacle[], sector = 0, bounds: Bounds = {}) {
-    this.ceiling = bounds.ceiling ?? 3.34;
+    this.deckCeiling = bounds.ceiling ?? 3.34;
     this.deckRadius = bounds.radius;
     this.crewBoots = bounds.boots ?? false;
     const angle = sector * Math.PI / 4;
@@ -116,6 +120,7 @@ export class Crew {
   // Follow the tread noses as a continuous ramp. Its height here also
   // bounds the side and back of the stairs for anyone in the lower pit.
   private floorEye(eye: number): number {
+    if (this.landing) return this.landing.floor + this.eyeHeight;
     const t = this.terrace;
     if (!t) return this.eyeHeight;
     const { x, y } = this.position;

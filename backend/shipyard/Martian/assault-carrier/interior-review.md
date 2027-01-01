@@ -24,7 +24,9 @@ The [hall pressure boundaries](compartments.mjs) give 423.59 m² per berth. Each
 | [D13 to Chariot 02](index.html#section/board2) | 142 m | 144.58 m | Force Recon suit service |
 | [D09 to Chariot 03](index.html#section/board3) | 158 m | 160.58 m | Rappel walls and belays |
 
-The [Chariot hinge](dropshipHull.mjs) sits 2.58 m aft of its origin in the carrier frame. The ramp therefore meets the walking floor on each deck. The first gate is 3.6 m wide and 3.1 m high. The two pressure doors inside the lander leave 2.94 × 2.42 m open, enough for a 2.24 m Goliath. The carrier seals the boarding gate if the lander leaves or is destroyed. The walkthrough ends at the cabin ladder.
+The [Chariot hinge](dropshipHull.mjs) sits 2.58 m aft of its origin in the carrier frame. The ramp therefore meets the walking floor on each deck. The first gate is 3.6 m wide and 3.1 m high. The two pressure doors inside the lander leave 2.94 × 2.42 m open, enough for a 2.24 m Goliath. The carrier seals the boarding gate if the lander leaves or is destroyed.
+
+In **Walk**, choose **Boarding** on D17, D13 or D09 and hold **W** through the hall and across the level ramp. Choose **Chariot** to start inside the cabin. Keep magnetic boots engaged and walk along the center aisle to the ladder. Press **F** or tap **Climb to flight deck** to open the hatch and climb up behind the two pilots. Press **F** again or tap **Descend to cabin** to return. The ladder works both in and out of Goliath armor.
 
 ## How did the new decks fit?
 

@@ -99,6 +99,7 @@ export function carrierControls(
       operator.press(code,active,pointerId);
     },
     get locked() { return locked; },
+    clear,
     reset() {
       release();
       mouseLook = true;

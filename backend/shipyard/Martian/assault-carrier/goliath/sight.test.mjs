@@ -73,7 +73,7 @@ test('the wrist housing leaves the turning barrels visible through recoil', t =>
     let visible = 0;
     for (let i=0; i<6; i++) {
       const a = i*Math.PI/3;
-      const point = new Vector3(.029*Math.cos(a),.029*Math.sin(a),.014).applyQuaternion(bore);
+      const point = new Vector3(.042*Math.cos(a),.042*Math.sin(a),.014).applyQuaternion(bore);
       sight.rotor.localToWorld(point);
       const screen = point.clone().project(camera);
       if (Math.abs(screen.x)>1 || Math.abs(screen.y)>1) continue;

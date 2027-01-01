@@ -13,7 +13,14 @@
   padding:6px 10px;gap:7px;
 }
 #aboard.carrier #aboard-boots[aria-pressed="true"] {background:#102c2bf2;border-color:#5a9e94;color:#d9fff4}
-#aboard-boots kbd {padding:2px 5px;border:1px solid currentColor;border-radius:4px;font:600 11px var(--type)}
+#aboard-boots kbd,#aboard-ladder kbd {padding:2px 5px;border:1px solid currentColor;border-radius:4px;font:600 11px var(--type)}
+#aboard.carrier #aboard-ladder {
+  position:absolute;left:50%;transform:translateX(-50%);bottom:16%;
+  min-height:44px;white-space:nowrap;gap:10px;touch-action:manipulation;
+  background:#0c242aef;border-color:#80d7de;color:#ddfbff;box-shadow:0 3px 14px #04121599;
+}
+#aboard.carrier #aboard-ladder:hover:not(:disabled) {background:#19414d}
+#aboard.carrier #aboard-ladder:disabled {opacity:.92}
 #aboard-boot-state {min-width:2em;text-transform:uppercase;font:700 12px var(--type);color:#ffb581}
 #aboard-boots[aria-pressed="true"] #aboard-boot-state {color:#7aefd3}
 #aboard.carrier[data-view="walk"] #aboard-canvas {cursor:crosshair}
@@ -24,7 +31,8 @@
 }
 @media(pointer:coarse),(max-width:760px) {
   #aboard.carrier #aboard-boots {min-height:44px;font-size:12px}
-  #aboard-boots kbd {display:none}
+  #aboard-boots kbd,#aboard-ladder kbd {display:none}
+  #aboard.carrier #aboard-ladder {bottom:110px}
   #aboard.carrier[data-view="walk"] #aboard-hint.crew-hint {display:block;bottom:113px;font-size:12px}
 }
 #aboard-tanks {margin-top:12px;font-size:12px;color:var(--muted)}

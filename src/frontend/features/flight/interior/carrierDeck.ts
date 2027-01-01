@@ -7,6 +7,7 @@ import { cabinLayout, embarkedCabin } from '../../../../../backend/shipyard/Mart
 import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/aftHull.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { Crew, type Obstacle } from './crew';
+import { chariotAccess } from './chariotAccess';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
 import { capsuleSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
@@ -271,13 +272,15 @@ export function carrierInterior() {
 
   // All three berths meet the same sill in local deck coordinates.
   // The ramp leaves with the craft, so close the gate at the hall end.
-  const { root:cabin, obstacles:cabinSolids } = embarkedCabin();
+  const { root:cabin, obstacles:cabinSolids, moveHatch } = embarkedCabin();
+  const ladder = chariotAccess(cabin,moveHatch);
   const { dockY, dockHalf, wall } = marineHall;
   const closedGate = { x:0, y:dockY+wall/2, hx:dockHalf, hy:wall/2, angle:0 };
 
   function enter(deck: CarrierDeck, station:WalkStart = 0, boots = true, docked = true) {
     let solids = obstacles.get(deck)!;
-    if (chariotIndex(deck) >= 0) solids = solids.concat(docked ? cabinSolids : closedGate);
+    const boarding = chariotIndex(deck) >= 0;
+    if (boarding) solids = solids.concat(docked ? cabinSolids : closedGate);
     const crew = new Crew(solids, 0, {
       radius: Infinity, ceiling: deck.height - slab, boots,
       terrace:deck === commandDeck ? watchPlatform : undefined,
@@ -286,9 +289,10 @@ export function carrierInterior() {
     const stops = walkStations[deck.id];
     const { x,y,z=0,yaw,pitch }:Station = typeof station === 'number' ? stops[station] ?? stops[0] : station;
     crew.position.set(x,y,crew.eyeHeight + z);
+    ladder.reset(boarding && docked ? crew : undefined);
     return { crew, yaw, pitch };
   }
-  return { root, cabin, flightScreens, enter, obstacles, racks };
+  return { root, cabin, flightScreens, enter, obstacles, racks, ladder };
 }
 
 // Access the service clamps from the aisle, never through the rear panels.

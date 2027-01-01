@@ -13,10 +13,10 @@ function eye(p) {
 
 // Measure the compressed glove pads against the actual tread, sill and
 // grip profiles in skiff coordinates, including animated finger vertices.
-function clearance(hand,distance) {
+function clearance(group,distance) {
   const point = new Vector3();
   let nearest = Infinity;
-  for (const part of hand.children) {
+  for (const part of group.children) {
     for (let i=0;i<part.geometry.attributes.position.count;i++) {
       part.getVertexPosition(i,point).applyMatrix4(part.matrixWorld);
       nearest = Math.min(nearest,distance(Math.abs(point.x),point.z+touchdownY,sternY-point.y));
@@ -46,6 +46,37 @@ test('gloves seat on successive rungs, the sill and both rails while elbows foll
     update(p+.01,eye(p+.01));
     root.updateMatrixWorld(true);
     assert.deepEqual(wrist.matrixWorld,planted);
+  }
+});
+
+test('the wrist gun clears the post and opening fingers between the upper rails', t => {
+  const actor = createGoliath({field:true});
+  t.after(actor.dispose);
+  const {root,update,dispose} = ladderHands(actor.root);
+  t.after(dispose);
+  const rotor = root.getObjectByName('Wrist rotor');
+  const muzzle = root.getObjectByName('Wrist muzzle');
+  const glove = root.getObjectByName('Right wrist');
+  const point = new Vector3();
+  // The camera in Walk is 32 mm higher than in the Earth mission.
+  for (const lift of [0,.032]) for (let k=620;k<=690;k+=3) {
+    const p = k/1000, view = eye(p);
+    view.z += lift;
+    update(p,view);
+    root.updateMatrixWorld(true);
+    const gap = clearance(rotor,(x,y,z) => Math.max(Math.hypot(x-.675,z-3.767)-.038,y-1.177,.25-y));
+    assert.ok(gap>.003,'rotor at the rail post at '+p);
+    // In muzzle space +Y runs down the barrel towards the elbow.
+    const inverse = muzzle.matrixWorld.clone().invert();
+    let nearest = Infinity;
+    for (const part of glove.children) {
+      const transform = inverse.clone().multiply(part.matrixWorld);
+      for (let i=0;i<part.geometry.attributes.position.count;i++) {
+        const {x,y,z} = part.getVertexPosition(i,point).applyMatrix4(transform);
+        nearest = Math.min(nearest,Math.max(-y,y-.108,Math.hypot(x,z)-(y<.096 ? .0435 : .0465)));
+      }
+    }
+    assert.ok(nearest>.003,'finger in the rotating cluster at '+p);
   }
 });
 

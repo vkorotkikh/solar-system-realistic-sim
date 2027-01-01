@@ -68,7 +68,7 @@ function climberArm(root,actor,side,sequence) {
     // Intersect shoulder and wrist spheres with an outward, low elbow
     // pole. Let the shoulder follow through at full reach instead of
     // stretching the bracer or pulling the hand off the rail.
-    line.set(eye.x+side*.245,eye.y-sternY-.04,eye.z+touchdownY-.272).sub(hand.position);
+    line.set(eye.x+side*.245,eye.y-.04,eye.z-.272).sub(hand.position);
     const d = MathUtils.clamp(line.length(),.1,a+b-.006);
     const along = (b*b-a*a+d*d)/(2*d);
     line.normalize();
@@ -81,8 +81,8 @@ function climberArm(root,actor,side,sequence) {
     axis.subVectors(hand.position,arm.position).normalize();
     twist.setFromUnitVectors(pole.copy(lower).applyQuaternion(hand.quaternion),axis);
     arm.quaternion.multiplyQuaternions(twist,hand.quaternion);
-    // Roll the right barrel cluster clear of the next tread.
-    if (side>0) arm.quaternion.premultiply(twist.setFromAxisAngle(axis,-1.05));
+    // Roll the barrel cluster clear of the rungs and the fingers reaching for the upper rail.
+    if (side>0) arm.quaternion.premultiply(twist.setFromAxisAngle(axis,-1.12));
   };
 }
 
@@ -95,13 +95,17 @@ export function ladderHands(actor) {
   root.position.set(0,sternY,-touchdownY);
   const left = climberArm(root,actor,-1,holds[0]);
   const right = climberArm(root,actor,1,holds[1]);
+  const local = new Vector3(), inverse = new Quaternion();
   root.traverse(part => { part.castShadow = false; });
 
   function update(p,eye) {
     root.visible = p>0 && p<.78;
     if (!root.visible) return;
-    left(p,eye);
-    right(p,eye);
+    // A berthed Chariot faces the other way. Keep all grip trajectories
+    // in the same skiff frame, with the eyes in the parent deck's axes.
+    local.copy(eye).sub(root.position).applyQuaternion(inverse.copy(root.quaternion).invert());
+    left(p,local);
+    right(p,local);
   }
   function dispose() {
     root.removeFromParent();

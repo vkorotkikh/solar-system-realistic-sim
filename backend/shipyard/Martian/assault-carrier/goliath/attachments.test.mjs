@@ -25,19 +25,26 @@ for (const [detail,{root,dispose}] of Object.entries({hero,rack})) {
   after(dispose);
   const torso = root.getObjectByName('Torso');
 
-  test(detail+' wrist gun has six recessed bores in a crown at least 56 mm across', () => {
+  test(detail+' wrist gun has six recessed bores in a crown at least 84 mm across', () => {
     const elbow = root.getObjectByName('Right elbow');
     const muzzle = hero.root.getObjectByName('Wrist muzzle');
     const tip = muzzle.getWorldPosition(new Vector3());
+    const wrist = root.getObjectByName('Right wrist').getWorldPosition(new Vector3());
+    assert.ok(tip.z < wrist.z-.14 && tip.z > wrist.z-.16,'muzzle should reach the curled fingertips');
     const axis = new Vector3(0,-1,0).transformDirection(muzzle.matrixWorld);
     const rotation = new Quaternion().setFromUnitVectors(new Vector3(0,0,-1),axis);
     for (let i=0; i<6; i++) {
       const a = i*Math.PI/3;
       const spoke = new Vector3(Math.cos(a),Math.sin(a),0).applyQuaternion(rotation);
-      const bore = probe(elbow,tip.clone().addScaledVector(spoke,.021),axis);
-      const rim = probe(elbow,tip.clone().addScaledVector(spoke,.028),axis);
+      const bore = probe(elbow,tip.clone().addScaledVector(spoke,.030),axis);
+      const rim = probe(elbow,tip.clone().addScaledVector(spoke,.042),axis);
       assert.ok(Math.abs(rim.depth) < .002,'missing crown at barrel '+i);
       assert.ok(bore.depth-rim.depth > .004 && bore.depth < .015,'blocked bore '+i);
+      // The gap between each pair of tubes should extend all the way
+      // back to the drum, past the thin retaining hoop.
+      const between = spoke.applyAxisAngle(axis,Math.PI/6);
+      const drum = probe(elbow,tip.clone().addScaledVector(between,.027),axis);
+      assert.ok(drum.depth>.09 && drum.depth<.11,'short or missing barrel '+i);
     }
   });
 

@@ -206,6 +206,61 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   expect(errors).toEqual([]);
 });
 
+test('walk from Boarding to Chariot 02, climb to the flight deck and return', async ({ page }) => {
+  const { aboard, errors } = await flyScirocco(page, '&aboard=walk&deck=13&station=boarding');
+  const canvas = aboard('canvas');
+  const ladder = aboard('ladder');
+  const contact = aboard('contact');
+  const group = aboard('group');
+  await expect(canvas).toBeVisible({ timeout: 25_000 });
+  await expect(ladder).toBeHidden();
+  await canvas.focus();
+  await page.keyboard.down('w');
+  await expect(group).toContainText('Chariot 02', { timeout: 45_000 });
+  // Continue to the physical stop as a player holding Forward would.
+  await expect(ladder).toBeVisible({ timeout: 20_000 });
+  await expect(contact).toContainText('0.00 m/s', { timeout: 20_000 });
+  await page.keyboard.up('w');
+  await expect(ladder).toHaveAccessibleName(/Climb/i);
+  await expect(ladder).toHaveAttribute('aria-keyshortcuts', 'F');
+
+  await canvas.press('p');
+  await expect(ladder).toBeDisabled();
+  await canvas.press('f');
+  await expect(contact).toContainText('Eye 1.65 m');
+  await canvas.press('p');
+  await expect(ladder).toBeEnabled();
+  await canvas.press('f');
+  await expect(aboard('subtitle')).toContainText('Climbing', { timeout: 30_000 });
+  await canvas.press('f');
+  await expect(group).toContainText('Chariot 02 · Flight deck', { timeout: 45_000 });
+  await expect(contact).toContainText('Eye 4.48 m');
+  await canvas.press('b');
+  await expect(contact).toContainText('Floating');
+  await expect(ladder).toBeDisabled();
+  await expect(ladder).toHaveAccessibleName(/Press B/i);
+  await canvas.press('b');
+  await expect(ladder).toHaveAccessibleName(/Descend/i);
+  await canvas.press('f');
+  await expect(aboard('subtitle')).toContainText('Descending');
+  await expect(ladder).toBeEnabled({ timeout: 45_000 });
+  await expect(ladder).toHaveAccessibleName(/Climb/i);
+  await expect(group).not.toContainText('Flight deck');
+  await expect(contact).toContainText('On deck · 0.00 m/s · Eye 1.65 m');
+
+  await test.step('Recenter during another ascent and leave the boarding route', async () => {
+    await canvas.press('f');
+    await expect(aboard('subtitle')).toContainText('Climbing', { timeout: 30_000 });
+    await aboard('frame').click();
+    await expect(group).toContainText('Crew view');
+    await expect(ladder).toBeHidden();
+    await expect(contact).toContainText('On deck · 0.00 m/s · Eye 1.65 m');
+    await aboard('deck').selectOption('12');
+    await expect(ladder).toBeHidden();
+  });
+  expect(errors).toEqual([]);
+});
+
 test('enter D25 directly and ride all three lifts through the aft service decks', async ({ page }) => {
   const { aboard, visitStations, errors } = await flyScirocco(page, '&aboard=walk&deck=25&station=decontamination');
   await expect(aboard('canvas')).toBeVisible({ timeout: 25_000 });
@@ -354,6 +409,48 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
 
 test.describe('phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('use the Chariot ladder by touch while wearing Goliath', async ({ page }) => {
+    const { aboard, errors } = await flyScirocco(page, '&aboard=walk&deck=13&station=goliath');
+    const ladder = aboard('ladder');
+    const equip = aboard('equip');
+    await expect(aboard('canvas')).toBeVisible({ timeout: 25_000 });
+    await equip.tap();
+    await expect(equip).toHaveText('Doff Goliath', { timeout: 25_000 });
+    await aboard('stations').getByRole('button', { name: 'Chariot' }).tap();
+    await expect(ladder).toBeHidden();
+    const forward = aboard('keys').getByRole('button', { name: 'Forward' });
+    const point = await forward.evaluate(button => {
+      const { left, top, width, height } = button.getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
+    });
+    const finger = await page.context().newCDPSession(page);
+    const holdForward = () => finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    const release = () => finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await holdForward();
+    await expect(ladder).toBeVisible({ timeout: 25_000 });
+    await release();
+
+    await expect(ladder).toBeInViewport({ ratio: .99 });
+    await ladder.tap();
+    await expect(aboard('group')).toContainText('Flight deck', { timeout: 45_000 });
+    await expect(aboard('contact')).toContainText('Eye 4.91 m');
+    await expect(aboard('glass')).toBeVisible();
+    await expect(ladder).toHaveAccessibleName(/Descend/i);
+    await ladder.tap();
+    await expect(ladder).toBeEnabled({ timeout: 45_000 });
+    await expect(ladder).toHaveAccessibleName(/Climb/i);
+    await expect(aboard('contact')).toContainText('Eye 2.08 m');
+    await expect(equip).toHaveText('Doff Goliath');
+    await expect(aboard('suit-fuel')).toHaveText('10.00 kg');
+    // Descent leaves the wearer facing back out through the boarding lock.
+    await holdForward();
+    await expect(aboard('group')).toContainText('Marine hall 02', { timeout: 30_000 });
+    await release();
+    await finger.detach();
+    await expect(ladder).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 
   test('enter Marine quarters directly, launch by touch and switch out of a live dropship camera', async ({ page }) => {
     const { flight, aboard, errors } = await flyScirocco(page, '&aboard=walk&deck=11');

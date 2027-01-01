@@ -2,6 +2,7 @@ import { Group, Raycaster, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { cabinLayout } from '../../../../../backend/shipyard/Martian/assault-carrier/embarkedCabin.mjs';
+import { createGoliath } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/rig.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
 import { hullScale } from '../../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
@@ -10,7 +11,7 @@ import {
 } from './carrierDeck';
 import { GOLIATH, SuitPhysics } from './suitPhysics';
 
-const { root, cabin, enter } = carrierInterior();
+const { root, cabin, enter, ladder } = carrierInterior();
 const berths = [17,13,9].map(boardingDeck);
 const central = liftStops.find(lift => !lift.side)!;
 const ventral = new Vector3(0,-1,0);
@@ -100,10 +101,126 @@ it.each([8,10,12,14,16,18])('keeps the ventral pressure wall closed on adjacent 
   expect(crew.velocity.y).toBeCloseTo(0);
 });
 
+it('opens a real shaft to the covered landing, holds the gloves on a rung and reseals after reset', () => {
+  const deck = boardingDeck(13);
+  const station = walkStations[deck.id].findIndex(s => s.name === 'Chariot');
+  const actor = createGoliath({field:true});
+  ladder.attachHands(actor.root);
+  const hands = cabin.getObjectByName('Ladder grips')!;
+  const {sternY} = cabinLayout;
+  const probe = new Raycaster(new Vector3(0,sternY+4.4,2.5),new Vector3(0,0,1));
+  function roof() {
+    cabin.updateMatrixWorld(true);
+    return probe.intersectObject(cabin)[0]?.point.z;
+  }
+  try {
+    const {crew} = enter(deck,station);
+    crew.position.y = sternY+6.8;
+    crew.position.x = 1.3;
+    crew.setBoots(false,coast);
+    expect(ladder.begin(crew,0,0)).toBe(false);
+    crew.wear(new SuitPhysics(),coast);
+    const closed = roof();
+    expect(closed).toBeCloseTo(2.68,1);
+    expect(ladder.begin(crew,0,0)).toBe(true);
+    ladder.step(crew,1.515,false);
+    expect(roof()).toBeGreaterThan(5.08);
+    expect(roof()).toBeLessThan(5.24);
+    expect(hands.visible).toBe(true);
+    const wrist = hands.getObjectByName('Left wrist')!.getWorldPosition(new Vector3());
+    expect(wrist.x).toBeCloseTo(.21);
+    expect(wrist.y).toBeCloseTo(sternY+4.083);
+    expect(wrist.z).toBeCloseTo(2.58-2.299+.268*6+.047);
+    const waiting = crew.position.clone();
+    for (const dt of [0,-1,NaN]) {
+      ladder.step(crew,dt,false);
+      expect(crew.position).toEqual(waiting);
+    }
+
+    // A room change mid-climb invalidates the old interaction and the
+    // borrowed Goliath arms must stay hidden on an unarmored return.
+    const marine = enter(deck,station).crew;
+    expect(ladder.moving || ladder.upper || hands.visible).toBe(false);
+    expect(ladder.action(crew)).toBeNull();
+    expect(roof()).toBe(closed);
+    marine.position.y = sternY+5.4;
+    expect(ladder.begin(marine,0,0)).toBe(true);
+    ladder.step(marine,2,false);
+    expect(hands.visible).toBe(false);
+    ladder.step(marine,3,false);
+    expect(ladder.upper).toBe(true);
+    const next = enter(deck,station,true,false).crew;
+    expect(ladder.upper).toBe(false);
+    expect(roof()).toBe(closed);
+    next.position.copy(marine.position);
+    expect(ladder.action(next)).toBeNull();
+  } finally {
+    ladder.dispose();
+    actor.dispose();
+  }
+  expect(hands.parent).toBeNull();
+});
+
 describe.each(berths)('$id embarkation', deck => {
   const station = (name:string) => walkStations[deck.id].findIndex(s => s.name === name);
   const chariot = station('Chariot');
   const hall = station('Hall');
+
+  it.each([false,true])('climbs, walks between the hatch rails and pilots, and returns with armor %s', armored => {
+    const {crew,yaw,pitch} = enter(deck,chariot);
+    const load = armored ? thrust : coast;
+    const radius = armored ? GOLIATH.radius : .25;
+    const {sternY} = cabinLayout;
+    if (armored) crew.wear(new SuitPhysics(),load);
+    expect(ladder.action(crew)).toBeNull();
+    crew.step(5,ventral,load);
+    expect(crew.position.y-sternY).toBeCloseTo(4.72+radius);
+    for (const up of [true,false]) {
+      expect(ladder.action(crew)).toBe(up ? 'climb' : 'descend');
+      // From this oblique view the pivot crosses the opposite heading.
+      let heading = up ? yaw : -2.55;
+      expect(ladder.begin(crew,heading,pitch)).toBe(true);
+      expect(ladder.action(crew)).toBeNull();
+      expect(ladder.begin(crew,0,0)).toBe(false);
+      const dt = armored ? .1 : 1/60;
+      let time = 0, maxTurn = 0, maxSpeed = 0;
+      while (ladder.moving && time < 5) {
+        const start = crew.position.clone();
+        const frame = ladder.step(crew,dt,armored)!;
+        maxTurn = Math.max(maxTurn,Math.abs(frame.yaw-heading)/dt);
+        heading = frame.yaw;
+        maxSpeed = Math.max(maxSpeed,start.distanceTo(crew.position)/dt);
+        const {x,y,z} = crew.position;
+        if (z >= 2.6 && z <= 2.84) {
+          expect(x).toBeCloseTo(0);
+          expect(y-sternY).toBeGreaterThan(4.02);
+          expect(y-sternY).toBeLessThan(4.68);
+        }
+        time += dt;
+      }
+      expect(time).toBeGreaterThanOrEqual(4.79);
+      expect(maxSpeed).toBeLessThan(6);
+      expect(maxTurn).toBeLessThan(7);
+      expect(ladder.upper).toBe(up);
+      expect(Math.sin(heading)).toBeCloseTo(1);
+      expect(crew.position.z).toBeCloseTo(crew.eyeHeight+(up ? 2.83 : 0));
+      expect(crew.footroom).toBeCloseTo(0);
+      if (!up) break;
+      crew.step(1,new Vector3(0,1,0),load);
+      expect(crew.position.y-sternY).toBeCloseTo(6.9-radius);
+      for (const side of [-1,1]) {
+        crew.step(2.5,new Vector3(side,-1,0),load);
+        expect(crew.position.x*side).toBeCloseTo(1.94-radius);
+        expect(crew.position.y-sternY).toBeCloseTo(4.8+radius);
+        expect(crew.position.z).toBeCloseTo(crew.eyeHeight+2.83);
+        expect(crew.grounded).toBe(true);
+      }
+    }
+    crew.step(8,new Vector3(0,1,0),load);
+    expect(crew.position.y).toBeGreaterThan(marineHall.dockY);
+    expect(ladder.action(crew)).toBeNull();
+    if (armored) expect(crew.suit?.fuelKg).toBe(GOLIATH.fuelKg);
+  });
 
   it.each([false,true])('walks from the lift into the cabin and back on one level with armor %s', armored => {
     const { crew } = enter(deck,central);

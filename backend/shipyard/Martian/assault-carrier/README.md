@@ -175,9 +175,17 @@ The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two fa
 Use **Test bench** to inspect the helmet seal rig. Magnetic boot testing is across the lane.
 
 In the flight bay select a Chariot and choose **Walk to bay**. From **Boarding**, hold
-**W** to cross the hall, ramp and open airlock into the Marine cabin. Turn around
-to walk back. **Hall**, **Exercises** and **Chariot** jump to individual stops.
+**W** to cross the hall, ramp and open airlock into the Marine cabin. **Hall**,
+**Exercises** and **Chariot** jump to individual stops.
 A departed or destroyed craft leaves the gate sealed and the cabin button disabled.
+
+Keep your magnetic boots on and follow the center aisle to the ladder. Press **F** or
+tap **Climb to flight deck** to open the hatch and climb behind the two pilots.
+From the upper landing, press **F** again or tap **Descend to cabin**. The hatch
+closes behind you. Hold **W** to walk back through the boarding lock. Try it from the
+[Chariot 02 cabin](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=chariot).
+
+[See the upper landing behind both pilot seats](views/chariot-flight-deck.jpg).
 
 | Deck | Full route | Activity beside the lane | Cabin |
 | --- | --- | --- | --- |
@@ -215,7 +223,7 @@ Use **WASD** to walk and **B** to toggle the magnetic boots. Tap **Space** or pr
 one assisted jump. Hold **Space** for jet thrust. With gravity the suit limits ascent to leave helmet clearance.
 In free fall, use **Space**
 to lift off, **C** to descend and **WASD** to thrust across the deck. Apply opposite
-thrust to brake. **F** doffs the suit and returns it to its rack. Jet propellant
+thrust to brake. Away from the Chariot ladder, **F** doffs the suit and returns it to its rack. Jet propellant
 persists through deck changes and equipment swaps until **Return to flight**.
 
 The simulator estimates 140 kg of armor, 100 kg for the operator and 10 kg of propellant.
@@ -253,8 +261,8 @@ Clear removes the current view’s marks and can be undone before reloading.
 
 The helmet and backpack carry the **NOMAD** callsign. The helmet close-up
 shows the engraved brow plate, smoked visor and recessed cheek lights.
-The worn helmet shows the Marine's jaw and nose through the smoked shell.
-An opaque copper wraparound lens covers both eyes. A continuous inner liner
+The smoked faceplate is 85% opaque. The Marine's face is faintly visible
+behind the reflections. Opaque red goggles cover both eyes. A continuous inner liner
 backs the shell and overlaps the collar as the head turns. The empty suit at
 the rack has no occupant. Compare the [worn visor](goliath-review.html#wearer)
 with the [helmet shell](goliath-review.html#helmet).
@@ -272,8 +280,10 @@ The raised neck guard and longer pod follow the rear close-up and
 Of the eight fittings in the backpack manifold, the lower center and two outboard
 jets fire during boost. The recessed outer pair points about 60° downward. Two calf jets
 share the same propellant budget. The belt carries the lower spine and hip plates.
-The six barrels rotate one position per shot beside the right wrist. The housing
-dimensions are estimates from the supplied turnaround and rear close-up.
+The [right wrist cannon](views/goliath-wrist.jpg) has a six-barrel cluster that
+rotates one position per shot. The player, boarding team, Chariot crews and
+empty suits share its silhouette. The 86.8 mm outer diameter and 96 mm exposed
+length are model dimensions estimated from the supplied artwork.
 
 [Cinematic still](views/goliath-film.jpg) · [Wearing the suit aboard Scirocco](views/goliath-worn.jpg)
 

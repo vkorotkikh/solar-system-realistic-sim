@@ -289,7 +289,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(158);
+  await expect(tiles).toHaveCount(159);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -299,7 +299,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('158 / 158');
+    await expect(page.locator('#caption')).toContainText('159 / 159');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -342,6 +342,7 @@ try {
     ['bridge','index.html#plan/D09'], ['aboard','&aboard=walk&deck=9'],
     ...[17,13,9].flatMap(deck => ['hall','exercises','chariot'].map(station => [station+'-'+deck, '&deck='+deck+'&station='+station])),
     ['test-bench','&deck=13&station=test%20bench'], ['prep','&deck=13&station=prep'], ['boarding','&deck=13&station=boarding'],
+    ['chariot-flight-deck','&deck=13&station=chariot'],
     ...['watch','operations','capsule','flight','helm','navigator','director'].map(station =>
       [station === 'watch' ? 'gallery-watch' : station === 'flight' ? 'pilot' : station, '&deck=9&station='+station]),
   ]) {

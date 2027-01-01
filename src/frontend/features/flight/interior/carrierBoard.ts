@@ -48,6 +48,7 @@ export function openCarrierInterior(
   const degrees = glass.querySelector('#hud-heading')!;
   const suitPanel = byId('suit');
   const jump = button('jump');
+  const ladder = button('ladder');
   const boots = button('boots');
   byId<HTMLAnchorElement>('inspect').href = carrierYard + 'index.html#trainer';
   byId<HTMLAnchorElement>('drill').href = carrierYard + 'goliath-range.html#trainer';
@@ -199,7 +200,8 @@ export function openCarrierInterior(
       cabinButton.disabled = sealed;
       cabinButton.title = reason || 'Enter Chariot ' + pad(berth+1);
     }
-    set('note',sealed ? reason + ' The Marine hall remains open for training.' : deck.note);
+    set('note',sealed ? reason + ' The Marine hall remains open for training.'
+      : view === 'walk' && docked ? deck.note + ' From Chariot, follow the aisle to the ladder. Press F or tap Climb to reach the flight deck.' : deck.note);
     scene.show(deck,view,reset,station,docked);
     syncSeat();
     update();
@@ -269,11 +271,18 @@ export function openCarrierInterior(
   let wearer: typeof scene.crew;
   function updateWalk(paused:boolean, localZ:number) {
     const { crew } = scene;
+    const { ladderAction, climbing, flightDeck, ladderLabel } = scene;
+    const onLadder = climbing || flightDeck;
+    const inCabin = !!crew && docked && crew.position.y < cabinLayout.aftDoorY;
+    const facingExit = inCabin && Math.sin(scene.yaw) > .5;
     const suit = crew?.suit;
     const worn = !!suit;
     glass.hidden = !suit || !(scene.visor || scene.blocked);
     if (crew && suit && !glass.hidden) {
-      drawRadar(radar,{eye:crew.position,yaw:scene.yaw,panels:crew.obstacles});
+      const floor = crew.landing?.floor;
+      const panels = floor === undefined ? crew.obstacles
+        : crew.obstacles.filter(o => o.maxZ === undefined || o.maxZ > floor);
+      drawRadar(radar,{eye:crew.position,yaw:scene.yaw,panels});
       const heading = headingDegrees(scene.yaw);
       degrees.textContent = heading.text;
       compass.setAttribute('stroke-dashoffset',heading.ticks);
@@ -293,7 +302,7 @@ export function openCarrierInterior(
         touchdownUntil = flight.elapsed + 1.5;
       }
       const vz = crew.velocity.z;
-      set('vertical',!crew.grounded
+      set('vertical',climbing ? '' : !crew.grounded
         ? crew.footroom.toFixed(2) + ' m clear · ' + (vz > 0 ? '+' : '') + vz.toFixed(2) + ' m/s'
         : flight.elapsed < touchdownUntil ? 'Touchdown · ' + suit.impactSpeed.toFixed(2) + ' m/s' : '');
       set('jet-state',suit.boosting ? (suit.jumpRemaining > 0 ? 'Jump' : 'Boost') : suit.fuelKg <= 0 ? 'Jets empty' : 'Jet pack');
@@ -307,21 +316,32 @@ export function openCarrierInterior(
     const jetsEmpty = !!suit && suit.fuelKg <= 0;
     const controls = [view,deck.id,rack,worn,crew?.boots,crew?.grounded,jetsEmpty,underLoad,paused,
       nearby,lift?.name,scene.locked,scene.crouched,
-      scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
+      scene.visor,scene.blocked,scene.seated,touch.matches,inCabin,facingExit,ladderAction,ladderLabel].join('/');
     if (controls === lastControls) return;
     lastControls = controls;
+    ladder.hidden = !ladderAction && !climbing;
+    ladder.disabled = paused || climbing || !crew?.grounded;
+    ladder.querySelector('kbd')!.hidden = ladder.disabled;
+    set('ladder-action',paused ? 'Resume to use ladder' : climbing ? ladderLabel
+      : !crew?.boots && !underLoad ? (touch.matches ? 'Tap Mag boots to attach' : 'Press B to attach boots')
+      : !crew?.grounded ? (touch.matches ? 'Hold Down to land' : 'Hold C to land')
+      : ladderAction === 'descend' ? 'Descend to cabin' : 'Climb to flight deck');
+    byId('hint').hidden = !ladder.hidden;
     suitPanel.hidden = !worn && (!crew || deck.id !== 'D13');
     byId('armor-hud').hidden = !worn;
-    button('sprint').hidden = !worn;
-    jump.disabled = jetsEmpty;
+    button('sprint').hidden = !worn || onLadder;
+    jump.disabled = jetsEmpty || onLadder;
+    button('descend').disabled = climbing;
+    button('crouch').disabled = climbing;
+    boots.disabled = climbing;
     jump.setAttribute('aria-keyshortcuts',worn ? 'Space J' : 'Space');
     jump.title = worn ? 'Tap to jump (Space or J), hold to boost (Space)' : 'Lift off or jump (Space)';
     set('jump',worn ? crew.grounded ? 'Jump' : 'Boost' : 'Up');
     boots.hidden = !crew || scene.seated;
     const walking = !!crew && !scene.seated && !worn;
     byId('movement').hidden = !walking;
-    byId('hint').classList.toggle('crew-hint',walking);
-    button('strap').disabled = worn;
+    byId('hint').classList.toggle('crew-hint',walking && ladder.hidden);
+    button('strap').disabled = worn || onLadder;
     button('strap').title = worn ? 'Doff Goliath before taking a seat' : '';
     if (lift) {
       button('up').setAttribute('aria-keyshortcuts','PageUp');
@@ -331,6 +351,10 @@ export function openCarrierInterior(
       button('down').removeAttribute('aria-keyshortcuts');
     }
     if (!crew) return;
+    if (berth >= 0) {
+      set('title',inCabin ? (climbing ? 'Flight ladder' : flightDeck ? 'Pilot station' : 'Marine cabin')
+        : deck.id + '  ' + deck.name);
+    }
     button('crouch').setAttribute('aria-pressed',String(scene.crouched));
     if (nearby >= 0 || scene.seated) button('strap').setAttribute('aria-keyshortcuts','F');
     else button('strap').removeAttribute('aria-keyshortcuts');
@@ -338,13 +362,14 @@ export function openCarrierInterior(
     set('boot-state',crew.boots ? 'On' : 'Off');
     if (!suitPanel.hidden) {
       set('equip',worn ? 'Doff Goliath' : 'Equip Goliath');
-      button('equip').disabled = !worn && !rack;
+      button('equip').disabled = !ladder.hidden || (!worn && !rack);
       button('camera').hidden = !worn;
+      button('camera').disabled = onLadder;
       if (suit) {
         button('camera').setAttribute('aria-pressed',String(scene.visor));
         const mode = scene.visor ? 'Visor' : scene.blocked ? 'Visor (auto)' : 'Third person';
         set('suit-status',mode + ' · ' + (suit.boots ? 'Mag boots' : 'Boots off'));
-        set('suit-help',touch.matches
+        set('suit-help',!ladder.hidden ? 'F operates the ladder here. Move away from the ladder in the cabin to doff your suit.' : touch.matches
           ? 'Drag to look. Hold Run and tap Crouch at speed to slide. Tap Jump or hold to boost. Hold Down to descend. Counter drift with opposite thrust.'
           : 'Hold Shift + W to sprint. Press X at speed to slide. Tap Space or J to jump. Hold Space to boost or C to descend. Counter drift with opposite thrust. B boots · V visor · F doff');
       } else {
@@ -354,7 +379,10 @@ export function openCarrierInterior(
     }
     const look = scene.locked ? 'Esc release mouse' : 'Mouse look';
     const move = 'WASD move   ·   ' + look + '   ·   Q/E lean   ·   X ' + (scene.crouched ? 'stand' : 'crouch');
-    if (scene.seated) set('hint','Harness locked   ·   Drag to look   ·   F release');
+    if (facingExit && !paused && crew.grounded) set('hint','Follow the aisle through the airlock to return to Scirocco');
+    else if (inCabin && !paused && crew.grounded) set('hint',touch.matches
+      ? 'Follow the aisle to the ladder' : 'Follow the aisle to the ladder   ·   F to climb');
+    else if (scene.seated) set('hint','Harness locked   ·   Drag to look   ·   F release');
     else if (lift && !paused) set('hint',lift.name + ' lift   ·   ' + (touch.matches
       ? 'Choose a deck' : 'PgUp / PgDn change deck'));
     else if (worn) set('hint',paused ? 'P resume' : move + '   ·   Shift + W sprint   ·   F doff   ·   P pause');
@@ -414,7 +442,7 @@ export function openCarrierInterior(
       : driveOffline ? 'Drive offline. Return to flight and repair systems in Damage drill.'
       : flight.driveLimit === 'damage' ? 'Reduced thrust. Return to flight and repair systems in Damage drill.'
       : thermal.limited ? 'Drive temperature high. Thrust is limited.' : '');
-    const contact = scene.seated ? 'Strapped in' : crew?.grounded ? 'On deck' : 'Floating';
+    const contact = scene.climbing ? scene.ladderLabel : scene.seated ? 'Strapped in' : crew?.grounded ? 'On deck' : 'Floating';
     if (crew) {
       if (berth >= 0) {
         const { y } = crew.position;
@@ -422,12 +450,12 @@ export function openCarrierInterior(
           : !docked ? 'Bay ' + pad(berth+1) + ' sealed'
           : y >= marineHall.dockY ? 'Marine hall ' + pad(berth+1)
           : y >= cabinLayout.aftDoorY ? 'Boarding lock ' + pad(berth+1) : 'Chariot ' + pad(berth+1);
-        set('group','Scirocco / ' + location);
+        set('group','Scirocco / ' + location + (scene.flightDeck && !scene.climbing ? ' · Flight deck' : ''));
       }
       const speed = crew.velocity.length().toFixed(2) + ' m/s';
       const detail = scene.seated ? (deck === commandDeck ? bridgeSeats[seat.selectedIndex].name : watchNames[seat.selectedIndex])
         : !crew.suit && !crew.grounded ? crew.footroom.toFixed(2) + ' m clear' : speed;
-      set('subtitle',(paused ? 'Paused   ·   ' : '') + contact + '   ·   ' + detail);
+      set('subtitle',(paused ? 'Paused   ·   ' : '') + (scene.climbing ? scene.ladderLabel : contact + '   ·   ' + detail));
       set('contact',contact + '  ·  ' + speed + '  ·  Eye ' + scene.eyeHeight.toFixed(2) + ' m');
     } else set('subtitle',vehicle.crew.complement + ' crew   ·   ' + vehicle.marines + ' marines');
   }
@@ -455,7 +483,7 @@ export function openCarrierInterior(
     canvas.focus({preventScroll:true});
   };
   for (const [id,code] of [
-    ['equip',operatorBindings.interact],['crouch',operatorBindings.crouch],['boots',operatorBindings.boots],
+    ['equip',operatorBindings.interact],['ladder',operatorBindings.interact],['crouch',operatorBindings.crouch],['boots',operatorBindings.boots],
     ['camera',operatorBindings.view],
   ]) {
     const control = button(id);
@@ -503,7 +531,7 @@ export function openCarrierInterior(
   document.body.append(dlg);
   try {
     dlg.showModal();
-    scene = carrierScene(canvas,flight,activate,takeSeat);
+    scene = carrierScene(canvas,flight,activate,takeSeat,options.isPaused);
     activate(carrierDecks.indexOf(deck) + 1,view,initialStation);
   } catch (err) {
     scene!?.dispose();

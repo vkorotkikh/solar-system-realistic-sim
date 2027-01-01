@@ -1,9 +1,11 @@
 import { Box3, Group } from 'three';
 import { block, drum } from '../battlecruiser-precursor/forms.mjs';
 import { berthSternY } from './bay.mjs';
-import { aftDoor, landingRamp, marineCell, pressureHull, rampDoor, rampLeafLength } from './dropshipHull.mjs';
+import { aftDoor, flightLanding, landingRamp, marineCell, pressureHull, rampDoor, rampLeafLength } from './dropshipHull.mjs';
+import { setHatch } from './companionway.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
 import { chariotFinishes } from './goliath/chariotFinish.mjs';
+import { seatPilots } from './landingCrew.mjs';
 import { marineHall } from './marineHallLayout.mjs';
 
 // The Chariot's +Z points inboard. Its deck is level with the carrier
@@ -12,7 +14,7 @@ const { floor, roof, halfWidth } = marineCell;
 const { dockY, dockHalf, dockHead } = marineHall;
 const sides = [-1,1];
 export const cabinLayout = {
-  dockY, hingeY:berthSternY+landingRamp.z, rampDoorY:berthSternY+rampDoor,
+  dockY, sternY:berthSternY, hingeY:berthSternY+landingRamp.z, rampDoorY:berthSternY+rampDoor,
   aftDoorY:berthSternY+aftDoor, aisleY:berthSternY+10, backY:berthSternY+marineCell.aft,
   doorHalf:1.472, aisleHalf:1.81, head:roof-floor,
 };
@@ -65,8 +67,7 @@ export function boardingRamp(craft) {
 // either door would seal the opening, so split off its jambs and lintel.
 function cabinObstacles(craft) {
   const solids = [];
-  const { rampDoorY, aftDoorY, backY, doorHalf, head } = cabinLayout;
-  const ladderY = berthSternY+4.018;
+  const { rampDoorY, aftDoorY, backY, doorHalf } = cabinLayout;
   function span(behind,ahead,half,head) {
     const y = (ahead+behind)/2, hy = (ahead-behind)/2;
     for (const s of sides) {
@@ -74,8 +75,9 @@ function cabinObstacles(craft) {
     }
     solids.push({x:0,y,hx:half,hy,angle:0,minZ:head});
   }
-  solids.push({x:0,y:ladderY-.1,hx:halfWidth,hy:.1,angle:0});
-  span(ladderY,backY,dockHalf,head);
+  // Stop at the footplate. The first step of the climb moves into the
+  // narrow gap between the cases, directly under the hatch.
+  solids.push({x:0,y:berthSternY+4.72-.1,hx:halfWidth,hy:.1,angle:0});
   span(backY,aftDoorY,halfWidth-.072,2.42);
   span(aftDoorY,rampDoorY,dockHalf,2.47);
   span(rampDoorY,dockY,2.018,dockHead-.107);
@@ -89,21 +91,37 @@ function cabinObstacles(craft) {
       hx:(max.x-min.x)/2, hy:(max.z-min.z)/2, angle:0, minZ:min.y-floor,
     });
   }
-  return solids;
+  // End the cabin solids at the interdeck slab. Upstairs the side liners,
+  // open shaft and seated pilots define a separate walkable rectangle.
+  const { aft, forward, halfWidth:half, floor:minZ } = flightLanding;
+  const walls = solids.map(o => ({...o,maxZ:minZ}));
+  for (const side of sides) {
+    walls.push({x:side*(half+.1),y:berthSternY+(aft+forward)/2,hx:.1,hy:(forward-aft)/2,angle:0,minZ});
+    walls.push({x:0,y:berthSternY+(side<0 ? aft-.1 : forward+.1),hx:half+.2,hy:.1,angle:0,minZ});
+  }
+  return walls;
 }
 
 export function embarkedCabin() {
   const craft = pressureHull();
   boardingRamp(craft);
-  dropshipInterior(craft,true,false,undefined,{stowed:true});
+  const leaves = [new Group(), new Group()];
+  dropshipInterior(craft,true,false,leaves,{stowed:true});
+  seatPilots(craft);
   const obstacles = cabinObstacles(craft);
-  chariotFinishes().bakeCabin(craft);
+  const {bake,bakeCabin} = chariotFinishes();
+  bakeCabin(craft);
+  for (const leaf of leaves) {
+    leaf.name = 'Pressure hatch leaf';
+    bake(leaf,false);
+    craft.add(leaf);
+  }
   craft.rotation.set(Math.PI/2,Math.PI,0);
   craft.position.set(0,berthSternY,-floor);
   const root = new Group();
   root.name = 'Chariot · Marine cabin';
   root.add(craft);
-  return {root,obstacles};
+  return {root,obstacles, moveHatch:progress => setHatch(leaves,progress)};
 }
 
 export function disposeCabin(root) {

@@ -63,8 +63,9 @@ for (const detail of ['hero','rack']) {
     const face = surfaces.find(part => part.material.name==='Goliath wearer');
     assert.equal(glass.transparent,hero);
     assert.equal(Boolean(face),hero);
+    assert.equal(glass.depthWrite,!hero);
     if (!hero) return;
-    assert.ok(glass.opacity>0 && glass.opacity<1 && !glass.depthWrite);
+    assert.ok(glass.opacity>=.8 && glass.opacity<=.9,'only a hint of the wearer should show through');
     assert.ok(face.material.vertexColors);
     const {position,color} = face.geometry.attributes;
     assert.equal(color.count,position.count);

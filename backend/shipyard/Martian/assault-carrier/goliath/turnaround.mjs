@@ -20,6 +20,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ offline:true, reducedMotion:'reduce',
     viewport:{width:1440,height:1920} });
+  page.setDefaultTimeout(90000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', entry => {
@@ -36,7 +37,7 @@ try {
   }
   save(publish ? 'goliath-turnaround' : 'turnaround',
     await page.evaluate(() => studio.draw().toDataURL('image/jpeg', .955)));
-  for (const part of ['helmet','pack','wrist','thrusters']) {
+  for (const part of ['helmet','wrist','thrusters']) {
     save('goliath-'+part,await page.evaluate(kind => studio.drawDetail(kind).toDataURL('image/jpeg',.96),part));
   }
   await page.goto(new URL('../goliath.html',import.meta.url).href);
@@ -51,6 +52,19 @@ try {
     await page.goto(new URL('../goliath.html#'+part,import.meta.url).href);
     await page.waitForFunction(name => document.querySelector('#shot').textContent===name,title);
     assert.equal(await page.locator('#play').textContent(),'Play');
+  }
+  // Keep the occupied helmet and field poses in sync with the markup board.
+  await page.setViewportSize({width:1600,height:900});
+  for (const [part,start] of [['helmet',7],['pack',9.9],['vest',19],['rifle',21],['kneel',26],['reload',13.5]]) {
+    await page.goto(new URL('../goliath.html#'+part,import.meta.url).href);
+    await page.waitForFunction(t => Number(document.querySelector('#seek').value)===t
+      && document.querySelector('#film').width===1600,start);
+    save('goliath-'+(part==='helmet'?'wearer':part),await page.evaluate(name => {
+      const slider = document.querySelector('#seek');
+      if (name==='reload') slider.value = '15.2';
+      slider.dispatchEvent(new Event('input'));
+      return document.querySelector('#film').toDataURL('image/jpeg',.96);
+    },part));
   }
   // The same landing frame is available for markup in the motion viewer.
   await page.setViewportSize({width:2048,height:1280});
