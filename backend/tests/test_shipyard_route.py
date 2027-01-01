@@ -38,24 +38,27 @@ class _BodyParser(HTMLParser):
             self.attributes = dict(attrs)
 
 
-# Value: protects=sealed standalone pages; fails_when=the route opts into embedding or drops CSP;
-#   why_new=file output has no HTTP headers; seam=none; no_claim=browser enforcement
-def test_drover_is_sealed_and_only_the_app_can_mark_it_embedded():
+# Value: protects=sealed standalone pages; fails_when=the route selects the wrong ship, opts into embedding or drops CSP;
+#   why_new=checks both real models and their protocol over HTTP; seam=none; no_claim=browser enforcement
+@pytest.mark.parametrize("ship,model", viewer.SHIPS.items(), ids=viewer.SHIPS.keys())
+def test_ship_page_is_sealed_and_only_the_app_can_mark_it_embedded(ship, model):
     """One page per ship gives both URLs identical bytes and exactly one replacement site."""
-    response = client.get("/shipyard/drover", headers={"Origin": ORIGIN})
+    path = f"/shipyard/{ship}"
+    response = client.get(path, headers={"Origin": ORIGIN})
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     assert response.headers["content-security-policy"] == "sandbox allow-scripts"
     assert response.headers["access-control-allow-origin"] == ORIGIN
     assert "content-encoding" not in response.headers
-    head = response.text[:response.text.index("</head>")]
-    assert f"<title>{drover.NAME}: ship solids</title>" in head
+    html = response.text
+    head = html[:html.index("</head>")]
+    assert f"<title>{model.NAME}: ship solids</title>" in head
     assert PROTOCOL in head
     body = _BodyParser()
-    body.feed(response.text)
+    body.feed(html)
     assert "data-embed" not in body.attributes
     assert response.content.count(b"<body>") == 1
-    assert client.get("/shipyard/drover?embed=true").content == response.content
+    assert client.get(f"{path}?embed=true").content == response.content
 
 
 # Value: protects=per-ship page reuse; fails_when=the cache is bypassed or aliases ships;
@@ -179,17 +182,6 @@ def test_concurrent_cold_builds_leave_liveness_responsive(monkeypatch):
             release.set()
         for request in requests:
             assert request.result().text == drover.NAME
-
-
-# Value: protects=both real model pages; fails_when=the renderer selects the wrong model or protocol;
-#   why_new=the route tests use mostly stubs; seam=none; no_claim=WebGL output
-@pytest.mark.parametrize("model", viewer.SHIPS.values(), ids=viewer.SHIPS.keys())
-def test_page_uses_the_ships_title_and_protocol(model):
-    """Each model supplies its own display name and both use protocol 1."""
-    html = viewer.page(model)
-    head = html[:html.index("</head>")]
-    assert f"<title>{model.NAME}: ship solids</title>" in head
-    assert PROTOCOL in head
 
 
 # Value: protects=existing file exports; fails_when=the CLI and HTTP renderers diverge;

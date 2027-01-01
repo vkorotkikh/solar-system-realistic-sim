@@ -25,8 +25,6 @@ def test_every_fitting_has_a_contact_path_to_its_stage():
     # Check every disconnected body, including each latch or individual tile.
     roots = {"cr-wall", "cr-up-plate", "cr-down-skin", "cr-down-crown", "cr-ceiling"}
     parts = [p for p in crew.build()[0] if p.key in roots or p.key.startswith("cr-af-")]
-    report = audit(parts)
-    assert not report["invalid"] and not report["overlaps"]
     pieces = [(p.key, shell) for p in parts for mesh in placed(p) for shell in _solid(mesh).decompose()]
     lo, hi = np.array([s.bounding_box() for _, s in pieces]).reshape(-1, 2, 3).transpose(1, 0, 2)
     neighbours = [set() for _ in pieces]

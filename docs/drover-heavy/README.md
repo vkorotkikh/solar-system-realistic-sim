@@ -30,11 +30,14 @@ The viewer reports a reference comparison for departure with both vehicles. The 
 
 Use Python 3.12, the repository's Node dependencies and a Chromium installation managed by Playwright. Set `REVIEW` to an absolute output folder. The exporter embeds the installed Three.js build, its license, geometry and procedural finishes in the page. No CDN is needed to inspect it.
 
+The combined suite uses the backend test requirements because it also checks the HTTP viewer routes. For geometry checks alone, use `backend/shipyard/requirements-heavy.txt`.
+
 ```bash
+set -eo pipefail
 npm ci
 npx playwright install chromium
+python -m pip install -r ci/backend-test-requirements.txt
 cd backend
-python -m pip install -r shipyard/requirements-heavy.txt
 mkdir -p "$REVIEW/result"
 python -m pytest -q tests/test_shipyard*.py tests/test_heavy*.py | tee "$REVIEW/result/tests.txt"
 python -m shipyard.viewer --ship heavy --offline --out "$REVIEW/result/heavy.html"

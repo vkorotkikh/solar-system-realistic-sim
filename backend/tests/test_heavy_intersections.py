@@ -155,6 +155,8 @@ def test_only_inactive_massless_references_are_excluded_from_summary():
 def test_every_lander_phase_including_intermediate_freight_parking(vehicle):
     from shipyard import heavy
 
+    # Include the installed cabin, fittings, rover and rigging in the same
+    # static audit. Component tests exercise their additional moving poses.
     expected = {getattr(mission, vehicle) for mission in heavy.STATES.values()} - {None}
     if vehicle == "freight":
         # In particular the last two rack transfers used to clip the platform toe.
@@ -162,6 +164,7 @@ def test_every_lander_phase_including_intermediate_freight_parking(vehicle):
     states = I.report(vehicle)["states"]
     assert set(states) == expected
     for phase, row in states.items():
+        assert not row["references"], phase
         assert row["shells"] >= row["placements"] > 0 and row["contacts"] > 0
         assert not row["invalid"], (phase, row["invalid"])
         assert not row["overlaps"], (phase, row["overlaps"][:3])

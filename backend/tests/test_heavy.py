@@ -51,13 +51,13 @@ def test_open_and_closed_bores_and_continuous_axial_approach():
 
 
 def test_measure_whole_assembly_lengths_and_independent_departures():
-    span, mass = {}, {}
+    _, docked = heavy.ship()
+    lengths, mass = {}, {}
     for key in heavy.ORBIT:
         parts, d = heavy.assembly(key)
         m = heavy.STATES[key]
         assert d["crew_open"] == (bool(m.crew) and m.departing != "crew")
         assert d["freight_open"] == (bool(m.freight) and m.departing != "freight")
-        span[key] = d["length"]
         mass[key] = sum(p.total_kg for p in parts)
         assert d["bounds_m"][0][2] == pytest.approx(0)
         for prefix, phase in (("cr-", m.crew), ("fr-", m.freight)):
@@ -66,35 +66,35 @@ def test_measure_whole_assembly_lengths_and_independent_departures():
             assert not any(p.group in {"cr-base", "cr-lift", "cr-entry"} for p in parts)
         shields = [p for p in parts if p.key.startswith("sg-")]
         assert d["shroud_kg"] == pytest.approx(sum(p.total_kg for p in shields))
-        assert d["shroud_kg"] == pytest.approx(heavy.ship()[1]["shroud_kg"])
+        assert d["shroud_kg"] == pytest.approx(docked["shroud_kg"])
         assert d["carrier_kg"] == pytest.approx(sum(p.total_kg for p in parts if not p.key.startswith(("cr-", "fr-"))))
         if m.departing:
             assert m.doors == ((1, 0) if m.departing == "crew" else (0, 1))
             prefix = "cr-" if m.departing == "crew" else "fr-"
             assert heavy.bounds([p for p in parts if p.key.startswith(prefix)])[0][2] > heavy.bounds(shields)[1][2]
         else:
-            assert 307 < span[key] < 308
-            assert span[key] == pytest.approx(span["both"])
-    # The outer sleeves now remain on the empty carrier. Audit enclosed hardware independently.
-    lengths = {
-        key: heavy.bounds([p for p in heavy.assembly(key)[0] if not p.key.startswith("sg-")])[1][2]
-        for key in heavy.ORBIT
-    }
+            assert 307 < d["length"] < 308
+            assert d["length"] == pytest.approx(docked["length"])
+        # Only the vehicle complement changes the length inside the permanent sleeves.
+        if key in {"empty", "freight", "crew", "both", "redocked"}:
+            lengths[key] = heavy.bounds([p for p in parts if not p.key.startswith("sg-")])[1][2]
     assert lengths["empty"] < 300
-    assert lengths["empty"] < lengths["freight"] < lengths["crew"] <= lengths["both"] < span["both"]
+    assert lengths["empty"] < lengths["freight"] < lengths["crew"] <= lengths["both"] < docked["length"]
     assert lengths["empty"] < lengths["redocked"] < lengths["crew"]
     assert mass["both"] == pytest.approx(mass["crew"] + mass["freight"] - mass["empty"])
     assert mass["empty"] < mass["redocked"] < mass["crew"]
-    assert lengths["both"] == pytest.approx(lengths["empty"] + heavy.ship()[1]["crew_vehicle"]["height"])
+    assert lengths["both"] == pytest.approx(lengths["empty"] + docked["crew_vehicle"]["height"])
     assert mass["both"] == pytest.approx(mass["exposed"])
     assert mass["both"] == pytest.approx(mass["parting"])
     assert mass["sealed"] == pytest.approx(mass["empty"])
 
 
 def test_serialized_poses_match_real_hardware_for_every_mode():
-    variants = {p.key: p for p in heavy.viewer_parts()}
+    # Check topology and evidence once per catalogue variant, even when many phases use it.
+    catalogue = heavy.viewer_parts()
+    variants = {p.key: p for p in catalogue}
     groups = dict(heavy.GROUPS)
-    assert len(variants) == len(heavy.viewer_parts())
+    assert len(variants) == len(catalogue)
     for p in variants.values():
         assert S.open_edges(p.mesh) == 0 and S.volume(p.mesh) > 0, p.key
         assert np.isfinite(p.mesh[0]).all()
@@ -105,9 +105,10 @@ def test_serialized_poses_match_real_hardware_for_every_mode():
     metadata = heavy.viewer_data()
     assert set(heavy.STATES) == {m["key"] for m in metadata["missions"]}
     for m in metadata["missions"]:
-        scene, d = heavy.assembly(m["key"])
+        scene, _ = heavy.assembly(m["key"])
         actual = {p.key: p for p in scene}
         assert len(m["poses"]) == len(actual)
+        assert {k.split("--")[0] for k in m["poses"]} == actual.keys(), m["key"]
         for k, poses in m["poses"].items():
             p = variants[k]
             q = actual[k.split("--")[0]]
@@ -124,8 +125,6 @@ def test_serialized_poses_match_real_hardware_for_every_mode():
                 expected = S.place((q.mesh[0][idx], None), copy[:3], turn_deg=copy[3])[0]
                 assert np.allclose(v + [x, y, z], expected, rtol=0, atol=1e-7), (m["key"], k)
         if m["key"] in heavy.SURFACE:
-            assert d["bounds_m"][0][2] >= -1e-6
-            assert any(p.group == "site" and not p.total_kg for p in scene)
             assert all(not q[4] for poses in m["poses"].values() for q in poses)
 
 
@@ -159,9 +158,9 @@ def test_departure_mass_comparison_uses_actual_removed_parts_and_no_future_waste
     assert data["total_budget_kg"] == pytest.approx(sum(p.total_kg for p in drover.ship()[0]))
     assert data["total_solids_kg"] == pytest.approx(sum(p.total_kg for p in parts))
     assert data["total_solids_kg"] == pytest.approx(sum(row["solids_kg"] for row in data["rows"]))
-    assert d["goods_m3"] >= 253.92 and d["waste_m3"] >= 89.78
-    assert d["goods_kg"] == pytest.approx(d["goods_m3"] * 40)
-    assert d["waste_capacity_kg"] == pytest.approx(d["waste_m3"] * 90)
+    _, carrier = heavy.carrier.build(False, False)
+    for key in ("goods_m3", "waste_m3", "goods_kg", "waste_capacity_kg"):
+        assert d[key] == carrier[key]
     assert not any(p.material == "ca-waste" and p.total_kg for p in parts)
     assert d["growth_kg"] == pytest.approx(d["added_kg"] - d["removed_kg"])
     assert 0 < data["com_m"] < d["length"]
