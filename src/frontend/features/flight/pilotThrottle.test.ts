@@ -56,14 +56,14 @@ it('trims the selected brake bank while the doors open, without crossing into a 
   throttle.burn(f, 2);
   throttle.command(f, 'brake');
   expect(f.heading).toBe('manual');
-  expect(f.demand).toBe(-1);
+  expect(f.demand).toBe(-2);
   expect(throttle.command(f, 'more')).toBe(false);
   throttle.command(f, 'less');
-  expect(f.demand).toBe(-.9);
+  expect(f.demand).toBe(-1.9);
   expect(f.axialG).toBeCloseTo(0);
   throttle.command(f, 'more');
-  expect(f.demand).toBe(-1);
-  for (let i = 0; i < 10; i++) throttle.command(f, 'less');
+  expect(f.demand).toBe(-2);
+  for (let i = 0; i < 20; i++) throttle.command(f, 'less');
   expect(f.demand).toBe(0);
   expect(throttle.command(f, 'less')).toBe(false);
   throttle.command(f, 'brake');
@@ -73,20 +73,24 @@ it('trims the selected brake bank while the doors open, without crossing into a 
   expect(f.demand).toBe(2);
 });
 
-it('lets the pilot trim past 1 g in tenths and stop at the exact light-ship limit', () => {
+it('lets the pilot trim past 2 g in tenths and stop at the exact light-ship limit', () => {
   const f = flight();
   const throttle = createPilotThrottle();
   f.propellant /= 2;
-  expect(f.brakeMaxG).toBe(1.22);
+  expect(f.brakeMaxG).toBe(2.45);
   throttle.burn(f, 3);
   throttle.command(f, 'brake');
-  expect(f.demand).toBe(-1);
-  for (const g of [1.1, 1.2, 1.22]) {
+  expect(f.demand).toBe(-2);
+  for (const g of [2.1, 2.2, 2.3, 2.4, 2.45]) {
     expect(throttle.command(f, 'more')).toBe(true);
     expect(f.demand).toBe(-g);
   }
   expect(throttle.command(f, 'more')).toBe(false);
-  for (const g of [1.12, 1.02, 1, .9]) {
+  for (let hundredths = 235; hundredths > 100; hundredths -= 10) {
+    expect(throttle.command(f, 'less')).toBe(true);
+    expect(f.demand).toBe(-hundredths / 100);
+  }
+  for (const g of [1, .9]) {
     expect(throttle.command(f, 'less')).toBe(true);
     expect(f.demand).toBe(-g);
   }
@@ -102,14 +106,14 @@ it('requires an explicit increase when more braking becomes available and respec
   f.advance(f.vehicle.brakes!.travelSeconds + .1);
   expect(throttleControls(f).more).toBe(false);
   f.propellant /= 2;
-  expect(f.demand).toBe(-1);
+  expect(f.demand).toBe(-2);
   expect(throttle.command(f, 'more')).toBe(true);
-  expect(f.demand).toBe(-1.1);
+  expect(f.demand).toBe(-2.1);
   f.refillPropellant();
-  expect(f.demand).toBe(-1);
+  expect(f.demand).toBe(-2);
   expect(throttle.command(f, 'more')).toBe(false);
   expect(throttle.command(f, 'less')).toBe(true);
-  expect(f.demand).toBe(-.9);
+  expect(f.demand).toBe(-1.9);
 });
 
 it('starts with assist on and toggles it independently of the burn on supported ships', () => {
@@ -129,27 +133,34 @@ it('starts with assist on and toggles it independently of the burn on supported 
   expect(throttle.command(flight(kite), 'mix')).toBe(false);
 });
 
-it('shows shoulder output only after the doors open and clears it immediately on cut', () => {
+it.each([
+  { action: 'toggle', axial: .38, reading: 'Brakes 2.00 g' },
+  { action: 'brake', axial: -1.9, reading: 'Mains 0.10 g' },
+] as const)('shows $reading after the doors open and clears it on cut', ({ action, axial, reading }) => {
   const f = flight();
   const throttle = createPilotThrottle();
   const status = () => driveAssistStatus(f, throttleControls(f).mix);
-  throttle.command(f, 'toggle');
+  throttle.command(f, action);
+  if (action === 'brake') throttle.command(f, 'less');
   f.nudge(Math.PI / 3, 0);
   f.advance(f.vehicle.brakes!.travelSeconds);
   expect(status()).toBe('On');
   f.advance(.1);
-  expect(status()).toBe('Brakes 1.00 g');
-  expect(f.brakesSelected).toBe(false);
-  expect(f.axialG).toBeCloseTo(.38);
+  expect(status()).toBe(reading);
+  expect(f.brakesSelected).toBe(action === 'brake');
+  expect(f.axialG).toBeCloseTo(axial);
   throttle.command(f, 'toggle');
   expect(status()).toBe('On');
   expect(f.demand).toBe(0);
 });
 
-it('keeps small shoulder pulses visible at two decimal places', () => {
-  const status = (assistBrakeG: number) => driveAssistStatus({ driveAssist: true, assistBrakeG }, true);
-  expect(status(.001)).toBe('Brakes <0.01 g');
-  expect(status(.276)).toBe('Brakes 0.28 g');
+it('keeps small counterthrust pulses visible in either direction', () => {
+  const status = (assistBrakeG: number, assistMainG: number) =>
+    driveAssistStatus({ driveAssist: true, assistBrakeG, assistMainG }, true);
+  expect(status(.001, 0)).toBe('Brakes <0.01 g');
+  expect(status(.276, 0)).toBe('Brakes 0.28 g');
+  expect(status(0, .001)).toBe('Mains <0.01 g');
+  expect(status(0, .276)).toBe('Mains 0.28 g');
 });
 
 function expectInterlock(f: MarsFlight) {

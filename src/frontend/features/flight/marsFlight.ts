@@ -4,11 +4,11 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import type { CourseForecast } from './courseTypes';
-import { acceleration, advanceOrbit, routeAligned, steeringStep, type Orbiter } from './courseDynamics';
+import { acceleration, advanceOrbit, bearingStep, routeAligned, steeringStep, type Orbiter } from './courseDynamics';
 import { predictCourse } from './flightCourse';
 import { Attitude, type SteeringObserver } from './attitude';
 import { brakeCapacityG, createDriveMixer } from './driveMixer';
-import { advanceDoors, assistedBurn, grossThrust, timeToOpen } from './assistedBurn';
+import { advanceDoors, assistedBurn, timeToOpen } from './assistedBurn';
 import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, supportsDriveAssist, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { Dropship } from './dropshipDynamics';
@@ -126,13 +126,17 @@ export class MarsFlight {
   }
 
   /** Scale the last measured split with the current mass, just like the lateral force. */
-  private get assistBrakeRatio() {
-    return this.attitude.assistBrakeN && this.brakeDoors === 1 && this.driveFractions
-      ? this.attitude.assistBrakeN / this.mixedThrustN : 0;
+  private get counterRatio() {
+    return this.attitude.counterThrustN && this.brakeDoors === 1 && this.driveFractions
+      ? this.attitude.counterThrustN / this.mixedThrustN : 0;
   }
-  get assistBrakeG() { return this.gravity * this.assistBrakeRatio * (this.vehicle.brakes?.axialFraction ?? 0); }
+  get assistBrakeG() { return this.gravity * this.counterRatio * (this.vehicle.brakes?.axialFraction ?? 0); }
+  get assistMainG() { return this.brakingG * this.counterRatio / Math.abs(this.axialFraction); }
   get assistBrakeFractions() {
-    return this.assistBrakeRatio ? this.attitude.assistBrakeFractions : undefined;
+    return !this.brakesSelected && this.counterRatio ? this.attitude.counterFractions : undefined;
+  }
+  get assistMainFractions() {
+    return this.brakesSelected && this.counterRatio ? this.attitude.counterFractions : undefined;
   }
 
   /** Live and forecast held burns use the same delivered force and trim limits.
@@ -397,7 +401,7 @@ export class MarsFlight {
   /** Total nozzle output drives the engineering panel, heat and consumables. */
   get nozzleThrust() {
     const net = this.thrust(0);
-    return grossThrust(this, net, net * this.assistBrakeRatio);
+    return this.counterRatio ? net * (1 + this.attitude.extraThrustN / this.mixedThrustN) : net;
   }
   /** Current body acceleration, scaling the last transverse share with the live throttle. */
   private get driveAcceleration() {
@@ -679,12 +683,10 @@ export class MarsFlight {
       const routeStep = this.routeStep();
       this.target();
       const angle = this.turnRemaining;
-      // The velocity bearing for prograde and retrograde changes fastest near
-      // departure and reversal. Re-sample after at most 0.5% of current speed.
       const tracking = this.heading === 'prograde' || this.heading === 'retrograde';
       const accel = this.requestedThrust / this.mass;
       const relativeSpeed = this.pilot ? this.velocity.distanceTo(this.pilot.target.velocity) : this.velocity.length();
-      const bearingStep = tracking && accel ? Math.max(.05, .005 * relativeSpeed / accel) : Infinity;
+      const bearingInterval = tracking ? bearingStep(relativeSpeed, accel) : Infinity;
       const departing = this.departing === null ? null : this.dropships[this.departing];
       // Check trim before choosing the first powered step. A thermal limit
       // over that interval can still reduce the force available for steering.
@@ -692,7 +694,7 @@ export class MarsFlight {
       // A positive burn can continue as the shoulders deploy. Split at full travel.
       const toOpen = this.brakesSelected || (primary && this.brakeDoors > 0)
         ? timeToOpen(this, this.brakeDoors) : Infinity;
-      const interval = Math.min(seconds, routeStep, toOpen, bearingStep, this.bay.secondsToEvent,
+      const interval = Math.min(seconds, routeStep, toOpen, bearingInterval, this.bay.secondsToEvent,
         this.pilot?.active && this.pilot.mode === 'vector' ? 1 : Infinity,
         departing?.secondsToEvent ?? Infinity, steeringStep(angle, this.attitude.omega.length(), !!primary));
       const thrustN = this.thrust(interval);
@@ -723,7 +725,7 @@ export class MarsFlight {
       const bodies = this.field(this.epoch + (sinceEpoch + dt) / DAY_SECONDS);
       const fraction = advanceOrbit(this, dt, this.sources, bodies, thrust);
       const flown = fraction * dt;
-      const opening = this.brakesSelected || burn.deploy || this.attitude.assistBrakeN > 0;
+      const opening = this.brakesSelected || burn.deploy || this.attitude.extraThrustN > 0;
       this.brakeDoors = advanceDoors(this, this.brakeDoors, flown, opening);
       if (this.impact) {
         this.attitude.orientation.copy(before.slerp(this.attitude.orientation, fraction));
@@ -760,7 +762,7 @@ export class MarsFlight {
         if (craft === departing && craft.clearOf(this)) this.departing = null;
       }
       // Solve dm/dt = -ma/(impulse per kg) - R for constant deck acceleration and mean RCS flow R.
-      const gross = grossThrust(this, thrustN, this.attitude.assistBrakeN);
+      const gross = thrustN + this.attitude.extraThrustN;
       const x = gross / this.mass * flown / impulsePerKg;
       const loss = -Math.expm1(-x);
       const jets = this.attitude.rcsFlow * flown;

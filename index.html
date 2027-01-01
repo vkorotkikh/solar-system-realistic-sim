@@ -229,8 +229,8 @@
                   <summary>How to read the visor</summary>
                   <p id="pilot-keys">Drag or use arrow keys to look around. L toggles mouse look. Escape releases the mouse. F faces forward. The white cross marks the bow. Press F to align the hologram with Aft view. The mint triangle marks the top of the ship. Each tick is 15° of roll. The cyan ring and hologram arrow follow your momentum relative to the named body. The crossed amber ring marks the opposite direction. Drift is the angle from the bow to your motion. Lateral speed is sideways to the hull. Across is speed along the local horizon. In transit, range replaces altitude. The diamond shows the requested direction and the brackets point to the reference body. W/S pitch and A/D turn by 1° per tap. Hold Shift for 5°. Q/E roll by 5°. Plus and minus adjust thrust. X cuts thrust. Use Take control or X before manual steering during guidance. Tab leaves the view.</p>
                   <p>Burn restores your last forward thrust setting. Cut thrust lets the ship coast. Requested shows your command. Actual shows the net acceleration along the hull, which can be lower while the brakes open or the drives cool.</p>
-                  <p id="brake-help">On Hyperion, select Brakes to hold your heading and request 1 g opposite the bow. The button shows the current limit, which rises as the ship gets lighter. Use plus and minus to adjust braking in 0.1 g steps up to that limit. Refilling the tanks can reduce the limit and your brake setting. The forward thrust slider and presets cancel braking.</p>
-                  <p id="thrust-assist-help">Thrust assist starts on for ships with multiple engines. It varies thrust between engines to pitch and yaw during manual burns. On Hyperion, the switch shows how much counterthrust the shoulder brakes use to help turn the ship. The main drives compensate to maintain net acceleration, using extra fuel and generating more heat. Attitude jets handle roll, coasting and any turn the engines cannot supply.</p>
+                  <p id="brake-help">On Hyperion, select Brakes to hold your heading and request 2 g opposite the bow. The button shows the current limit, which rises as the ship gets lighter. Use plus and minus to adjust braking in 0.1 g steps up to that limit. Refilling the tanks can reduce the limit and your brake setting. The forward thrust slider and presets cancel braking.</p>
+                  <p id="thrust-assist-help">Thrust assist starts on for ships with multiple engines. It varies thrust between engines to pitch and yaw during manual burns. On Hyperion, the switch shows counterthrust from Brakes during forward burns or Mains during braking. Reducing braking below the limit leaves room for the main drives to help turn. Firing both sets of engines maintains acceleration along the hull but uses extra fuel and generates more heat. Attitude jets handle roll, coasting and any turn the engines cannot supply.</p>
                   <p>The small dot is your gaze. Release a drag or press Escape during mouse look to keep looking in that direction relative to the ship. Double-click or press F to center on the bow. Shift-drag an instrument to move it. In Move HUD mode, drag or use arrow keys, then select Done. Reset HUD restores the default positions. The camera follows the hull through a flip. The white arrow on the course display turns with you. A body can move aft while its range is still closing.</p>
                   <p>The magenta hexagon marks a locked velocity goal. The cyan line predicts motion under your current steering and throttle. Red marks a conflict. Dashed green shows an alternative. A projected path may be off screen or end-on. Select the 3D chart to see the whole turn. The ten-minute forecast omits later pilot decisions, moons, rings and weather. A separate coast warning checks for a future surface crossing.</p>
                   <p>Level off slows your descent and aims for a circular orbit near your present altitude. It uses the nearby planet. Autopilot flies to the selected planet and targets the arrival orbit shown in Flight. Auto turn brakes relative to the selected planet. Match course locks the diamond’s direction and targets that velocity. The bow turns to cancel drift, burns and returns to prograde. Gravity keeps bending your path after cutoff. Check for impact before engaging.</p>
@@ -358,15 +358,15 @@
                   <div><dt>Input estimate</dt><dd id="flight-rcs-input"></dd></div>
                   <div><dt>Energy since start</dt><dd id="flight-rcs-energy"></dd></div>
                 </dl>
-                <p class="control-help">Opposing banks turn the ship with zero net thrust. Readings average over the last frame. Energy totals the steering exhaust kinetic energy for this flight. Drive gauges exclude steering power and heat.</p>
+                <p class="control-help">Opposing steering jets turn the ship with zero net thrust. Readings average over the last frame. Energy totals the steering exhaust kinetic energy for this flight. Drive gauges include counterthrust and exclude steering jet power and heat.</p>
                 <p class="control-help">Deuterium fuels the fusion reactor. The gauge tracks Martian carbon dioxide (CO₂) expelled by the main drives, steering jets and braking thrusters. Reactor fuel use is not simulated.</p>
-                <p class="control-help"><span id="flight-drive-note"></span> At 10× propellant efficiency, all thrusters use one tenth of the baseline mass for the same impulse. Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
+                <p class="control-help"><span id="flight-drive-note"></span> At 10× propellant efficiency, all thrusters use one tenth of the baseline mass for the same impulse. Burn time left assumes the current thrust per kilogram stays constant. It includes counterthrust and excludes steering jets. The reactor and nozzle loops each have a 1,250 K limit.</p>
                 </div>
               </div>
               <a id="flight-gunnery" target="_blank" rel="noopener">Railgun practice range ↗</a>
               <a id="flight-guide" target="_blank" rel="noopener">Flight physics &amp; burn calculator ↗</a>
               <p class="control-help">Use Auto turn to point retrograde and brake relative to the destination. Autopilot flies to the indicated orbit. Adjust cruise during autopilot. Steering, Coast or X returns manual control.</p>
-              <p class="control-help">The drives push along the bow, even during turns. Focus the scene to steer. Q/E roll, A/D yaw, W/S pitch and X cuts thrust.</p>
+              <p class="control-help">The main drives push along the bow. Uneven shoulder braking can also push Hyperion sideways. Focus the scene to steer. Q/E roll, A/D yaw, W/S pitch and X cuts thrust.</p>
               <div class="flight-pair">
                 <button class="button" id="flight-reset" type="button">Reset orbit</button>
                 <button class="button button--ghost" id="flight-end" type="button">End flight</button>
@@ -1016,11 +1016,11 @@
             <button class="button" id="pilot-toggle" type="button">Burn 0.38 g</button>
             <button class="button thrust-step" id="pilot-more" type="button" aria-label="Increase thrust" aria-keyshortcuts="=" title="Increase thrust (+)">+</button>
           </div>
-          <button class="button" id="pilot-brake" type="button" hidden aria-pressed="false" aria-label="Brakes" aria-describedby="pilot-brake-limit brake-help" title="Engage at 1 g or cut braking. Use + and − to adjust up to the limit shown.">
+          <button class="button" id="pilot-brake" type="button" hidden aria-pressed="false" aria-label="Brakes" aria-describedby="pilot-brake-limit brake-help" title="Engage at 2 g or cut braking. Use + and − to adjust up to the limit shown.">
             <span>Brakes<span class="thrust-status" id="pilot-brake-limit"></span></span>
           </button>
           <button class="button thrust-assist" id="pilot-mix" type="button" hidden aria-pressed="true" aria-label="Thrust assist" aria-describedby="pilot-mix-status thrust-assist-help"
-            title="Vary thrust between engines to help turn during manual burns. Hyperion can also use its shoulder brakes.">
+            title="Vary thrust to help turn during manual burns. Hyperion can use its main drives and shoulder brakes together.">
             <span><span class="thrust-prefix">Thrust </span>assist <span class="thrust-status" id="pilot-mix-status">On</span></span>
           </button>
         </div>
@@ -1055,7 +1055,7 @@
               <button class="button button--primary" type="button" id="flight-cut" hidden>Cut thrust</button>
               <button class="button thrust-step" type="button" id="flight-more" hidden aria-label="Increase thrust" title="Increase thrust">+</button>
               <button class="button thrust-assist" type="button" id="flight-mix" hidden aria-pressed="true" aria-label="Thrust assist" aria-describedby="flight-mix-status thrust-assist-help"
-                title="Vary thrust between engines to help turn during manual burns. Hyperion can also use its shoulder brakes.">
+                title="Vary thrust to help turn during manual burns. Hyperion can use its main drives and shoulder brakes together.">
                 <span><span class="thrust-prefix">Thrust </span>assist <span class="thrust-status" id="flight-mix-status">On</span></span>
               </button>
             </div>

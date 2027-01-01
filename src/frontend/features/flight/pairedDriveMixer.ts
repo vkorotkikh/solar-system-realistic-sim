@@ -6,9 +6,9 @@ type Bound = { x: number; y: number; limit: number };
 // At fixed thrust each bank can attain a convex polygon of pitch/yaw
 // moments. Its edges transfer thrust between nozzles with equal projected
 // arms. The combined polygon inherits the edge normals of both banks.
-function directions(main: DriveBank, brakes: DriveBank) {
+function directions(primary: DriveBank, counter: DriveBank) {
   const normals = [{ x: 1, y: 0 }, { x: 0, y: 1 }];
-  for (const { arms } of [main, brakes]) {
+  for (const { arms } of [primary, counter]) {
     for (let i = 0; i < arms.length; i++) for (let j = 0; j < i; j++) {
       const x = arms[i].y - arms[j].y, y = arms[j].x - arms[i].x;
       const length = Math.hypot(x, y);
@@ -33,26 +33,32 @@ function segments(bank: DriveBank, x: number, y: number) {
   });
 }
 
-function envelope(main: DriveBank, brakes: DriveBank, netN: number, axial: number, maxBrake: number) {
-  // For brake thrust B the mains deliver netN + axial * B. Each segment
-  // bounds the torque projection by limit + slope * B, hence gives a
-  // lower or upper bound on B for the desired moment.
+function projections(primary: DriveBank, counter: DriveBank) {
+  return directions(primary, counter).map(({ x, y }) => ({
+    x, y, p: segments(primary, x, y), c: segments(counter, x, y),
+  }));
+}
+
+function envelope(pair: DrivePair, netN: number, maxCounter: number) {
+  const { primary, counter, compensation } = pair;
+  // For counterthrust C the primary bank delivers netN + compensation * C.
+  // Each segment bounds the torque projection by limit + slope * C, hence
+  // gives a lower or upper bound on C for the desired moment.
   const lower: Bound[] = [{ x: 0, y: 0, limit: 0 }];
-  const upper: Bound[] = [{ x: 0, y: 0, limit: -maxBrake }];
+  const upper: Bound[] = [{ x: 0, y: 0, limit: -maxCounter }];
   const limits: Bound[] = [];
-  for (const { x, y } of directions(main, brakes)) {
-    const m = segments(main, x, y), b = segments(brakes, x, y);
-    let i = Math.floor(netN / main.rating * m.length), j = 0;
-    while (i < m.length && j < b.length) {
-      const limit = m[i].intercept + m[i].arm * netN + b[j].intercept;
-      const slope = axial * m[i].arm + b[j].arm;
+  for (const { x, y, p, c } of pair.projections()) {
+    let i = Math.floor(netN / primary.rating * p.length), j = 0;
+    while (i < p.length && j < c.length) {
+      const limit = p[i].intercept + p[i].arm * netN + c[j].intercept;
+      const slope = compensation * p[i].arm + c[j].arm;
       if (Math.abs(slope) < 1e-12) limits.push({ x, y, limit });
       else (slope > 0 ? lower : upper).push({ x: x / slope, y: y / slope, limit: limit / slope });
-      const nextMain = ((i + 1) * main.rating / m.length - netN) / axial;
-      const nextBrake = (j + 1) * brakes.rating / b.length;
-      if (Math.min(nextMain, nextBrake) >= maxBrake) break;
-      if (nextMain <= nextBrake) i++;
-      if (nextBrake <= nextMain) j++;
+      const nextPrimary = ((i + 1) * primary.rating / p.length - netN) / compensation;
+      const nextCounter = (j + 1) * counter.rating / c.length;
+      if (Math.min(nextPrimary, nextCounter) >= maxCounter) break;
+      if (nextPrimary <= nextCounter) i++;
+      if (nextCounter <= nextPrimary) j++;
     }
   }
   // Feasible iff every lower bound fits under every upper bound.
@@ -62,7 +68,7 @@ function envelope(main: DriveBank, brakes: DriveBank, netN: number, axial: numbe
   return { lower, limits };
 }
 
-// At the least feasible brake thrust the requested torque sits on an
+// At the least feasible counterthrust the requested torque sits on an
 // edge. Break ties in both directions to find that edge's endpoints.
 function endpoints(bank: DriveBank, thrust: number, normal: Vector3) {
   const jets = bank.arms.map((a, i) => ({
@@ -88,22 +94,36 @@ function endpoints(bank: DriveBank, thrust: number, normal: Vector3) {
   };
 }
 
-/** Positive burn with open shoulder doors. Keep net axial force fixed and
- * spend only enough counterthrust to exceed the normal main-bank split. */
-export function createPairedDriveMixer(
-  vehicle: DriveLayout, com: Vector3, netN: number, massKg: number, grossLimitN: number,
-): DriveMixer | undefined {
+export type DrivePair = NonNullable<ReturnType<typeof prepareDrivePair>>;
+
+/** A forecast holds the centre of mass fixed. Reuse the sorted moment arms
+ * while rebuilding the force limits as fuel and available power change. */
+export function prepareDrivePair(vehicle: DriveLayout, com: Vector3, massKg: number, braking: boolean) {
   const axial = vehicle.brakes?.axialFraction;
-  if (!axial || axial < 0 || axial > 1 || !(netN > 0 && grossLimitN > netN)) return;
-  const main = driveBank(vehicle, com, false, massKg), brakes = driveBank(vehicle, com, true, massKg);
-  if (!main || !brakes || !Number.isFinite(brakes.rating)) return;
-  const baseline = mixDriveBank(main, netN);
-  const maxBrake = Math.min(brakes.rating, (grossLimitN - netN) / (1 + axial), (main.rating - netN) / axial);
-  if (!baseline || !(maxBrake > 0)) return;
+  if (!axial || axial < 0 || axial > 1) return;
+  const primary = driveBank(vehicle, com, braking, massKg), counter = driveBank(vehicle, com, !braking, massKg);
+  if (!primary || !counter) return;
+  let cached: ReturnType<typeof projections> | undefined;
+  return {
+    primary, counter, compensation: braking ? 1 / axial : axial,
+    projections: () => cached ??= projections(primary, counter),
+  };
+}
+
+/** Keep net axial force fixed and spend only enough counterthrust to
+ * exceed the normal split on the commanded bank. Only the brakes are canted. */
+export function createPairedDriveMixer(
+  pair: DrivePair | undefined, netN: number, grossLimitN: number, baseline = pair && mixDriveBank(pair.primary, netN),
+): DriveMixer | undefined {
+  if (!pair || !baseline || !(netN > 0 && grossLimitN > netN)) return;
+  const { primary, counter, compensation } = pair;
+  const maxCounter = Math.min(counter.rating, (grossLimitN - netN) / (1 + compensation),
+    (primary.rating - netN) / compensation);
+  if (!(maxCounter > 0)) return;
   // With the doors closed the controller probes for an actual need to
   // deploy. Ordinary corrections never need the combined torque polygon.
   let cached: ReturnType<typeof envelope> | undefined;
-  const bounds = () => cached ??= envelope(main, brakes, netN, axial, maxBrake);
+  const bounds = () => cached ??= envelope(pair, netN, maxCounter);
 
   function capacity(axis: Vector3) {
     if (axis.z || !(axis.x || axis.y)) return 0;
@@ -116,34 +136,37 @@ export function createPairedDriveMixer(
   }
 
   return {
-    netN, capacity,
+    netN, compensation, capacity,
     allocate(request) {
       const normalBurn = baseline.allocate(request);
       if (normalBurn.torque.x === request.x && normalBurn.torque.y === request.y) return normalBurn;
       const torque = request.clone().setZ(0);
       torque.multiplyScalar(Math.min(1, capacity(torque)));
       const { lower } = bounds();
-      let brakeThrustN = 0, edge = lower[0];
+      let counterThrustN = 0, edge = lower[0];
       for (const bound of lower) {
         const required = bound.x * torque.x + bound.y * torque.y - bound.limit;
-        if (required > brakeThrustN) {
-          brakeThrustN = required;
+        if (required > counterThrustN) {
+          counterThrustN = required;
           edge = bound;
         }
       }
-      // Ignore roundoff at a main-bank limit so it cannot open the doors.
-      if (brakeThrustN < 1e-12 * netN) return normalBurn;
-      brakeThrustN = Math.min(maxBrake, brakeThrustN);
+      // Roundoff at a primary bank limit shouldn't engage the other bank.
+      if (counterThrustN < 1e-12 * netN) return normalBurn;
+      counterThrustN = Math.min(maxCounter, counterThrustN);
       const normal = new Vector3(edge.x, edge.y, 0).normalize();
-      const m = endpoints(main, netN + axial * brakeThrustN, normal);
-      const b = endpoints(brakes, brakeThrustN, normal);
+      const primaryN = netN + compensation * counterThrustN;
+      const p = endpoints(primary, primaryN, normal);
+      const c = endpoints(counter, counterThrustN, normal);
       const across = normal.x * torque.y - normal.y * torque.x;
-      const span = m.span + b.span;
-      const t = span > 0 ? Math.min(1, Math.max(0, (across - m.low - b.low) / span)) : 0;
-      const brakeFractions = b.shares(t);
-      const { lateral, roll } = nozzleReaction(brakes, brakeFractions, brakeThrustN);
+      const span = p.span + c.span;
+      const t = span > 0 ? Math.min(1, Math.max(0, (across - p.low - c.low) / span)) : 0;
+      const fractions = p.shares(t), counterFractions = c.shares(t);
+      const { lateral, roll } = primary.braking
+        ? nozzleReaction(primary, fractions, primaryN)
+        : nozzleReaction(counter, counterFractions, counterThrustN);
       torque.z = roll;
-      return { torque, lateral, fractions: m.shares(t), brakeThrustN, brakeFractions };
+      return { torque, lateral, fractions, counterThrustN, counterFractions };
     },
   };
 }

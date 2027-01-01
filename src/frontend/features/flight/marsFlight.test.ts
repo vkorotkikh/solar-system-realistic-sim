@@ -98,9 +98,9 @@ describe('Hyperion in the main simulation', () => {
     f.setBrakes(true);
     // The last partial burn reserves all remaining fuel for equal thrust.
     // Sample separately while the canted bank still has room to trim.
-    f.advance(travelSeconds + 5);
+    f.advance(travelSeconds + burnSeconds / 2);
     const beforeCutoff = f.velocity.clone();
-    f.advance(burnSeconds - 5 + travelSeconds / 2);
+    f.advance(burnSeconds / 2 + travelSeconds / 2);
     expect(f.bow.distanceTo(bow)).toBeLessThan(1e-10);
     expect(f.velocity.dot(bow)).toBeCloseTo(10 - dv, 9);
     expect(f.spentDv).toBeCloseTo(beforeCutoff.distanceTo(initialVelocity) + f.velocity.distanceTo(beforeCutoff), 9);

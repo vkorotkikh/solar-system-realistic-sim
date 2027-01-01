@@ -7,6 +7,37 @@ import { MarsFlight } from './marsFlight';
 
 const field = () => [{ name: 'Mars', centre: new Vector3(), radius: 3_389_500, mu: 0 }];
 
+it('paces expensive held burns while keeping command changes and hazard checks responsive', () => {
+  const f = new MarsFlight(J2000_JD, field);
+  const report = predictCourse(f, field)!;
+  let now = 0, cost = 150;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  try {
+    const monitor = courseMonitor(() => {
+      now += cost;
+      return { ...report, mode: 'hold' };
+    });
+    const first = monitor.read(f, 0);
+    f.advance(.2);
+    expect(monitor.read(f, 200)).toBe(first);
+    cost = 400;
+    const slow = monitor.read(f, 750);
+    expect(slow).not.toBe(first);
+    f.advance(1);
+    expect(monitor.read(f, 1749)).toBe(slow);
+    expect(monitor.read(f, 1750)).not.toBe(slow);
+
+    report.hazard = { kind: 'impact', time: 30, clearance: 0, body: report.reference };
+    f.demand = 1;
+    const warning = monitor.read(f, 1751);
+    expect(warning?.hazard).toBeDefined();
+    f.advance(.2);
+    expect(monitor.read(f, 1951)).not.toBe(warning);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it('expires forecasts on queued manual turns, reanchors, new hulls and high warp', () => {
   const f = new MarsFlight(J2000_JD, field);
   f.position.set(f.marsRadius + 200_000, 0, 0);

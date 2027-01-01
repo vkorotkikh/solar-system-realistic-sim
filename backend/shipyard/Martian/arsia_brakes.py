@@ -19,13 +19,18 @@ BRAKES = {
     "exitRadiusM": 2.1,
     "shutterTravelM": 2.45,
     "travelSeconds": 1.2,
-    "maxG": 1,
+    "maxG": 2,  # Fixed axial force rated at full tanks with crew and Kite aboard.
 }
 
 # A magnetic nozzle holds at most the pressure of its field, B²/2μ₀. A 5:1
 # expansion gives a monatomic plasma a thrust coefficient of 1.54. The throat
 # field is the assumption that sets the rating.
-THROAT_RADIUS, THROAT_FIELD_T, THRUST_COEFFICIENT = .935, 26, 1.54
+THROAT_RADIUS, THROAT_FIELD_T, THRUST_COEFFICIENT = .935, 38, 1.54
+# Fictional upgrades inside the original 26 T sockets. The bell rating
+# covers local heat transfer to the ship's shared nozzle coolant circuit.
+WINDING_LIMIT_A_M2 = 240e6
+HOOP_LIMIT_PA = 2.4e9
+BELL_COOLING_W = 60e6
 
 # In a shoulder's radial section, X points out and Z towards the bow. The
 # nozzle frame has its origin on the lip and its Z axis along the exhaust.
@@ -165,7 +170,8 @@ def add_details(add):
     ], "0.85 m of shielding separates the throat winding from the plasma and thins as the bell flares.")
     fit("windings", "Brake throat & lip windings", "coil", [
         _ring(HOOP_R, HOOP_R - COIL_R, -2.9, -1.25, 12), _ring(2.5, .16, -.78, -.42, 12),
-    ], f"The throat winding holds {THROAT_FIELD_T} T, beyond any magnet of this bore built so far.")
+    ], f"The fictional {THROAT_FIELD_T} T refit assumes {WINDING_LIMIT_A_M2 / 1e6:g} A/mm² windings, "
+       f"{HOOP_LIMIT_PA / 1e9:g} GPa hoops and {BELL_COOLING_W / 1e6:g} MW of cooling per bell.")
     fit("housing", "Brake magnet hoop structure", "titanium", [
         S.revolve([(HOOP_R, FRAME_Z), (HOUSING_R, FRAME_Z), (HOUSING_R, -.36), (2.54, -.36),
                    (2.54, -1.1), (HOOP_R, -1.1)], 12),

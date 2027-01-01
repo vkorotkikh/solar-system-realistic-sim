@@ -6,7 +6,7 @@ import type { MarsFlight } from './marsFlight';
 export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | null) {
   let owner: MarsFlight | undefined;
   let forecast: CourseForecast | null = null;
-  let sampled = 0, last = 0, command = '';
+  let sampled = 0, nextSample = 0, command = '';
   let epoch = 0, fuel = 0, temperature = 0;
   function invalidate() { owner = undefined; forecast = null; }
 
@@ -25,17 +25,22 @@ export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | 
     // Refilling, changing the epoch and drive faults can all occur while paused.
     const changed = owner !== f || command !== key || age < 0 || (age === 0 &&
       (fuel !== f.propellant || temperature !== f.thermal.temperature || epoch !== f.julianDate));
-    const due = age > 0 && (age >= 12 || now - last >= 200 ||
+    const due = age > 0 && (age >= 12 || now >= nextSample ||
       (forecast?.hazard && (age >= 2 || age >= forecast.hazard.time)));
     if (changed || due) {
+      const start = performance.now();
       forecast = predict(f);
+      // A velocity reversal can consume most of a 200 ms refresh interval.
+      // Aim for 20% of wall time on clear held burns, up to 1 s between
+      // samples. Keep the full trajectory resolution and normal alert cadence.
+      const adaptive = forecast?.mode === 'hold' && !forecast.guided && !forecast.hazard;
+      nextSample = now + (adaptive ? Math.min(1000, Math.max(200, 5 * (performance.now() - start))) : 200);
       owner = f;
       command = key;
       sampled = f.elapsed;
       epoch = f.julianDate;
       fuel = f.propellant;
       temperature = f.thermal.temperature;
-      last = now;
     }
     return forecast;
   }

@@ -9,13 +9,14 @@ export function hasDriveAssist({ vehicle }: MarsFlight) {
   return supportsDriveAssist(vehicle);
 }
 
-/** On means armed. Show brake output only while it contributes to a forward burn. */
-export function driveAssistStatus(f: Pick<MarsFlight, 'driveAssist' | 'assistBrakeG'>, available: boolean) {
+/** On means armed. Show the bank adding counterthrust and its axial contribution. */
+export function driveAssistStatus(f: Pick<MarsFlight, 'driveAssist' | 'assistBrakeG' | 'assistMainG'>, available: boolean) {
   if (!available) return 'Locked';
   if (!f.driveAssist) return 'Off';
-  const g = f.assistBrakeG;
+  const brakes = f.assistBrakeG;
+  const g = brakes || f.assistMainG;
   if (!g) return 'On';
-  return 'Brakes ' + (g < .01 ? '<0.01' : g.toFixed(2)) + ' g';
+  return (brakes ? 'Brakes ' : 'Mains ') + (g < .01 ? '<0.01' : g.toFixed(2)) + ' g';
 }
 
 /** Use the same interlocks for button state and commands, including keyboard input. */

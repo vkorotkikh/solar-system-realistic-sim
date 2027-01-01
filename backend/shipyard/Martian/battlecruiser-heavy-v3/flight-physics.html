@@ -273,9 +273,9 @@ section+section{margin-top:24px;padding-top:20px}
 <figcaption><b>Fig. 01</b> &nbsp; Full-load trial · 24 hours at 15 g followed by two hours of coast</figcaption>
 </figure>
 <p>About 70 minutes into the burn, the nozzle loop peaks at <strong>1,197.7 K</strong> and the reactor at <strong>1,186.9 K</strong>. As mass falls, heat input eases. At 24 hours the loops reach 1,186.6 and 1,175.9 K respectively. With the engines off, they cool toward the 301 K auxiliary equilibrium.</p>
-<p>To find the steady thrust limit of each circuit, set its input equal to its radiation at 1,250 K. The lower limit governs. Both circuits can sustain rated thrust under the stated assumptions. A circuit above the ceiling cuts the main drive until it cools.</p>
+<p>To find the steady thrust limit of each circuit, set its input equal to its radiation at 1,250 K. The lower limit governs. Both circuits can sustain rated thrust under the stated assumptions. A circuit above the ceiling cuts both the main engines and the shoulder brakes until it cools.</p>
 <div class="equation"><math display="block"><msub><mi>F</mi><mtext>steady</mtext></msub><mo>=</mo><mfrac><mrow><mn>2</mn><mi mathvariant="normal">η</mi><mo>[</mo><msub><mi>Q</mi><mtext>out</mtext></msub><mo>(</mo><msub><mi>T</mi><mtext>max</mtext></msub><mo>)</mo><mo>−</mo><mi>s</mi><msub><mi>P</mi><mtext>aux</mtext></msub><mo>]</mo></mrow><mrow><mi>f</mi><msub><mi>v</mi><mi>e</mi></msub></mrow></mfrac></math></div>
-<p class="note"><strong>Scope of the model.</strong> The 24-hour rating assumes fictional heat confinement, power generation, structural strength and crew protection. Flight uses Newtonian mechanics even at high speeds. It accounts for steering propellant separately and omits their heat, sunlight, reactor fuel depletion, life support loads beyond the auxiliary allowance and human tolerance.</p>
+<p class="note"><strong>Scope of the model.</strong> The 24-hour rating assumes fictional heat confinement, power generation, structural strength and crew protection. Flight uses Newtonian mechanics even at high speeds. The simulator tracks steering jet propellant separately and omits jet heat, sunlight, reactor fuel depletion, life support loads beyond the auxiliary allowance and human tolerance.</p>
 </section>
 <section id="return">
   <h2>Reading a return burn</h2>
@@ -416,7 +416,7 @@ section+section{margin-top:24px;padding-top:20px}
       </mfrac><mo>)</mo>
     </math>
   </div>
-  <p>Sum these contributions from the Sun, the other planets and Pluto. Add Mars’s gravity and thrust along the bow <math><mover><mi>𝐛</mi><mo>^</mo></mover></math>. The radial direction itself turns, so <strong>Range acceleration</strong> includes a term from transverse motion.</p>
+  <p>Sum these contributions from the Sun, the other planets and Pluto. For a straight burn, add Mars’s gravity and signed thrust along the bow <math><mover><mi>𝐛</mi><mo>^</mo></mover></math>. During a turn the solver also adds any sideways force from the angled shoulder engines. The radial direction itself turns, so <strong>Range acceleration</strong> includes a term from transverse motion.</p>
   <div class="equation">
     <math display="block">
       <mi>𝐚</mi><mo>=</mo><mfrac><mi>F</mi><mi>m</mi></mfrac><mover><mi>𝐛</mi><mo>^</mo></mover>
@@ -507,7 +507,9 @@ section+section{margin-top:24px;padding-top:20px}
     </math>
   </div>
   <p>For example, if a flip takes 220 seconds at 50 km/s, Hyperion travels 11,000 km before ignition. At 1 g it then needs about 127,465 km to stop. The controller recalculates throughout the flight as turn time, closing speed, gravity, sideways velocity and available acceleration change. For an ordinary transfer it aims to enter the approach at 10 km/s, so it subtracts the distance needed to brake from that speed. A late command may leave too little room to avoid impact.</p>
-  <p>For a manual reverse burn, <strong>Shoulder brakes</strong> holds attitude and opens four shutters in 1.2 seconds. The angled engines start at 1 g opposite the bow. At half tanks with Kite docked, use + to increase braking up to 1.22 g. About 97.03% of their combined thrust acts along the spine. The full nozzle thrust counts toward propellant use, so 1 g of braking draws 13.74 kg/s with full tanks and Kite docked. That rating assumes 26 T magnets at the four throats, beyond any coil of that size built so far. Press X to stop thrust. A continuous reverse burn can carry the ship through zero speed.</p>
+  <h3>Braking without a flip</h3>
+  <p>Autopilot turns the ship and brakes with the main drives. For a manual reverse burn, select <strong>Shoulder brakes</strong> to hold attitude and request 2 g opposite the bow. The shutters take 1.2 seconds to open from closed. At 1 km/s along the bow, a straight stop in empty space takes 52.2 seconds and 26.69 km including that delay. Press <strong>X</strong> at zero speed to avoid reversing.</p>
+  <p>The fictional 38 T refit doubles the previous 26 T bank’s 1 g departure rating. About 97.03% of nozzle thrust acts along the spine. At 2 g with full tanks and Kite docked, the four shoulders together draw 27.47 kg/s of CO₂ and the reactor supplies 148.05 PW. The force limit stays fixed as mass falls. At half tanks with Kite docked, use <strong>+</strong> to increase braking to 2.45 g.</p>
   <h3>Orbit insertion</h3>
   <p>The guidance system uses the planet’s gravitational parameter <i>μ</i> and spin rate <i>ω</i> to set the synchronous radius. It brings the ship into the equatorial plane, removes radial velocity and builds the sideways speed in the direction of rotation.</p>
   <div class="equation">
@@ -567,7 +569,9 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><mi>I</mi><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mo>[</mo><msub><mi>I</mi><mi>i</mi></msub><mo>+</mo><msub><mi>m</mi><mi>i</mi></msub><mo>(</mo><msubsup><mi>d</mi><mi>i</mi><mn>2</mn></msubsup><mn>𝟙</mn><mo>−</mo><msub><mi>𝐝</mi><mi>i</mi></msub><msubsup><mi>𝐝</mi><mi>i</mi><mi>T</mi></msubsup><mo>)</mo><mo>]</mo></math>
 <math display="block"><mi>𝛕</mi><mo>=</mo><mi>I</mi><mi>𝛂</mi><mo>+</mo><mi>𝛚</mi><mo>×</mo><mo>(</mo><mi>I</mi><mi>𝛚</mi><mo>)</mo></math>
 </div>
-<p>Euler’s equation relates body torque 𝛕 to angular velocity 𝛚 and angular acceleration 𝛂 during each step. Pitch and yaw use a 349.2 m moment arm. Roll uses 135 m. The model limits steering force to 10 MN on each side. The two sides together draw up to 0.0625 kg/s of CO₂.</p>
+<p>Euler’s equation relates body torque 𝛕 to angular velocity 𝛚 and angular acceleration 𝛂 during each step. During manual burns, <strong>Thrust assist</strong> varies individual nozzle outputs for pitch and yaw. When extra torque is needed, the shoulders can assist a forward burn and the mains can assist a reverse burn. At 2 g of braking on departure the shoulders have no thrust to spare. Use <strong>−</strong> to free up some steering capacity.</p>
+<p>With main thrust <i>M</i> and total shoulder thrust <i>S</i>, the forward force is approximately <i>M</i> − 0.9703<i>S</i>. The controller preserves the requested axial acceleration while charging power, heat and CO₂ for <i>M</i> + <i>S</i>. Unequal shoulder thrust can also push the ship sideways and induce roll.</p>
+<p>The reaction control system (RCS) handles roll and any remaining steering torque. It steers alone on coast or with assist off. For the RCS, pitch and yaw use a 349.2 m moment arm and roll uses 135 m. The model limits steering force to 10 MN on each side. The two sides together draw up to 0.0625 kg/s of CO₂.</p>
 <div class="equation">
 <math display="block"><msub><mi>F</mi><mtext>side</mtext></msub><mo>=</mo><mfrac><msqrt><msubsup><mi>τ</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>τ</mi><mi>y</mi><mn>2</mn></msubsup></msqrt><mrow><mn>349.2</mn><mtext> m</mtext></mrow></mfrac><mo>+</mo><mfrac><mrow><mo>|</mo><msub><mi>τ</mi><mi>z</mi></msub><mo>|</mo></mrow><mrow><mn>135</mn><mtext> m</mtext></mrow></mfrac></math>
 <math display="block"><msub><mover><mi>m</mi><mo>˙</mo></mover><mtext>jets</mtext></msub><mo>=</mo><mfrac><mrow><mn>2</mn><msub><mi>F</mi><mtext>side</mtext></msub></mrow><mi>B</mi></mfrac></math>

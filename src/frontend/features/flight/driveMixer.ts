@@ -4,15 +4,16 @@ import type { FlightVehicle } from './vehicles';
 export type DriveLayout = Pick<FlightVehicle, 'nozzles' | 'nozzleStationM' | 'thrustN' | 'brakes' | 'standardGravity'>;
 
 export type DriveMixer = {
-  /** Net forward force for a paired burn, where main output varies with counterthrust. */
+  /** Baseline primary nozzle force in N and extra primary N per opposing N. */
   readonly netN?: number;
+  readonly compensation?: number;
   /** Available torque in N·m along a unit pitch/yaw axis. Roll uses steering jets. */
   capacity(axis: Vector3): number;
   /** Requested and applied body torque in N·m, net transverse force in N and shares of this burn. */
   allocate(request: Vector3): {
     torque: Vector3; lateral: Vector3; fractions: readonly number[];
-    /** Additional shoulder nozzle force before axial projection and its split across the bank. */
-    brakeThrustN?: number; brakeFractions?: readonly number[];
+    /** Opposing bank force before axial projection and its split across the bank. */
+    counterThrustN?: number; counterFractions?: readonly number[];
   };
 };
 

@@ -54,7 +54,7 @@ test('solar inspection restores the full slider without advancing or reanchoring
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
-  await page.goto('/?flight=hyperion&view=map&renderScale=0.5&maxPixelRatio=1');
+  await page.goto('/?flight=hyperion&view=map&uiWidth=500&uiHeight=600&renderScale=0.5&maxPixelRatio=1');
   const f = (id: string) => page.locator('#flight-' + id);
   const slider = page.locator('#time-scale');
   const date = page.locator('#time-date');
@@ -83,7 +83,10 @@ test('solar inspection restores the full slider without advancing or reanchoring
   await expect(date).toHaveText('2026-09-21');
   await slider.press('Home');
   await page.locator('#toggle-play').click();
-  await expect(date).not.toHaveText('2026-09-21');
+  // The first solar frame can stall on software WebGL. Check that the
+  // displayed date actually runs backward while the braking ship is held.
+  await expect.poll(async () => Date.parse(await date.innerText()), { timeout: 60_000 })
+    .toBeLessThan(Date.parse('2026-09-21'));
   await inspect.click();
   await expect(f('map')).toHaveAttribute('aria-pressed', 'true');
   await expect(f('state')).toHaveText('Paused');
