@@ -182,7 +182,7 @@ The [2014 Tachi elevation](https://sethreedstudio.com/wp-content/uploads/2016/10
 
 #### How the 67.5 m hull fits
 
-Kite gained 0.75 m at the bow aerials and 0.75 m at the drive end. The outer pressure door, boarding sill, four clamps and all ten deck stations stay in place. Extending the tips preserves the 24.2 m deployed beam. On the supplied 2,135 px elevation that corresponds to 765 px across the gun mounts, compared with 794 px in the drawing.
+The 67.5 m refit extends the 65 m baseline by 1.25 m at the bow aerials and 1.25 m at the drive end. The aft clamps move 0.45 m forward. The forward clamps, outer pressure door, boarding sill and all ten deck stations stay in place. Extending the tips preserves the 24.2 m deployed beam. On the supplied 2,135 px elevation that corresponds to 765 px across the gun mounts, compared with 794 px in the drawing.
 
 The upright gap at each end in the 72 m bay is 2.25 m. The [departure test](../../../../src/frontend/features/flight/interior/hangar.test.ts) checks the swept hull against the folded transfer bridge and berth hardware with a 0.50 m allowance. The four departure outlets moved aft with the bell. The widest rendered jet clears the rim by about 22 mm.
 
@@ -353,7 +353,7 @@ Open the [exterior launch view](http://127.0.0.1:5173/?flight=hyperion&view=bay)
 1. Coast, finish the turn and resume if paused. **Recover air** takes about 302 simulated seconds to reduce pressure from 101.325 kPa to 10 Pa. Pumps draw 7,500 m³/s and store recovered air in a 3,000 m³ bank.
 2. **Open doors** takes 12 s and vents about 29 kg of residual air. **Turn Kite** retracts the boarding bridge and releases the clamps over 16 s. Kite turns 90° in 40 s, pointing its bow through the ventral opening.
 3. **Retrieve Kite** reverses the turn and locks the clamps. Alternatively **Launch Kite** fires the corvette’s own manoeuvring jets at 250 kN for 30 s. It accelerates to 3 m/s and then coasts. **Follow Kite** tracks the corvette. **Orbit map** shows both paths.
-4. Once Kite clears the hull, choose **Rear hangar → Close doors**. Closing the doors releases the coast interlock. **Refill bay** takes about 303 s when empty and uses about 7.7 t of make-up air after launch. **Follow ship** restores the previous speed.
+4. Once Kite clears the hull, choose **Rear hangar → Close doors**. Closing the doors releases the coast interlock. **Refill bay** takes about 303 s when empty and uses about 8.0 t of make-up air after launch. **Follow ship** restores the previous speed.
 
 **Pilot Kite · Leave Hyperion** appears after the stern clears the hull, with Hyperion’s autopilot off. This ends the carrier flight. Kite keeps its position, velocity, attitude, spin, trail and clock. The constant-mass bay model hands over a full tank. Selecting Hyperion again starts a new flight. Post-launch capture and collisions between the ships are outside this model.
 

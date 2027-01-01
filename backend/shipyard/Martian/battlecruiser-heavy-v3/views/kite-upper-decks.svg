@@ -220,7 +220,7 @@
 <path d="M-5.6 0H5.6M0 -4.8V4.8" fill="none" stroke="#8da3aa" stroke-width="0.019" stroke-dasharray=".16 .08 .03 .08"/>
 </g>
 <g id="D03-Airlock-and-armory" inkscape:groupmode="layer" inkscape:label="D03 Airlock and armory">
-<rect x="-1.84" y="4.81" width="3.68" height="1.04" rx="0" fill="#afc3ca" stroke="#2b5268" stroke-width="0.04"/>
+<rect x="-1.60" y="4.81" width="3.20" height="1.04" rx="0" fill="#afc3ca" stroke="#2b5268" stroke-width="0.04"/>
 <rect x="-1.1" y="5.74" width="2.2" height="0.13" rx="0" fill="#2b5268" stroke="none" stroke-width="0"/>
 <g transform="scale(1 -1)"><text x="0" y="-5.2576" font-size="0.28" fill="#143849" text-anchor="middle" font-weight="700">Sill</text>
 </g><path d="M-1.965 1.14V4.53L-1.60 4.81H1.60L1.965 4.53V1.14Z" fill="#d3eee6" stroke="#007565" stroke-width="0.06"/>

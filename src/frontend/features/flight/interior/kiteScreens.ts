@@ -11,7 +11,7 @@ const titles: Record<Instrument, [string, string, string]> = {
   reactor: ['CONFINEMENT', 'MAGNETIC FIELD MAP', amber],
   cargo: ['FREIGHT', 'D10   /   LOAD PLAN', gold],
   life: ['ATMOSPHERE', 'CABIN SETPOINTS', mint],
-  defence: ['POINT DEFENCE', 'MOUNTS   /   UNFOLDED', amber],
+  defence: ['POINT DEFENCE', 'MOUNTS   /   DEPLOYMENT MAP', amber],
 };
 
 // Static reference plates for the cabin atlas. The flight instruments at the
