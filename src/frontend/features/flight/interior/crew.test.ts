@@ -39,6 +39,17 @@ describe('ship-frame acceleration', () => {
 });
 
 describe('movement on a deck', () => {
+  it('preserves mission tags on independent collision boxes and computes axes from the current angle', () => {
+    const gate = { kind:'skiff', x:1, y:2, hx:2, hy:.1, angle:Math.PI/2, minZ:0, maxZ:2.7, c:1, s:0 };
+    const crew = new Crew([gate]);
+    const wall = crew.obstacles[0];
+    expect(wall).toMatchObject({ kind:'skiff', minZ:0, maxZ:2.7 });
+    expect(wall.c).toBeCloseTo(0);
+    expect(wall.s).toBeCloseTo(1);
+    wall.x = 4;
+    expect(gate.x).toBe(1);
+  });
+
   it('starts at the selected sector and walks with bounded traction and braking', () => {
     const crew = new Crew([], 2);
     expect(crew.position.x).toBeCloseTo(0);

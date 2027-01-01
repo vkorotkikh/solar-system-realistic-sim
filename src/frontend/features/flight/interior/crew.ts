@@ -72,7 +72,11 @@ export class Crew {
     this.crewBoots = bounds.boots ?? false;
     const angle = sector * Math.PI / 4;
     this.position = new Vector3(4.8 * Math.cos(angle), 4.8 * Math.sin(angle), EYE_HEIGHT);
-    this.obstacles = obstacles.map(o => ({ ...o, c: Math.cos(o.angle), s: Math.sin(o.angle) }));
+    // Use one layout for deck, cabin and hatch solids in the 120 Hz loop.
+    // Retain any extra mission fields (door IDs, contact types) on the copy.
+    this.obstacles = obstacles.map(({ x, y, hx, hy, angle, minZ, maxZ, ...extra }) => ({
+      x, y, hx, hy, angle, minZ, maxZ, ...extra, c: Math.cos(angle), s: Math.sin(angle),
+    }));
     const t = bounds.terrace;
     if (t) {
       const span = (hx: number, a: number, b: number, minZ: number) => ({
