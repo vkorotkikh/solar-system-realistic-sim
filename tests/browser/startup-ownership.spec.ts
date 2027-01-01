@@ -446,6 +446,7 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     expect(active.observers).toEqual([
       { targets: ['body-list'], disconnects: 0 },
       { targets: ['viewport-shell', 'space-canvas'], disconnects: 0 },
+      { targets: ['viewport-toolbar', 'viewport-shell'], disconnects: 0 }, // ship gallery
       { targets: ['space-canvas', 'viewport-toolbar', 'interaction-hint'], disconnects: 0 },
     ]);
     expect(owned.held).toEqual({ catalog: 1, solar: 1 }); expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000);
@@ -459,7 +460,7 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     expect(closed.workerTerminates - active.workerTerminates).toBe(1);
     expect(closed.workerTerminates).toBe(closed.workersCreated);
     expect(closed.rendererDisposed).toBe(1); expect(closed.solarAborts).toBe(1);
-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
+    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
 });
 
@@ -500,7 +501,9 @@ test('final resize failure retires worker and solar owners and gates queued runt
     expect(before.atThrow?.workersCreated).toBe(1); expect(before.atThrow?.initPosts).toBe(1); expect(before.atThrow?.solarFetches).toBe(1);
     expect(before.events.indexOf('late-throw')).toBeGreaterThan(before.events.indexOf('worker-init-posted'));
     expect(before.events.indexOf('late-throw')).toBeGreaterThan(before.events.indexOf('solar-fetch-started'));
-    expect(before.observers.map(o => o.targets)).toEqual([['body-list'], ['viewport-shell', 'space-canvas']]);
+    expect(before.observers.map(o => o.targets)).toEqual([
+      ['body-list'], ['viewport-shell', 'space-canvas'], ['viewport-toolbar', 'viewport-shell'],
+    ]);
     expect(before.solarSignalPresent).toBe(true); expect(before.solarFetches).toBe(1);
     expect(owned.held.catalog).toBe(1);
     // A correctly aborted native fetch may never reach Playwright's route callback.
@@ -509,14 +512,14 @@ test('final resize failure retires worker and solar owners and gates queued runt
     expect(afterCatalog.solarFetches).toBe(1); expect(closed.solarFetches).toBe(1);
     expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000); expect(afterCatalog.phaseFetches).toBe(2); expect(afterCatalog.phaseAborts).toBe(0);
     recovered(before, owned.errors); expect(before.workerTerminates).toBe(1); expect(before.solarAborts).toBe(1);
-    expect(before.observers.map(o => o.disconnects)).toEqual([1, 1]);
+    expect(before.observers.map(o => o.disconnects)).toEqual([1, 1, 1]);
     expect(afterCatalog.catalogStatus).toBe(before.catalogStatus); expect(owned.catalogLogs.some(text => text.includes('Loaded deterministic catalog'))).toBe(true);
     expect(afterCatalog.renders).toBe(0); expect(afterCallbacks.renders).toBe(0); expect(closed.renders).toBe(0);
     expect(afterCallbacks.pixelRatioCalls).toBe(afterCatalog.pixelRatioCalls);
     expect(afterCallbacks.resizeChecks).toBe(afterCatalog.resizeChecks);
     expect(afterCallbacks.solarFetches).toBe(afterCatalog.solarFetches);
     expect(closed.rendererDisposed).toBe(1); expect(closed.workerTerminates).toBe(1); expect(closed.solarAborts).toBe(1);
-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1]);
+    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1]);
   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
 });
 

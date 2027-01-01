@@ -58,76 +58,79 @@ test.describe('native Chromium tab zoom', () => {
         await expect(panel).toBeHidden();
         await expect(toggle).toBeFocused();
 
+        // Opens every section of the current view's drawer and walks all of its tab stops.
+        const walkDrawer = async (landmark: string) => {
+          for (const summary of await panel.locator('.panel-disclosure > summary').filter({ visible: true }).all()) {
+            if (!await summary.evaluate((element) => element.parentElement instanceof HTMLDetailsElement && element.parentElement.open)) {
+              await summary.focus();
+              await summary.press('Enter');
+            }
+          }
+          const stops = await panel.locator('a[href],button,input,select,summary,[tabindex]').evaluateAll((elements) => elements
+            .filter((element): element is HTMLElement => element instanceof HTMLElement && element.tabIndex >= 0
+              && !element.matches(':disabled') && element.getClientRects().length > 0
+              && getComputedStyle(element).visibility !== 'hidden')
+            .map((element) => element.id || `${element.tagName}:${element.textContent?.trim()}`));
+          expect(stops).toContain(landmark);
+          expect(new Set(stops).size).toBe(stops.length);
+          await panel.locator('#panel-close').focus();
+          const visited = new Set<string>();
+          // A native date input takes four Tab presses (month, day, year, picker), so walk
+          // until focus wraps to the close button instead of assuming one press per stop.
+          for (let presses = 0; presses < stops.length * 4; presses += 1) {
+            const focused = await panel.evaluate((element) => {
+              const active = document.activeElement;
+              if (!(active instanceof HTMLElement) || !element.contains(active)) throw new Error('Focus escaped the zoomed modal');
+              const rect = active.getBoundingClientRect();
+              const bounds = element.getBoundingClientRect();
+              return { key: active.id || `${active.tagName}:${active.textContent?.trim()}`, left: rect.left,
+                right: rect.right, top: rect.top, bottom: rect.bottom, panelLeft: bounds.left,
+                panelRight: bounds.right, viewportWidth: innerWidth, viewportHeight: innerHeight,
+                overflow: element.scrollWidth - element.clientWidth,
+                nativeListbox: active instanceof HTMLSelectElement && active.size > 1 };
+            });
+            if (presses > 0 && focused.key === 'panel-close') break;
+            visited.add(focused.key);
+            expect(focused.overflow).toBeLessThanOrEqual(1);
+            expect(focused.left).toBeGreaterThanOrEqual(Math.max(0, focused.panelLeft) - 1);
+            expect(focused.right).toBeLessThanOrEqual(Math.min(focused.panelRight, focused.viewportWidth) + 1);
+            if (focused.nativeListbox) {
+              // Chromium scrolls a native list's selected row into view, not
+              // necessarily its complete border. Require an entire 44px row and
+              // verify that keyboard users can still reach both list endpoints.
+              expect(Math.min(focused.bottom, focused.viewportHeight) - Math.max(focused.top, 0)).toBeGreaterThanOrEqual(44);
+              const list = panel.locator('select:focus');
+              const first = await list.locator('option').first().getAttribute('value');
+              const last = await list.locator('option').last().getAttribute('value');
+              if (first === null || last === null) throw new Error('Body picker options require values');
+              await page.keyboard.press('End');
+              await expect(list).toHaveValue(last);
+              await page.keyboard.press('Home');
+              await expect(list).toHaveValue(first);
+              await expect(list).toBeFocused();
+            } else {
+              expect(focused.top).toBeGreaterThanOrEqual(-1);
+              expect(focused.bottom).toBeLessThanOrEqual(focused.viewportHeight + 1);
+            }
+            await page.keyboard.press('Tab');
+          }
+          expect([...visited].sort()).toEqual([...stops].sort());
+          await expect(panel.locator('#panel-close')).toBeFocused();
+          await page.keyboard.press('Shift+Tab');
+          await expect(panel.locator('#data-credits a')).toBeFocused();
+          return [...visited];
+        };
+
         // Native keyboard activation, not click/DOM event dispatch.
         await toggle.press('Enter');
         await expect(panel).toHaveAttribute('role', 'dialog');
         await expect(panel).toHaveAttribute('aria-modal', 'true');
         expect(await canvas.evaluate((element) => Boolean(element.closest('[inert]')))).toBe(true);
-        // Enter on the hidden pilot's nested summary would toggle the still-focused flight panel.
-        for (const summary of await panel.locator('.panel-disclosure > summary').all()) {
-          if (!await summary.evaluate((element) => element.parentElement instanceof HTMLDetailsElement && element.parentElement.open)) {
-            await summary.focus();
-            await summary.press('Enter');
-          }
-        }
         await slider.focus();
         const oldValue = await slider.inputValue();
         await slider.press('ArrowRight');
         await expect(slider).not.toHaveValue(oldValue);
-
-        const stops = await panel.locator('a[href],button,input,select,summary,[tabindex]').evaluateAll((elements) => elements
-          .filter((element): element is HTMLElement => element instanceof HTMLElement && element.tabIndex >= 0
-            && !element.matches(':disabled') && element.getClientRects().length > 0
-            && getComputedStyle(element).visibility !== 'hidden')
-          .map((element) => element.id || `${element.tagName}:${element.textContent?.trim()}`));
-        expect(stops).toContain('flight-launch');
-        expect(stops).toContain('trigger-agn-shockwave');
-        expect(new Set(stops).size).toBe(stops.length);
-        await panel.locator('#panel-close').focus();
-        const visited = new Set<string>();
-        // A native date input takes four Tab presses (month, day, year, picker), so walk
-        // until focus wraps to the close button instead of assuming one press per stop.
-        for (let presses = 0; presses < stops.length * 4; presses += 1) {
-          const focused = await panel.evaluate((element) => {
-            const active = document.activeElement;
-            if (!(active instanceof HTMLElement) || !element.contains(active)) throw new Error('Focus escaped the zoomed modal');
-            const rect = active.getBoundingClientRect();
-            const bounds = element.getBoundingClientRect();
-            return { key: active.id || `${active.tagName}:${active.textContent?.trim()}`, left: rect.left,
-              right: rect.right, top: rect.top, bottom: rect.bottom, panelLeft: bounds.left,
-              panelRight: bounds.right, viewportWidth: innerWidth, viewportHeight: innerHeight,
-              overflow: element.scrollWidth - element.clientWidth,
-              nativeListbox: active instanceof HTMLSelectElement && active.size > 1 };
-          });
-          if (presses > 0 && focused.key === 'panel-close') break;
-          visited.add(focused.key);
-          expect(focused.overflow).toBeLessThanOrEqual(1);
-          expect(focused.left).toBeGreaterThanOrEqual(Math.max(0, focused.panelLeft) - 1);
-          expect(focused.right).toBeLessThanOrEqual(Math.min(focused.panelRight, focused.viewportWidth) + 1);
-          if (focused.nativeListbox) {
-            // Chromium scrolls a native list's selected row into view, not
-            // necessarily its complete border. Require an entire 44px row and
-            // verify that keyboard users can still reach both list endpoints.
-            expect(Math.min(focused.bottom, focused.viewportHeight) - Math.max(focused.top, 0)).toBeGreaterThanOrEqual(44);
-            const list = panel.locator('select:focus');
-            const first = await list.locator('option').first().getAttribute('value');
-            const last = await list.locator('option').last().getAttribute('value');
-            if (first === null || last === null) throw new Error('Body picker options require values');
-            await page.keyboard.press('End');
-            await expect(list).toHaveValue(last);
-            await page.keyboard.press('Home');
-            await expect(list).toHaveValue(first);
-            await expect(list).toBeFocused();
-          } else {
-            expect(focused.top).toBeGreaterThanOrEqual(-1);
-            expect(focused.bottom).toBeLessThanOrEqual(focused.viewportHeight + 1);
-          }
-          await page.keyboard.press('Tab');
-        }
-        expect([...visited].sort()).toEqual([...stops].sort());
-        await expect(panel.locator('#panel-close')).toBeFocused();
-        await page.keyboard.press('Shift+Tab');
-        await expect(panel.locator('#data-credits a')).toBeFocused();
+        const solarStops = await walkDrawer('trigger-agn-shockwave');
         await captureNativeZoomScreenshot(page, info, `native-zoom-${factor * 100}-dialog`);
         await page.keyboard.press('Escape');
         await expect(toggle).toBeFocused();
@@ -140,13 +143,21 @@ test.describe('native Chromium tab zoom', () => {
         expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
         await captureNativeZoomScreenshot(page, info, `native-zoom-${factor * 100}-viewport`);
 
+        // The fleet has its own drawer behind the Starship tab.
+        await page.locator('#starship-tab').press('Enter');
+        await toggle.press('Enter');
+        await expect(panel).toHaveAttribute('aria-modal', 'true');
+        const starshipStops = await walkDrawer('flight-launch');
+        await page.keyboard.press('Escape');
+        await expect(toggle).toBeFocused();
+
         await session.setZoom(page, 1);
         await expect.poll(async () => (await zoomMetrics(page)).width).toBe(1280);
         await expect(panel).toBeVisible();
         const reset = await zoomMetrics(page);
         assertNativeTabZoom(before, reset, 1, await session.getZoom(page));
         const evidence = { factor, browserVersion: context.browser()?.version(), renderer, before, zoomed, reset,
-          tabZoomSettings: native.settings, keyboardStops: [...visited], siblingZoom: await session.getZoom(sibling) };
+          tabZoomSettings: native.settings, keyboardStops: { solar: solarStops, starship: starshipStops }, siblingZoom: await session.getZoom(sibling) };
         console.log('Native tab zoom evidence:', JSON.stringify(evidence));
         await info.attach('native-tab-zoom', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
         expect(errors).toEqual([]);

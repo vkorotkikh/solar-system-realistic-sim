@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
+import { moonRadiusAu } from '../src/frontend/features/planetary/moonScale.ts';
 import { createSolarSystemCatalog } from '../src/sim/catalog.ts';
 import { createBodyIdResolver } from '../src/frontend/app/stateStore.ts';
 import { PlanetQuadtree as EarthQuadtree } from '../src/frontend/features/earth/quadtreeLOD.ts';
@@ -49,6 +50,7 @@ function withScene({ bodies = [byId('earth'), moon, byId('mars'), otherMoon], sh
     moon: ownDisposable(new THREE.SphereGeometry(1, 8, 6)),
   };
   const binding = {
+    moonRadiusAu, bodyById: new Map(catalog.bodies.map(b => [b.id, b])),
     ...THREE, PlanetQuadtree, EarthQuadtree, earthFeatures: { globe: !legacyEarth }, ownDisposable, camera, geometryCache,
     catalog: { bodies }, showMoons, isEarthMoonBody: resolver.isEarthMoonBody,
     simState: { useRealisticScale: realistic }, BODY_LOCAL_SPIN_AXIS: new THREE.Vector3(0, 1, 0),
@@ -137,7 +139,8 @@ test('another actual moon keeps the unchanged simple sphere path', () => {
     expect(mesh.material.isMeshStandardMaterial).toBe(true);
     expect(mesh.material.roughness).toBe(0.9);
     expect(mesh.userData.bodyId).toBe(otherMoon.id);
-    expect(mesh.scale.x).toBe(otherMoon.displayRadiusAu);
+    const parent = byId(otherMoon.parentId);
+    expect(mesh.scale.x / parent.displayRadiusAu).toBeCloseTo(otherMoon.radiusKm / parent.radiusKm, 10);
   });
 });
 

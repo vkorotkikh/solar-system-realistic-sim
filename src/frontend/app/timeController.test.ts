@@ -57,6 +57,9 @@ describe('honest session header (H2.10)', () => {
     expect(label.element.textContent).toBe('Simulation · +4.0 d/s'); expect(label.writes.text).toBe(1);
     state.timeScaleDaysPerSec = -0.5; time.updateHud();
     expect(label.element.textContent).toBe('Simulation · -12 h/s');
+    time.setFlightRate(60); time.updateHud(4);
+    expect(label.element.textContent).toBe('Simulation · Flight 60× · Sun +4.0 d/s');
+    time.setFlightRate(null);
     state.paused = true; time.updateHud();
     expect(label.element.textContent).toBe('Paused');
   });

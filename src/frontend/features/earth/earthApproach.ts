@@ -3,6 +3,7 @@ import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js
 import { AU_KM } from '../../../constants';
 import type { CatalogBody, SolarCatalog } from '../../../sim/catalog';
 import type { SimulationState } from '../../app/stateStore';
+import { moonRadiusAu, moonRangeAu } from '../planetary/moonScale';
 import { planetViewDistances } from '../planetary/planetView';
 import {
   EARTH_RADIUS_KM, earthBodyRadiusAu, earthMoonRadiusAu, earthOrbitRadiusAu,
@@ -65,13 +66,14 @@ export function createEarthApproach(options: EarthApproachOptions) {
     if (!frame) return bodyBaseRadiusAu(body);
     if (body === earth) return frame.radiusAu;
     if (body === lunar?.body) return earthMoonRadiusAu(frame, body.displayRadiusAu);
+    const moon = body.type === 'moon' && moons.get(body.id);
+    if (moon) return moonRadiusAu(body, moon.parent, radiusAu(moon.parent, frame));
     return earthBodyRadiusAu(frame, body.displayRadiusAu, body.realRadiusAu ?? body.estimatedRadiusAu);
   }
 
   function rangeAu(moon: Moon, rawAu: number, frame: EarthScale | undefined): number {
     if (moon === lunar && frame) return earthOrbitRadiusAu(frame, rawAu, radiusAu(moon.body, frame));
-    const radius = radiusAu(moon.parent, frame);
-    return rawAu + Math.max(0, radius - (moon.parent.realRadiusAu ?? radius));
+    return moonRangeAu(rawAu, moon.parent, radiusAu(moon.parent, frame));
   }
 
   function drawOrbit(moon: Moon, changed: boolean) {

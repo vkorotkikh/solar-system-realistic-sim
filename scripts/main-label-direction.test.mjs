@@ -75,7 +75,7 @@ function harness({ realistic = false, axialTiltDeg = 0, type = 'planet', id = 'o
       ...labelMetrics(label, node, camera, realistic ? body.realRadiusAu : body.displayRadiusAu, renderer.domElement.clientHeight),
     });
   } };
-  const bindings = { ...THREE, earthTree: undefined, startEarthView: noop, earthNavigation: undefined, earthApproach: undefined, earthDepth: undefined, applyEarthDepth: noop, terrainSession: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
+  const bindings = { ...THREE, earthTree: undefined, startWorkspace: noop, earthNavigation: undefined, earthApproach: undefined, earthDepth: undefined, applyEarthDepth: noop, terrainSession: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
     isEarthMoonBody: createBodyIdResolver({ bodies: [body] }).isEarthMoonBody,
     document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) },
     BODY_LOCAL_SPIN_AXIS: new THREE.Vector3(0, 1, 0), PLANET_COLORS: {}, sunTexture: null,
@@ -83,7 +83,7 @@ function harness({ realistic = false, axialTiltDeg = 0, type = 'planet', id = 'o
     sunCtrl: { createSunMaterial: () => null, initSunVisuals: noop, update: noop, getWarpState: () => null, maybeRefreshPhysics: noop },
     timeController: { advanceLocalTime: noop, updateHud: noop }, updateModelState: noop, updateBodyRotations: noop,
     syncAsteroidBeltInputs: noop, kuiperBeltUpdater: { update: noop }, applyMetricDisplayOffsets: noop, applyMoonAltitudeDisplay: noop, faceMoonTowardEarth: noop, updateEarthSatellites: noop, refreshMoonOrbitLines: noop, updateObservedField: noop,
-    model: { update: noop }, updateFollowTarget: noop, flight: undefined, viewportCamera: { applyPendingActions: noop },
+    model: { update: noop }, updateFollowTarget: noop, flight: undefined, shipyard: undefined, viewportCamera: { applyPendingActions: noop },
     backgroundStars: { position: new THREE.Vector3() }, controls: { target: new THREE.Vector3(), update: () => onControls() },
     updateCameraClipPlanes: noop, renderer, refreshBodyInfoDistance: noop, refreshMoonStatus: noop, dom: { statusZoom: null, toggleLabels: { checked: true }, toggleOrbits: { checked: false } }, AU_KM: 149597870.7,
     refillBodyList: noop, window: {}, location: { search: '' }, modelWorkerController: { start: noop }, updateSceneBodies: noop, focusBody: noop,

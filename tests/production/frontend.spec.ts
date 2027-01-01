@@ -348,6 +348,32 @@ test('compiled controls preserve camera, search and resolved event selection', a
   }
 });
 
+// The gallery's pictures ship with the build, and the flight panel is only in
+// this tab. Both must work without the backend.
+test('compiled Starship tab lists every ship and keeps the flight panel accessible', async ({ page, browser, baseURL }, info) => {
+  const record = await captureBrowserEvidence(page, baseURL!, browser.version());
+  try {
+    await loadCompiledApp(page);
+    const flightPanel = page.locator('#flight-panel > summary');
+    await expect(flightPanel).toBeHidden();
+    await page.getByRole('tab', { name: 'Starship', exact: true }).click();
+    await expect(page.locator('.shipyard-card')).toHaveCount(7);
+    for (const picture of await page.locator('.shipyard-card img').all()) {
+      await picture.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect.poll(() => picture.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    }
+    await flightPanel.click();
+    await expect(page.locator('#flight-launch')).toBeVisible();
+    await auditDocument(page, info, 'compiled-starship-gallery');
+    await page.getByRole('tab', { name: 'Solar System', exact: true }).click();
+    await expect(page.locator('#shipyard')).toBeHidden();
+    await expect(flightPanel).toBeHidden();
+    assertBrowserHealth(record);
+  } finally {
+    await info.attach('compiled-starship-evidence', { body: JSON.stringify(record.evidence, null, 2), contentType: 'application/json' });
+  }
+});
+
 // Catches an apparently open drawer that leaves focus outside, stale modality
 // across breakpoints, and controls that exist but cannot be reached at reflow.
 test('compiled mobile drawer restores focus across desktop breakpoints', async ({ page, browser, baseURL }, info) => {

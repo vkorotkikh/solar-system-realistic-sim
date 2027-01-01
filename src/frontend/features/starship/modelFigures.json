@@ -1,0 +1,4 @@
+{
+  "starship": { "tier": "flown", "lengthM": 52.1, "crew": 0, "engines": 6, "cutaway": "tanks" },
+  "drover": { "lengthM": 298.9, "crew": 32, "engines": 3, "starships": 2, "cutaway": "crew-cutaway" }
+}
