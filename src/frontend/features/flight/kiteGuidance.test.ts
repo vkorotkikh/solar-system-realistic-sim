@@ -50,6 +50,14 @@ it('distinguishes a safe auto turn from a late one on a radial approach', () => 
   expect(late.pilot?.warning).toMatch(/impact/i);
 });
 
+it('warns before the turn when building orbital speed leaves too little thrust to stop descent', () => {
+  const flight = inbound(6.8e6, 5_000);
+  flight.startNavigation('Earth', 'brake');
+  expect(flight.pilot?.phase).toBe('Turning for orbit');
+  expect(flight.pilot?.warning).toMatch(/impact/i);
+  expect(flight.demand).toBe(0);
+});
+
 it('keeps the impact warning during a late orbit capture', () => {
   const flight = inbound(8e6, 16_000);
   flight.startNavigation('Earth');

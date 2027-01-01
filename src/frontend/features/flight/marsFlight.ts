@@ -474,6 +474,17 @@ export class MarsFlight {
     flight.trail.length = 0;
     for (const point of craft.trail) flight.trail.push(point.clone());
     flight.nextSample = this.nextSample;
+    // Keep a local reference for manual steering and calendar jumps. Hyperion
+    // may have targeted a different planet since the corvette separated.
+    const local = flight.localBody;
+    if (local && local.name !== 'Mars') {
+      const reference = new FlightDirector(local, 'level');
+      reference.stop();
+      const track = this.pilot?.target.name === local.name ? this.pilot.kiteTrail : [];
+      flight.pilot = Object.assign(reference, {
+        trail: track.map(point => point.clone()), kiteTrail: [], dropTrails: [],
+      });
+    }
     return flight;
   }
 

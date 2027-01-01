@@ -101,6 +101,40 @@ it('hands off the live orbit, roll, spin, clock and track to manual Kite control
   expect(craft.position).toEqual(original);
 });
 
+it('keeps Kite’s Earth orbit and local track across takeover and a calendar jump', () => {
+  const catalog = createSolarSystemCatalog();
+  const field = solarField(new SolarSystemModel(catalog), new Map(catalog.bodies.map(b => [b.id, b])));
+  const carrier = new MarsFlight(J2000_JD, field);
+  const earth = carrier.navBody('Earth')!;
+  carrier.position.copy(earth.centre).add(new Vector3(7e6, 0, 0));
+  carrier.velocity.copy(earth.velocity).add(new Vector3(0, Math.sqrt(earth.mu / 7e6), 0));
+  carrier.startNavigation('Earth');
+  carrier.stopNavigation();
+  deploy(carrier);
+  expect(carrier.operateBay('launch')).toBeNull();
+  carrier.advance(44);
+  const track = carrier.pilot!.kiteTrail;
+  expect(track.length).toBeGreaterThan(0);
+
+  const flight = carrier.takeKiteHelm()!;
+  expect(flight.navigation.name).toBe('Earth');
+  expect(flight.pilot?.active).toBe(false);
+  expect(flight.pilot?.trail).toEqual(track);
+  expect(flight.pilot!.trail[0]).not.toBe(track[0]);
+  const before = flight.navBody('Earth')!;
+  const offset = flight.position.clone().sub(before.centre);
+  const velocity = flight.velocity.clone().sub(before.velocity);
+  flight.reanchor(J2000_JD + 30);
+  const after = flight.navBody('Earth')!;
+  expect(flight.position.clone().sub(after.centre).distanceTo(offset)).toBeLessThan(.001);
+  expect(flight.velocity.clone().sub(after.velocity).distanceTo(velocity)).toBeLessThan(1e-8);
+  expect(flight.pilot?.trail).toEqual(track);
+  expect(flight.heading).toBe('manual');
+  expect(flight.demand).toBe(0);
+  flight.steer('prograde');
+  expect(flight.aim.distanceTo(velocity.normalize())).toBeLessThan(1e-8);
+});
+
 it('requires carrier autopilot disengagement and flies a fresh transfer from separation', () => {
   const catalog = createSolarSystemCatalog();
   const field = solarField(new SolarSystemModel(catalog), new Map(catalog.bodies.map(b => [b.id, b])));
@@ -110,12 +144,14 @@ it('requires carrier autopilot disengagement and flies a fresh transfer from sep
   carrier.advance(44);
   expect(carrier.operateBay('close')).toBeNull();
   carrier.advance(12);
-  carrier.startNavigation('Mars');
+  // A distant carrier destination must not replace Kite's local Mars frame.
+  carrier.startNavigation('Earth');
   expect(carrier.pilot?.active).toBe(true);
   expect(carrier.takeKiteHelm()).toBeNull();
   carrier.stopNavigation();
   const flight = carrier.takeKiteHelm()!;
   expect(flight.pilot).toBeNull();
+  expect(flight.navigation.name).toBe('Mars');
   flight.setCruiseG(10);
   flight.startNavigation('Earth');
   expect(flight.position).toEqual(carrier.kite!.position);
