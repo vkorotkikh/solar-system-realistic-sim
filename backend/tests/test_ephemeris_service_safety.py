@@ -590,6 +590,9 @@ def test_all_providers_require_exact_planning_context_before_work(
         DerivedPlanningContext.with_timeout(1.0),
     )
 
+    with pytest.raises(ValueError, match="exact PlanningContext"):
+        EphemerisService(ALL_BODIES, provider="kepler")
+
     for provider in ("auto", "kepler", "spice", "horizons"):
         for context in invalid_contexts:
             with pytest.raises(ValueError, match="exact PlanningContext"):

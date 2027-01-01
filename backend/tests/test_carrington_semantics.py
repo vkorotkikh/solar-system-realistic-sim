@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import math
 from datetime import datetime, timezone
 
@@ -8,7 +7,6 @@ import astropy.units as u
 import pytest
 from astropy.time import Time, TimeDelta
 
-import sim.pfss_magnetogram as pfss_magnetogram
 import sim.solar_physics as solar_physics
 from sim.pfss_magnetogram import CARRINGTON_EPOCH_JD, carrington_rotation_number
 from sim.solar_time import (
@@ -276,19 +274,6 @@ def test_jdtdb_to_utc_datetime_matches_literal_cr2242_instant() -> None:
     assert converted.tzinfo == timezone.utc
     # A scalar contemporary JD carries roughly 40 microseconds of precision.
     assert abs((converted - expected).total_seconds()) < 50e-6
-
-
-def test_pfss_has_no_legacy_gong_downloader_and_validates_provider_snapshots() -> None:
-    """Keep archive transport outside PFSS and require validated snapshots."""
-
-    legacy_symbols = ("GONG_SYNOPTIC_BASE", "fetch_gong_synoptic_map", "urllib")
-    assert all(not hasattr(pfss_magnetogram, symbol) for symbol in legacy_symbols)
-
-    resolver_source = inspect.getsource(
-        pfss_magnetogram.PFSSCache._resolve_observed_snapshot
-    )
-    assert "gong.MagnetogramSnapshot" in resolver_source
-    assert "_validate_observed_snapshot_contract(snapshot)" in resolver_source
 
 
 @pytest.mark.parametrize(

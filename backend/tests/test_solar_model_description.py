@@ -13,20 +13,10 @@ DESCRIPTION = (
 )
 
 
-def test_native_short_description_states_parametric_synthesis_and_solver_limit():
-    assert SolarCoronaPhysicsModel().capabilities()["description"] == DESCRIPTION
-
-
-def test_actual_capabilities_route_uses_same_unambiguous_short_description():
-    with TestClient(server.app) as client:
-        response = client.get("/solar/capabilities")
-    assert response.status_code == 200
-    assert response.json()["description"] == DESCRIPTION
-
-
 def test_native_wire_identifier_and_existing_capability_contract_are_retained():
     model = SolarCoronaPhysicsModel()
     payload = model.capabilities()
+    assert payload["description"] == DESCRIPTION
     assert payload["model"] == model.model_name == "quasi_mhd_corona_v6"
     assert payload["fidelity_levels"] == ["preview", "operational", "high", "ultra"]
     assert payload["forcing_modes"] == ["synthetic", "hybrid", "data_driven"]
@@ -43,5 +33,11 @@ def test_actual_capabilities_route_preserves_wire_id_notes_and_provider_metadata
     with TestClient(server.app) as client:
         response = client.get("/solar/capabilities")
     assert response.status_code == 200
-    assert response.json() == expected
-    assert response.json()["model"] == "quasi_mhd_corona_v6"
+    payload = response.json()
+    assert payload == expected
+    assert payload["description"] == DESCRIPTION
+    assert payload["model"] == "quasi_mhd_corona_v6"
+    assert "hybrid" in payload["forcing_modes"]
+    assert "operational" in payload["fidelity_levels"]
+    assert payload["solar_radius_km"] > 600_000
+    assert payload["active_region_count"] >= 32

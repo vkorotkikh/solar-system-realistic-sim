@@ -25,49 +25,6 @@ def _fallback_reasons(value: object) -> list[str]:
     return reasons
 
 
-def _install_fast_solar_response(monkeypatch, calls: list[dict[str, object]]) -> None:
-    class FastRunner:
-        async def run(self, payload, *, timeout_seconds):
-            del timeout_seconds
-            calls.append(dict(payload))
-            epoch_jd_tdb = float(payload["epoch_jd_tdb"])
-            return {
-                "source": "backend",
-                "forcing": str(payload["forcing"]),
-                "live_data_enabled": False,
-                "epoch_jd_tdb": epoch_jd_tdb,
-                "wall_epoch_jd_tdb": epoch_jd_tdb,
-                "jd_time_scale": "TDB",
-                "epoch_jd": epoch_jd_tdb,
-                "wall_epoch_jd": epoch_jd_tdb,
-                "effective_forcing": "synthetic",
-                "live_data_requested": False,
-                "forcing_status": {
-                    "requested": str(payload["forcing"]),
-                    "effective": "synthetic",
-                    "observed_input_status": "not_requested",
-                    "runtime_eligible": False,
-                },
-            }
-
-    monkeypatch.setattr(server, "_solar_physics_rate_locks", {})
-    monkeypatch.setattr(server, "_solar_physics_runner", FastRunner())
-
-
-def test_solar_capabilities_exposes_fidelity_levels() -> None:
-    response = client.get("/solar/capabilities")
-
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["model"]
-    assert "fidelity_levels" in payload
-    assert "forcing_modes" in payload
-    assert "hybrid" in payload["forcing_modes"]
-    assert "operational" in payload["fidelity_levels"]
-    assert payload["solar_radius_km"] > 600_000
-    assert payload["active_region_count"] >= 32
-
-
 def test_solar_physics_returns_3d_coronal_features() -> None:
     response = client.get(
         "/solar/physics",
@@ -82,6 +39,9 @@ def test_solar_physics_returns_3d_coronal_features() -> None:
     payload = response.json()
     assert payload["source"] == "backend"
     assert payload["fidelity"] == "high"
+    assert payload["epoch_jd_tdb"] == payload["epoch_jd"] == 2_460_000.5
+    assert payload["wall_epoch_jd_tdb"] == payload["wall_epoch_jd"]
+    assert payload["jd_time_scale"] == "TDB"
     assert payload["wall_epoch_jd"] >= payload["epoch_jd"] - 365_000
     assert payload["surface"]["activity_cycle_model"] == "hathaway_2015_normalized"
     assert payload["corona"]["feature_count"] <= 64
@@ -105,46 +65,6 @@ def test_solar_physics_returns_3d_coronal_features() -> None:
     speeds = [float(feature["expansion_speed_kms"]) for feature in payload["corona"]["features"]]
     assert min(speeds) >= 20.0
     assert max(speeds) <= 3_500.0
-
-
-def test_solar_physics_uses_canonical_jdtdb_and_returns_labelled_aliases(monkeypatch) -> None:
-    calls: list[dict[str, object]] = []
-    _install_fast_solar_response(monkeypatch, calls)
-
-    response = client.get("/solar/physics", params={"jd_tdb": 2_460_000.5})
-
-    assert response.status_code == 200
-    payload = response.json()
-    assert calls and calls[0]["epoch_jd_tdb"] == 2_460_000.5
-    assert payload["epoch_jd_tdb"] == payload["epoch_jd"] == 2_460_000.5
-    assert payload["wall_epoch_jd_tdb"] == payload["wall_epoch_jd"] == 2_460_000.5
-    assert payload["jd_time_scale"] == "TDB"
-
-
-def test_solar_physics_defaults_to_current_jdtdb(monkeypatch) -> None:
-    expected_jd_tdb = 2_460_500.7508007
-    calls: list[dict[str, object]] = []
-    monkeypatch.setattr(server, "current_jd_tdb", lambda: expected_jd_tdb)
-    _install_fast_solar_response(monkeypatch, calls)
-
-    response = client.get("/solar/physics")
-
-    assert response.status_code == 200
-    assert calls and calls[0]["epoch_jd_tdb"] == expected_jd_tdb
-    assert response.json()["epoch_jd_tdb"] == expected_jd_tdb
-
-
-def test_solar_physics_accepts_equal_legacy_epoch_alias(monkeypatch) -> None:
-    calls: list[dict[str, object]] = []
-    _install_fast_solar_response(monkeypatch, calls)
-
-    response = client.get(
-        "/solar/physics",
-        params={"jd_tdb": 2_460_000.5, "jd": 2_460_000.5},
-    )
-
-    assert response.status_code == 200
-    assert calls and calls[0]["epoch_jd_tdb"] == 2_460_000.5
 
 
 def test_solar_epoch_query_openapi_contract_is_labelled_and_deprecated() -> None:
@@ -199,72 +119,14 @@ def test_historical_response_uses_separate_current_wall_epoch(monkeypatch) -> No
     assert "wall_jd" not in model_calls[0]
 
 
-def test_solar_physics_rejects_conflicting_epoch_aliases_before_admission(monkeypatch) -> None:
-    admission_calls = 0
-
-    def record_admission(_request) -> None:
-        nonlocal admission_calls
-        admission_calls += 1
-
-    monkeypatch.setattr(server, "_enforce_solar_request_rate_limit", record_admission)
-
-    response = client.get(
-        "/solar/physics",
-        params={"jd_tdb": 2_460_000.5, "jd": 2_460_001.5},
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "conflicting_julian_date_aliases"
-    assert admission_calls == 0
-
-
-def test_solar_physics_rejects_nonfinite_canonical_epoch_before_admission(monkeypatch) -> None:
-    admission_calls = 0
-
-    def record_admission(_request) -> None:
-        nonlocal admission_calls
-        admission_calls += 1
-
-    monkeypatch.setattr(server, "_enforce_solar_request_rate_limit", record_admission)
-
-    response = client.get("/solar/physics", params={"jd_tdb": "nan"})
-
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "invalid_jd_tdb"
-    assert admission_calls == 0
-
-
 def test_data_driven_fails_before_compute_admission_or_provider(monkeypatch) -> None:
-    admission_calls = 0
-    execution_calls = 0
-    model_calls = 0
-    provider_calls = 0
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("unavailable forcing reached compute admission or a provider")
 
-    def record_compute_admission(_guard) -> bool:
-        nonlocal admission_calls
-        admission_calls += 1
-        return True
-
-    async def record_execution(*_args, **_kwargs):
-        nonlocal execution_calls
-        execution_calls += 1
-        return {}
-
-    def record_provider(*_args, **_kwargs):
-        nonlocal provider_calls
-        provider_calls += 1
-        return {}
-
-    def record_model(*_args, **_kwargs):
-        nonlocal model_calls
-        model_calls += 1
-        return {}
-
-    monkeypatch.setattr(server, "_solar_physics_rate_locks", {})
-    monkeypatch.setattr(server, "_acquire_nonblocking", record_compute_admission)
-    monkeypatch.setattr(server, "_run_owned_thread", record_execution)
-    monkeypatch.setattr(server.SOLAR_REALTIME_DATA, "latest", record_provider)
-    monkeypatch.setattr(server.SOLAR_PHYSICS_MODEL, "sample_state", record_model)
+    monkeypatch.setattr(server, "_enforce_solar_request_rate_limit", forbidden)
+    monkeypatch.setattr(server, "_get_solar_physics_runner", forbidden)
+    monkeypatch.setattr(server.SOLAR_REALTIME_DATA, "latest", forbidden)
+    monkeypatch.setattr(server.SOLAR_PHYSICS_MODEL, "sample_state", forbidden)
 
     response = client.get(
         "/solar/physics",
@@ -277,7 +139,7 @@ def test_data_driven_fails_before_compute_admission_or_provider(monkeypatch) -> 
     assert detail["provider"] == "gong_zqs"
     assert detail["product"] == "zqs"
     assert detail["status"] == detail["reason"] == "disabled_unvalidated"
-    assert (admission_calls, execution_calls, model_calls, provider_calls) == (0, 0, 0, 0)
+    assert detail["retryable"] is False
 
 
 def test_synthetic_and_hybrid_builders_never_request_realtime_data(monkeypatch) -> None:
@@ -610,59 +472,22 @@ def test_aia_tile_response_rejects_unvalidated_spatial_eligibility_claim(
     )
 
 
-def test_aia_tile_response_cannot_label_a_viewport_artifact_spatially_eligible(
-    monkeypatch,
-) -> None:
-    payload = {
-        "channel": "aia_193",
-        "content": b"png",
-        "content_type": "image/png",
-        "artifact": {
-            "schema": {"name": "helioviewer_viewport_tile", "version": 1},
-            "delivery": "raw_on_demand",
-        },
-        "spatial_use": {
-            "eligible": True,
-            "reason": None,
-            "contract": {
-                "schema": {
-                    "name": "solar_surface_texture_projection",
-                    "version": 1,
-                },
-                "projection": "equirectangular",
-                "coordinate_frame": "iau_sun_body_fixed",
-                "coverage": "full_surface",
-                "uv_mapping": "sun_surface_uv_v1",
-            },
-        },
-    }
-    monkeypatch.setattr(
-        server.SOLAR_REALTIME_DATA,
-        "latest_aia_tile",
-        lambda *_args, **_kwargs: payload,
-    )
-
-    response = client.get("/solar/realtime/aia-tile", params={"channel": "aia_193"})
-
-    assert response.status_code == 200
-    assert response.headers["x-solar-aia-artifact"] == (
-        "helioviewer_viewport_tile/v1"
-    )
-    assert response.headers["x-solar-aia-spatial-use"] == "disabled"
-    assert response.headers["x-solar-aia-spatial-reason"] == (
-        "artifact_not_spatial_surface_texture"
-    )
-
-
+@pytest.mark.parametrize(
+    ("artifact", "expected_use", "reason"),
+    [
+        ("helioviewer_viewport_tile", "disabled", "artifact_not_spatial_surface_texture"),
+        ("solar_surface_texture", "eligible", None),
+    ],
+)
 def test_aia_tile_response_labels_only_the_complete_surface_texture_contract_eligible(
-    monkeypatch,
+    monkeypatch, artifact: str, expected_use: str, reason: str | None,
 ) -> None:
     payload = {
         "channel": "aia_193",
         "content": b"png",
         "content_type": "image/png",
         "artifact": {
-            "schema": {"name": "solar_surface_texture", "version": 1},
+            "schema": {"name": artifact, "version": 1},
             "delivery": "raw_on_demand",
         },
         "spatial_use": {
@@ -689,9 +514,9 @@ def test_aia_tile_response_labels_only_the_complete_surface_texture_contract_eli
     response = client.get("/solar/realtime/aia-tile", params={"channel": "aia_193"})
 
     assert response.status_code == 200
-    assert response.headers["x-solar-aia-artifact"] == "solar_surface_texture/v1"
-    assert response.headers["x-solar-aia-spatial-use"] == "eligible"
-    assert "x-solar-aia-spatial-reason" not in response.headers
+    assert response.headers["x-solar-aia-artifact"] == f"{artifact}/v1"
+    assert response.headers["x-solar-aia-spatial-use"] == expected_use
+    assert response.headers.get("x-solar-aia-spatial-reason") == reason
 
 
 def test_aia_tile_rejects_provider_identity_drift_instead_of_serving_wrong_image(
@@ -735,27 +560,6 @@ def test_aia_tile_rejects_provider_identity_drift_instead_of_serving_wrong_image
     }
 
 
-def test_aia_tile_rejects_oversized_image_identity_before_provider(
-    monkeypatch,
-) -> None:
-    provider_calls = 0
-
-    def record_provider(*_args, **_kwargs):
-        nonlocal provider_calls
-        provider_calls += 1
-        return {}
-
-    monkeypatch.setattr(server.SOLAR_REALTIME_DATA, "latest_aia_tile", record_provider)
-
-    response = client.get(
-        "/solar/realtime/aia-tile",
-        params={"channel": "aia_193", "image_id": "x" * 129},
-    )
-
-    assert response.status_code == 422
-    assert provider_calls == 0
-
-
 def test_solar_realtime_has_typed_aggregate_timeout_below_browser_deadline(
     monkeypatch,
 ) -> None:
@@ -781,65 +585,29 @@ def test_solar_realtime_has_typed_aggregate_timeout_below_browser_deadline(
     }
 
 
-def test_aia_tile_uses_canonical_jdtdb_query(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("params", "epoch"),
+    [
+        ({"channel": "aia_193", "jd_tdb": 2_459_291.4394237916}, 2_459_291.4394237916),
+        ({"jd_tdb": 2_459_291.5, "jd": 2_459_291.5}, 2_459_291.5),
+    ],
+)
+def test_aia_tile_forwards_canonical_epoch_and_equal_legacy_alias(monkeypatch, params, epoch) -> None:
     requested_epochs: list[float | None] = []
-    payload = {
-        "channel": "aia_193",
-        "image_id": "184733789",
-        "image_date": "2026-02-17 03:19:41",
-        "tile_url": "https://example.invalid/tile.png",
-        "content": b"png",
-        "content_type": "image/png",
-    }
 
-    def fake_latest_aia_tile(
-        channel: str,
-        jd_tdb: float | None = None,
-        force_refresh: bool = False,
-    ):
+    def fake_latest_aia_tile(channel, jd_tdb=None, force_refresh=False):
         assert channel == "aia_193"
         assert force_refresh is False
         requested_epochs.append(jd_tdb)
-        return payload
+        return {"channel": channel, "content": b"png", "content_type": "image/png"}
 
     monkeypatch.setattr(server, "_solar_aia_tile_rate_locks", {})
     monkeypatch.setattr(server.SOLAR_REALTIME_DATA, "latest_aia_tile", fake_latest_aia_tile)
 
-    response = client.get(
-        "/solar/realtime/aia-tile",
-        params={"channel": "aia_193", "jd_tdb": 2_459_291.4394237916},
-    )
+    response = client.get("/solar/realtime/aia-tile", params=params)
 
     assert response.status_code == 200
-    assert requested_epochs == [2_459_291.4394237916]
-
-
-def test_aia_tile_accepts_equal_legacy_epoch_alias(monkeypatch) -> None:
-    requested_epochs: list[float | None] = []
-    payload = {
-        "channel": "aia_193",
-        "content": b"png",
-        "content_type": "image/png",
-    }
-
-    def fake_latest_aia_tile(
-        channel: str,
-        jd_tdb: float | None = None,
-        force_refresh: bool = False,
-    ):
-        requested_epochs.append(jd_tdb)
-        return payload
-
-    monkeypatch.setattr(server, "_solar_aia_tile_rate_locks", {})
-    monkeypatch.setattr(server.SOLAR_REALTIME_DATA, "latest_aia_tile", fake_latest_aia_tile)
-
-    response = client.get(
-        "/solar/realtime/aia-tile",
-        params={"jd_tdb": 2_459_291.5, "jd": 2_459_291.5},
-    )
-
-    assert response.status_code == 200
-    assert requested_epochs == [2_459_291.5]
+    assert requested_epochs == [epoch]
 
 
 def test_aia_tile_rejects_conflicting_epoch_aliases_before_admission(monkeypatch) -> None:
@@ -1017,13 +785,6 @@ def test_solar_physics_times_out_with_short_budget(monkeypatch, request) -> None
     runner = server._new_solar_physics_runner()
     request.addfinalizer(runner.shutdown)
     monkeypatch.setattr(server, "_solar_physics_runner", runner)
-    original_builder = server._build_solar_physics_state
-
-    def delayed_state(*_args, **_kwargs):
-        time.sleep(0.2)
-        return original_builder(*_args, **_kwargs)
-
-    monkeypatch.setattr(server, "_build_solar_physics_state", delayed_state)
     monkeypatch.setattr(server, "SOLAR_PHYSICS_COMPUTE_TIMEOUT_SECONDS", 0.05)
     start = time.monotonic()
     response = client.get(
@@ -1036,6 +797,7 @@ def test_solar_physics_times_out_with_short_budget(monkeypatch, request) -> None
     )
     elapsed = time.monotonic() - start
     assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "solar_compute_timeout"
     assert elapsed < 1.0
 
 

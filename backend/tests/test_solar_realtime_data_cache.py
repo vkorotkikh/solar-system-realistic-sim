@@ -10,6 +10,7 @@ import weakref
 import pytest
 
 import sim.solar_realtime_data as solar_realtime_data
+from sim.gong_magnetogram import GongArchiveProvider
 from sim.solar_realtime_data import SolarRealtimeDataProvider, SolarRealtimeFetchError
 
 
@@ -1017,23 +1018,14 @@ def test_realtime_gong_status_is_disabled_without_attempt(
     monkeypatch.setattr(provider, "_fetch_silso", lambda: {})
     monkeypatch.setattr(provider, "_fetch_sdo_aia", lambda _jd_tdb: {})
 
-    gong_attempts = 0
+    def forbidden_gong_fetch(*_args: Any, **_kwargs: Any) -> None:
+        pytest.fail("unvalidated GONG runtime fetch must remain unreachable")
 
-    def forbidden_gong_fetch(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        nonlocal gong_attempts
-        gong_attempts += 1
-        raise AssertionError("unvalidated GONG runtime fetch must remain unreachable")
-
-    monkeypatch.setattr(
-        provider,
-        "_fetch_gong_synoptic",
-        forbidden_gong_fetch,
-        raising=False,
-    )
+    monkeypatch.setattr(GongArchiveProvider, "acquire", forbidden_gong_fetch)
+    monkeypatch.setattr(provider, "_request_bounded_http_payload", forbidden_gong_fetch)
 
     snapshot = provider._fetch_snapshot(2_459_291.4394237916)
 
-    assert gong_attempts == 0
     assert snapshot["gong_synoptic"] is None
     expected_status = {
         "product": "zqs",

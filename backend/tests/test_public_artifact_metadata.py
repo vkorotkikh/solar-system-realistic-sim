@@ -113,7 +113,7 @@ def test_public_health_retains_validated_provenance_without_installation_path(ow
     public_artifact(public_initial["path"], owned.initial.name)
 
 
-def test_public_missing_health_fixture_path_is_logical(owned, monkeypatch):
+def test_public_missing_health_fixture_keeps_logical_path_and_redacts_error(owned, monkeypatch):
     missing = owned.private / "missing-initial-conditions.json"
     engine = REBOUNDEngine(initial_conditions_path=missing)
     monkeypatch.setattr(server, "REBOUNDEngine", lambda: engine)
@@ -122,16 +122,6 @@ def test_public_missing_health_fixture_path_is_logical(owned, monkeypatch):
     status = response.json()["engines"]["rebound"]
     assert status["available"] is False and status["initial_conditions"]["available"] is False
     public_artifact(status["initial_conditions"]["path"], missing.name)
-
-
-def test_public_missing_health_fixture_error_does_not_echo_private_path(owned, monkeypatch):
-    missing = owned.private / "missing-initial-conditions.json"
-    engine = REBOUNDEngine(initial_conditions_path=missing)
-    monkeypatch.setattr(server, "REBOUNDEngine", lambda: engine)
-    response = owned.client.get("/health")
-    assert response.status_code == 200, response.text
-    status = response.json()["engines"]["rebound"]
-    assert status["available"] is False
     assert isinstance(status["error"], str) and status["error"]
     assert str(owned.private) not in status["error"]
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from concurrent.futures import Future
 import gc
-import importlib.util
 import json
 import logging
 import os
@@ -48,10 +47,6 @@ def _pid_exists(pid: int) -> bool:
     except ProcessLookupError:
         return False
     return True
-
-
-def test_supervisor_module_exists() -> None:
-    assert importlib.util.find_spec("sim.process_supervisor") is not None
 
 
 def test_worker_and_queue_limits_have_compile_time_ceilings() -> None:

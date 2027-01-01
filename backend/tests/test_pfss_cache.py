@@ -316,12 +316,13 @@ def test_cache_rejects_nonfinite_or_nonpositive_inflight_wait(
         ("n_lines", float("nan")),
         ("lmax", 0),
         ("lmax", 9.5),
+        ("snapshot", object()),
         ("gong_timeout_s", 0.0),
         ("gong_timeout_s", float("inf")),
     ],
 )
 def test_invalid_request_commits_nothing(
-    monkeypatch: pytest.MonkeyPatch, field: str, value: float | int
+    monkeypatch: pytest.MonkeyPatch, field: str, value: object
 ) -> None:
     cache, calls = _recording_cache(monkeypatch)
     with pytest.raises(ValueError):

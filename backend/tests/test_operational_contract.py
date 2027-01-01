@@ -250,6 +250,9 @@ def test_detached_worker_exception_is_observed_without_early_permit_release(deta
     with caplog.at_level(logging.WARNING):
         asyncio.run(exercise())
     assert SECRET not in caplog.text
+    events = [json.loads(record.message) for record in caplog.records if record.name == "solar.operational"]
+    assert any(event["event"] == "detached_worker_failed" and event["exception_type"] == "RuntimeError"
+               for event in events)
 
 
 @pytest.mark.parametrize("failure_site", ["step", "get_state", "get_orbital_elements"])
