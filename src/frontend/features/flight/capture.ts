@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { brakingWarning } from './autoTurn';
 import type { Command, GuidanceInput } from './guidance';
 
 /** Target closure speed with room to brake at 40% of cruise acceleration. */
@@ -87,9 +88,11 @@ export function capture(input: GuidanceInput, entryAltitude = Infinity): Command
     const alongBow = input.bow.dot(sensitivity);
     if (margin >= 0 && alongBow < 0) limit = Math.min(limit, floor / alongBow);
   }
+  const magnitude = thrust.length();
+  const direction = magnitude ? thrust.divideScalar(magnitude) : input.bow.clone();
   return {
     phase: distance < radius * .1 ? 'Circularizing' : 'Orbit capture',
-    acceleration: Math.min(limit, thrust.length()),
-    direction: thrust.lengthSq() ? thrust.normalize() : input.bow.clone(),
+    acceleration: Math.min(limit, magnitude),
+    direction, warning: brakingWarning(input, direction, position, velocity),
   };
 }

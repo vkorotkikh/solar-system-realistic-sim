@@ -197,14 +197,55 @@ test('board, walk in free fall and under thrust, and cycle the rear hangar', asy
   });
   await page.goto('/?flight=arsia&aboard=stack');
   const hud = (id: string) => page.locator('#aboard-' + id);
-  const view = (name: string) => page.locator('button[data-view="' + name + '"]').click();
+  const views = page.getByRole('navigation', { name: 'Onboard views' });
+  const active = views.getByRole('button', { pressed: true });
+  const view = async (name: string) => {
+    await views.getByRole('button', { name, exact: true }).click();
+    await expect(active).toHaveText(name);
+  };
   const bay = (name: string) => page.locator('[data-bay="' + name + '"]');
   await expect(hud('canvas')).toBeVisible({ timeout: 80_000 });
+  await expect(active).toHaveText('Deck stack');
+  await expect(hud('subtitle')).toHaveText('32 decks · 2,040 crew');
+  await expect(hud('footprint')).toHaveText('56 m across flats · 9 m corner setbacks');
   await expect(hud('deck').locator('option')).toHaveCount(32);
+  await hud('deck').selectOption('17');
+  await expect(hud('stack-plan')).toHaveText('Open D17 plan');
+  await hud('up').click();
+  await expect(hud('stack-plan')).toHaveText('Open D16 plan');
+  await hud('stack-plan').click();
+  await expect(active).toHaveText('Deck plan');
+  await expect(hud('deck')).toHaveValue('16');
+  await expect(hud('subtitle')).toHaveText('44.4 × 30 m hall · Armoured command');
+  await expect(hud('sectors').locator('button')).toHaveCount(1);
+  await expect(hud('entry')).toHaveText('Enter from lift B');
+  await hud('sectors').getByText('CIC · Tactical plot').click();
+  await expect(active).toHaveText('Walk');
+  await expect(hud('subtitle')).toContainText('Lift B landing');
+  await hud('canvas').focus();
+  await page.keyboard.down('w');
+  try {
+    await expect(hud('subtitle')).toContainText('CIC approach', { timeout: 12_000 });
+    // Follow the left rail until it opens onto the transverse landing.
+    await page.keyboard.down('a');
+    try {
+      await expect(hud('subtitle')).toContainText('CIC landing', { timeout: 45_000 });
+      await expect(hud('subtitle')).toContainText('Side catwalk', { timeout: 20_000 });
+    } finally {
+      await page.keyboard.up('a');
+    }
+    await expect(hud('subtitle')).toContainText('Lift A landing', { timeout: 60_000 });
+  } finally {
+    await page.keyboard.up('w');
+  }
+  await hud('frame').click();
+  await expect(hud('subtitle')).toContainText('Lift B landing');
   await hud('deck').selectOption('32');
-  await view('deck');
+  await view('Deck plan');
+  await expect(hud('footprint')).toContainText('56 m across flats');
   await expect(hud('sectors').locator('button')).toHaveCount(8);
   await hud('sectors').getByText('EVA suit lockers').click();
+  await expect(hud('subtitle')).toContainText('Cross-deck aisle');
   await expect(hud('rate')).toHaveValue('1');
   await expect(hud('contact')).toContainText('Floating');
   await hud('canvas').focus();
@@ -214,18 +255,138 @@ test('board, walk in free fall and under thrust, and cycle the rear hangar', asy
   await hud('thrust').click();
   await expect(hud('contact')).toContainText('On deck');
   await expect(hud('g')).toContainText('0.38');
-  await view('kite');
-  await expect(hud('levels').locator('button')).toHaveCount(10);
-  await expect(hud('kite-size')).toContainText('65 m long');
-  await hud('levels').getByText('Airlock and stores').click();
-  await expect(hud('subtitle')).toContainText('Airlock and stores');
+
+  await view('Kite');
+  const levels = hud('levels');
+  const selected = levels.getByRole('button', { pressed: true });
+  const section = hud('kite-section');
+  const camera = hud('kite-camera');
+  const profile = hud('profile');
+  const expectDeck = async (number: string, name: string) => {
+    await expect(selected).toContainText(name);
+    await expect(hud('subtitle')).toHaveText(number + ' · ' + name);
+    await expect(hud('kite-enter')).toBeEnabled();
+  };
+
+  // Sample the ship's silhouette before WebGL releases its drawing buffer.
+  // The grid, labels and controls are outside the transparent canvas.
+  const framing = () => hud('canvas').evaluate(async (source: HTMLCanvasElement) => {
+    await new Promise<number>(requestAnimationFrame);
+    const sample = document.createElement('canvas');
+    const size = 256;
+    sample.width = sample.height = size;
+    const ctx = sample.getContext('2d')!;
+    ctx.drawImage(source, 0, 0, size, size);
+    const { data } = ctx.getImageData(0, 0, size, size);
+    let left = size, right = -1, top = size, bottom = -1;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      if (data[4 * (y * size + x) + 3] < 128) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    const width = (right - left + 1) / size, height = (bottom - top + 1) / size;
+    return {
+      width, height, aspect: width * source.width / (height * source.height),
+      margin: Math.min(left, top, size - right - 1, size - bottom - 1),
+    };
+  });
+
+  await expect(levels.locator('button:enabled')).toHaveCount(10);
+  await expect(levels).toHaveAccessibleDescription(/ventral stairs.*D02–D10.*inclined ladder.*D01 pilot station/i);
+  const lengthM = 67.5;
+  await expect(hud('kite-dimensions')).toContainText(`${lengthM} m long · 24.2 m beam`);
+  await expect(hud('kite-pitch')).toHaveText('3.25 m pitch · 3.03 m clear');
+  await expect(hud('kite-size').getByRole('status')).toHaveCount(0);
+  await expect(section).toHaveAccessibleName('Kite cutaway view');
+  await expect(section.locator('option:checked')).toHaveText('Front elevation');
+  await expect(camera).toBeHidden();
+  const front = await framing();
+  expect(front.height).toBeGreaterThan(.65);
+  expect(front.margin).toBeGreaterThan(0);
+
+  await section.selectOption({ label: 'Deck detail' });
+  await expectDeck('D01', 'Pilot station');
+  await levels.getByText('Command bridge').click();
+  await expectDeck('D02', 'Command bridge');
+  await levels.getByText('Magazine and equipment').click();
+  await hud('frame').click();
+  await expect(section.locator('option:checked')).toHaveText('Deck detail');
+  await expectDeck('D08', 'Magazine and equipment');
+  const detail = await framing();
+  expect(detail.width).toBeGreaterThan(.55);
+  expect(detail.margin).toBeGreaterThan(0);
+
+  await section.selectOption({ label: 'Perspective' });
+  await levels.getByText('Airlock and armoury').click();
+  await expect(section.locator('option:checked')).toHaveText('Perspective');
+  await expectDeck('D03', 'Airlock and armoury');
+  await section.selectOption({ label: 'Front elevation' });
+  await levels.getByText('Medbay and lab').click();
+  await expectDeck('D04', 'Medbay and lab');
+  await levels.getByText('Galley and mess').click();
+  await expectDeck('D05', 'Galley and mess');
+  const cargo = levels.getByText('Cargo hold');
+  await cargo.click();
+  await expectDeck('D10', 'Cargo hold');
+  await cargo.click();
+  await expect(selected).toHaveCount(0);
+  await expect(hud('subtitle')).toHaveText('Corvette · 10 decks');
+
   await hud('cutaway').click();
   await expect(hud('cutaway')).toHaveText('Show cutaway');
-  await view('hangar');
+  await expect(section).toBeHidden();
+  await expect(profile).toBeVisible();
+  await expect(camera).toHaveAccessibleName('Kite exterior camera');
+  await expect(camera.locator('option')).toHaveCount(8);
+  for (const name of ['D03 · boarding lock', 'D10 · service lock', 'Drive · bell and truss']) {
+    await camera.selectOption({ label: name });
+    await hud('frame').click();
+    await expect(camera).toHaveValue(name);
+  }
+  await cargo.click();
+  await expect(camera).toBeHidden();
+  await expectDeck('D10', 'Cargo hold');
+  await expect(profile).toHaveAccessibleName('Side profile');
+  await profile.click();
+  await expect(profile).toHaveAttribute('aria-pressed', 'true');
+  await expect(camera).toBeVisible();
+  await expect(camera).toHaveValue('Side profile');
+  await expect(section).toBeHidden();
+  await expect(selected).toHaveCount(0);
+  await expect(hud('subtitle')).toHaveText('Side profile');
+  const side = await framing();
+  expect(side.height).toBeGreaterThan(.65);
+  expect(side.margin).toBeGreaterThan(0);
+  // The elevations span 24.2 m over the midship guns and 20.4 m over the aft pair.
+  expect(Math.abs(front.aspect * lengthM - 24.2)).toBeLessThan(1);
+  expect(Math.abs(side.aspect * lengthM - 20.4)).toBeLessThan(1);
+  // Stowing the aft pair narrows the profile. Check the rendered battery in both directions.
+  const pdc = hud('pdc');
+  await expect(pdc).toHaveAccessibleName('Stow PDCs');
+  await pdc.click();
+  await expect(pdc).toHaveAccessibleName('Deploy PDCs');
+  // The stowed rear mounts reach 8.85 m either side of the axis.
+  await expect.poll(async () => Math.abs((await framing()).aspect * lengthM - 17.7)).toBeLessThan(.8);
+  await pdc.click();
+  await expect.poll(async () => Math.abs((await framing()).aspect - side.aspect) * lengthM).toBeLessThan(.5);
+  await levels.getByText('Pilot station').click();
+  await expect(profile).toHaveAttribute('aria-pressed', 'false');
+  await expect(section).toBeVisible();
+  await expectDeck('D01', 'Pilot station');
+
+  await view('Rear hangar');
   await expect(hud('bay-size')).toContainText('72 m high · 12 service levels');
   await expect(hud('subtitle')).toContainText('38.25 × 63 m');
+  await expect(hud('inspect-airlock')).toBeHidden();
   await hud('catwalk').click();
-  await expect(hud('subtitle')).toContainText('Gallery 08');
+  await expect(hud('subtitle')).toContainText('Gallery 08 · Kite D03');
+  await hud('inspect-airlock').click();
+  await expect(active).toHaveText('Kite');
+  await expectDeck('D03', 'Airlock and armoury');
+  await view('Rear hangar');
+  await hud('catwalk').click();
   await expect(hud('catwalk')).toHaveAttribute('aria-pressed', 'true');
   await expect(bay('vent')).toBeDisabled();
   await expect(hud('thrust')).toBeDisabled();
@@ -241,6 +402,7 @@ test('board, walk in free fall and under thrust, and cycle the rear hangar', asy
   await expect(hud('range')).toBeHidden();
   await expect(hud('catwalk')).toBeDisabled();
   await expect(hud('catwalk')).toHaveAttribute('aria-pressed', 'false');
+  await expect(hud('inspect-airlock')).toBeHidden();
   await expect(bay('close')).toBeDisabled();
   await expect(hud('thrust')).toBeDisabled();
   await expect(bay('launch')).toBeEnabled();

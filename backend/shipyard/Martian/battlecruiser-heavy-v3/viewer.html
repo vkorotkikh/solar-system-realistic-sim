@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hyperion • Heavy V3 • Martian battlecruiser</title>
 <style>
+/*STYLE*/
 :root{color-scheme:dark;--ember:#ff8049;--text:#edf0f1;--muted:#a3b2bf;--line:#303942;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
 body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#090e14;color:var(--text);font:14px/1.5 system-ui,sans-serif;overflow:hidden}
@@ -66,6 +67,9 @@ footer{border-top:1px solid var(--line);gap:30px;padding-block:17px}
 #pilot{gap:4px;flex-wrap:wrap}
 #pilot button{font:13px var(--mono);padding:9px 12px;border-color:var(--line)}
 #pilot button[aria-pressed=true]{color:#ffd5bf;border-color:#9c5336;background:#31221c}
+#kite-pdc{font-size:13px;padding:6px 9px}
+#kite-data h2{font-size:17px}
+#kite-access{font-size:13px}
 dl{display:flex;gap:3vw;margin:0}
 dd{font:20px/1.4 var(--mono);margin:2px 0 0;white-space:nowrap}
 #gravity{color:var(--ember)}
@@ -187,12 +191,17 @@ nav button{font-size:12px}
 @media(min-width:461px) and (max-width:860px) and (max-height:480px){
   header,footer{padding-block:5px;gap:5px}
   .brand small,#drive{display:none}
+  #decks{width:min(280px,48vw);left:2vw;top:50%;bottom:auto;transform:translateY(-50%);padding:6px 9px;max-height:calc(100% - 12px);overflow:auto}
+  #decks .row{gap:3px}
+  #decks button{padding:3px 6px;font-size:12px}
+  #decks #drawing{position:static;margin-top:4px;padding:3px 6px}
   #bay{display:flex;align-items:center;gap:6px;bottom:8px}
   #bay-state{width:min(210px,32vw);margin-bottom:0} #bay button{white-space:nowrap}
   #pilot button{font-size:12px;padding:7px 8px}
-  #ship-data dl{width:auto}
-  #ship-data dt{font-size:10px}
-  #ship-data dd{font-size:15px}
+  #kite-data{flex-wrap:nowrap}
+  footer dl{width:auto}
+  footer dt{font-size:10px}
+  footer dd{font-size:15px}
 }
 @media(min-width:461px) and (max-width:639px) and (max-height:480px){
   #bay{gap:3px} #bay button{padding:4px} #pilot button{padding:6px 4px;font-size:11px}
@@ -210,10 +219,48 @@ nav button{font-size:12px}
   .brand small{display:none}
   .tools a{padding:6px;font-size:12px}
 }
+@media(min-width:861px){
+  #viewport .kite-tools{left:auto;right:3.1vw;transform:none}
+  #viewport:has(.kite-markup.is-drawing) .hint{display:none}
+}
 @media(max-width:860px){
-  #bay{bottom:8px}
+  #bay,#kite{bottom:8px}
+  #kite-data{gap:6px}
+  #kite-pdc{font-size:12px;padding:5px 7px}
+  #kite-data h2{font-size:15px}
+  #kite-access{font-size:12px}
+  #viewport .kite-tools{bottom:calc(var(--kite-controls) + 6px)}
+  #viewport:has(#kite.beside) .kite-tools{left:4vw;transform:none}
+  #viewport:has(#kite:not([hidden])) #views{max-width:92%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:thin}
+  #viewport:has(#kite:not([hidden])) #views button{width:auto;flex:none;padding:5px 7px;white-space:nowrap}
+  #viewport:has(#kite:not([hidden])) #picked{top:56px}
+  #kite{display:flex;gap:5px;align-items:center;max-width:92%}
+  #kite select{min-width:0;width:auto}
+  #kite a{display:block;font-size:12px;padding:5px 7px}
+  #section{white-space:nowrap}
   #bay:not([hidden])~.locator{display:none}
   #bay-state{min-height:24px}
+}
+@media(max-width:560px),(max-width:730px) and (max-height:480px){
+  #kite{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #kite select{max-width:none}
+  #section{grid-area:1/2}
+  #kite a{text-align:center}
+}
+@media(max-width:375px){
+  body:has(#kite:not([hidden])) .brand svg{display:none}
+}
+@media(max-height:480px){
+  body:has(#kite:not([hidden])) header{padding-block:4px;gap:4px}
+  body:has(#kite:not([hidden])) nav{order:0;flex:1}
+  #viewport:has(#kite:not([hidden])) .hint{display:none}
+  #kite strong,#kite p{display:none}
+  #kite-data{padding-block:5px}
+}
+@media(max-width:860px) and (max-height:480px){
+  body:has(#kite:not([hidden])) .brand{display:none}
+  #viewport .is-drawing .kite-tools button span,
+  #viewport .is-drawing .kite-aspect::before{display:none}
 }
 @media(max-width:860px) and (max-height:700px){
   #viewport:has(#bay:not([hidden])) #views{width:92%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:thin}
@@ -300,8 +347,13 @@ nav button{font-size:12px}
   </section>
   <section class="bay" id="kite" hidden>
     <strong>Kite · Martian corvette</strong>
-    <p>65 m · 10 decks · 3.25 m floor spacing</p>
-    <select id="kite-stop" aria-label="Preview central lift at deck"><option value="">All decks</option></select>
+    <p id="kite-size"></p>
+    <select id="kite-camera" aria-label="Kite camera">
+      <option value="front">Front elevation</option>
+      <option value="side">Side profile</option>
+      <option value="orbit">Perspective</option>
+    </select>
+    <select id="kite-stop" aria-label="Highlight Kite deck" aria-describedby="kite-access"><option value="">All decks</option></select>
     <button id="section">Show hull</button>
     <a href="views/kite.png" target="_blank" rel="noopener">Deck key ↗</a>
   </section>
@@ -372,7 +424,10 @@ nav button{font-size:12px}
   </dl>
 </footer>
 <footer id="kite-data" hidden>
-  <div><h2>Kite · Martian corvette</h2><p>Select a deck to position the central lift.</p></div>
+  <div>
+    <h2>Kite · <span id="kite-view" role="status"></span> <button id="kite-pdc" aria-pressed="true">Stow PDCs</button></h2>
+    <p id="kite-access">The ventral stairs connect D02–D10. Climb the inclined ladder from the D02 bridge to the D01 pilot station.</p>
+  </div>
   <dl>
     <div><dt>Length</dt><dd id="kite-length"></dd></div>
     <div><dt>Beam</dt><dd id="kite-beam"></dd></div>

@@ -76,11 +76,12 @@ function platedDrive(scene: Group) {
   return { ion: finish('ion'), release: vi.spyOn(plate.normalMap!, 'dispose') };
 }
 
+const kiteFile = 'battlecruiser-heavy-v3/models/kite-corvette.glb';
 const otherHulls = [
   { vehicle: pavonis, file: pavonisFile, glareScale: 1 },
   { vehicle: ascraeus, file: 'battlecruiser-precursor/ascraeus.glb', glareScale: 1 },
   { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 9.275 / 18 },
-  { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
+  { vehicle: kite, file: kiteFile, glareScale: 4.45 / 18 },
 ];
 
 async function assistedView(file: string, vehicle = arsia, burn = { demand: .5, yaw: .6, pitch: .23 }) {
@@ -235,8 +236,33 @@ it('switches Hyperion from assisted main engines to the canted brakes only after
   view.dispose();
 });
 
+it('keeps both Kite PDC banks stowed when leaving the pilot view', async () => {
+  const { model, view, flight, mars } = await assistedView(kiteFile, kite);
+  const shutters = () => {
+    const values: number[] = [];
+    model.scene.traverseVisible(part => {
+      if (part instanceof Mesh && part.morphTargetDictionary?.pdcShutters !== undefined) {
+        values.push(part.morphTargetInfluences![part.morphTargetDictionary.pdcShutters]);
+      }
+    });
+    return values;
+  };
+  expect(model.scene.getObjectByName('Ten_pressure_decks')!.visible).toBe(false);
+  expect(shutters()).toEqual([0, 0]);
+  view.select('pilot', flight);
+  view.setDefence(0);
+  view.select('ship', flight);
+  view.update(flight, mars);
+  expect(shutters()).toEqual([1, 1]);
+  view.setDefence(1);
+  expect(shutters()).toEqual([0, 0]);
+  view.dispose();
+});
+
 it.each(otherHulls)('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
   const model = await exportedModel(file);
+  // Record Kite's landing plane in glTF coordinates before rotating and scaling for flight.
+  const feet = vehicle === kite ? new Box3().setFromObject(model.scene, true).min.y : 0;
   const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();
   mars.position.set(1.42, -.52, .03);
@@ -292,7 +318,7 @@ it.each(otherHulls)('frames $vehicle.name and aligns active plumes with the expo
   for (let i = 0; i < engines; i++) {
     // Kite is exported about its midpoint. Its bell ends 1.11 m above the feet.
     const mouth = vehicle === kite
-      ? model.scene.getObjectByName('Kite')!.localToWorld(new Vector3(0, 0, -31.39))
+      ? model.scene.getObjectByName('Kite')!.localToWorld(new Vector3(0, 0, feet + 1.11))
       : model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
     const plume = jets.children[2 * i] as Mesh;
     const beam = plume.getWorldPosition(new Vector3());

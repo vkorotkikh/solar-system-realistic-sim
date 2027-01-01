@@ -8,7 +8,8 @@ import { arsia, pavonis } from './vehicles';
 
 const { mass, com } = massProperties(arsia.propellantKg, KITE.massKg, 0, true);
 const g = mass * arsia.standardGravity;
-const { axialFraction, mountsM } = arsia.brakes!;
+const { axialFraction, mountsM, projectedCantDeg } = arsia.brakes!;
+const slope = Math.tan(projectedCantDeg * Math.PI / 180);
 const yaw = new Vector3(0, 1, 0);
 const roll = new Vector3(0, 0, 1);
 const make = (net: number, gross = 15, centre = com) =>
@@ -16,7 +17,7 @@ const make = (net: number, gross = 15, centre = com) =>
 const ordinary = (net: number, centre = com) => createDriveMixer(arsia, centre, net * g, false, mass)!;
 
 // Rebuild the actual force and moment about the loaded COM from nozzle
-// output, using the 10° projected cant of the shoulder exits.
+// output, using the projected cant of the shoulder exits.
 function verify(mixer: DriveMixer, request: Vector3, centre: Vector3, grossG: number) {
   const result = mixer.allocate(request);
   const brakeN = result.brakeThrustN ?? 0;
@@ -37,7 +38,7 @@ function verify(mixer: DriveMixer, request: Vector3, centre: Vector3, grossG: nu
     const split = result.brakeFractions!;
     expect(split.reduce((a, b) => a + b)).toBeCloseTo(1, 12);
     expect(Math.min(...split)).toBeGreaterThanOrEqual(0);
-    const cant = -Math.tan(10 * Math.PI / 180);
+    const cant = -slope;
     mountsM.forEach(([x, y, z], i) => {
       const jet = new Vector3(Math.sign(x) * cant, Math.sign(y) * cant, -1).setLength(split[i] * brakeN);
       add(new Vector3(x, y, z), jet, g / axialFraction / mountsM.length);
@@ -69,12 +70,14 @@ it('improves saturated 5 g yaw with 6 g main and 1 g symmetric braking, preservi
 it('uses only the increment required for the requested torque, including cant and off-centre roll', () => {
   const centre = new Vector3(1, -2, 166);
   const mixer = make(5, 15, centre);
-  const arm = 44 / Math.SQRT2 - (283.25 - centre.z) * Math.tan(10 * Math.PI / 180);
-  const target = ordinary(5, centre).capacity(yaw) + .2 * g * (49.5 + arm);
+  // A canted brake changes its yaw sign when the COM crosses the jet axis.
+  const [x, , z] = mountsM[0];
+  const arm = x - (z - centre.z) * slope;
+  const target = ordinary(5, centre).capacity(yaw) + .2 * g * (49.5 + Math.abs(arm));
   const burn = verify(mixer, new Vector3(0, target, -g), centre, 15);
   expect(burn.torque.y).toBe(target);
   expect(burn.brakeThrustN! * axialFraction / g).toBeCloseTo(.2, 12);
-  expect(burn.lateral.x / g).toBeCloseTo(-.2 * Math.tan(10 * Math.PI / 180), 12);
+  expect(burn.lateral.x / g).toBeCloseTo(-.2 * Math.sign(arm) * slope, 12);
   expect(Math.abs(burn.torque.z)).toBeGreaterThan(0);
 });
 
@@ -82,7 +85,7 @@ it('stops at the gross nozzle force limit before the shoulder rating', () => {
   const mixer = make(5, 5.5);
   const burn = verify(mixer, yaw.clone().multiplyScalar(1e14), com, 5.5);
   expect(burn.brakeThrustN! / g).toBeCloseTo(.5 / (1 + axialFraction), 12);
-  expect(burn.lateral.x).toBeLessThan(0);
+  expect(burn.lateral.x).toBeGreaterThan(0);
 });
 
 it('keeps 9 g wet yaw on the saturated mains while allowing a useful oblique correction', () => {

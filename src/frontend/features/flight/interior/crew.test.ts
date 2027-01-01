@@ -131,18 +131,53 @@ describe('movement on a deck', () => {
     expect(crew.velocity.length()).toBeCloseTo(0);
   });
 
-  it('lets a drifting body slide into the corners along all eight hull flats', () => {
+  it('stops high-speed drifts at each long and short hull flat while preserving the slide', () => {
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4;
       const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0);
       const tangent = new Vector3(-normal.y, normal.x, 0);
+      const radius = i % 2 ? 47 / Math.SQRT2 : 28;
+      const offset = i % 2 ? 4 : 16;
       const crew = new Crew([], i);
-      crew.position.addScaledVector(tangent, 7);
-      crew.velocity.copy(normal).multiplyScalar(30).add(tangent);
+      crew.position.addScaledVector(tangent, offset);
+      crew.velocity.copy(normal).multiplyScalar(80).add(tangent);
       crew.step(1, zero, coast);
-      expect(crew.position.dot(normal)).toBeCloseTo(21.95 - .25);
-      expect(crew.position.dot(tangent)).toBeCloseTo(8);
+      expect(crew.position.dot(normal)).toBeCloseTo(radius - .05 - .25);
+      expect(crew.position.dot(tangent)).toBeCloseTo(offset + 1);
       expect(crew.velocity.distanceTo(tangent)).toBeCloseTo(0);
+    }
+  });
+
+  it('slides from each end of the 38 m walls onto the adjoining bevel', () => {
+    // Offset both wall planes by the body radius and the 5 cm hull margin.
+    const limit = 28 - .25 - .05;
+    const end = 47 - (.25 + .05) * Math.SQRT2 - limit;
+    for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+      const angle = i * Math.PI / 2;
+      const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+      const along = new Vector3(-normal.y * side, normal.x * side, 0);
+      const crew = new Crew([]);
+      // Hit the long wall at .25 s and reach the bevel at .5 s.
+      crew.position.copy(normal).multiplyScalar(limit - .5).addScaledVector(along, end - 1).setZ(1.65);
+      crew.velocity.copy(normal).multiplyScalar(2).addScaledVector(along, 2);
+      crew.step(.5, zero, coast);
+      expect(crew.position.dot(normal)).toBeCloseTo(limit);
+      expect(crew.position.dot(along)).toBeCloseTo(end);
+      crew.step(.5, zero, coast);
+      expect(crew.position.dot(normal)).toBeCloseTo(limit - .5);
+      expect(crew.position.dot(along)).toBeCloseTo(end + .5);
+      expect(crew.velocity.dot(normal)).toBeCloseTo(-1);
+      expect(crew.velocity.dot(along)).toBeCloseTo(1);
+    }
+  });
+
+  it('keeps explicit circular and unbounded decks independent of the Hyperion hull', () => {
+    for (const radius of [10, Infinity]) {
+      const crew = new Crew([], 0, { radius });
+      crew.position.set(0, 0, 1.65);
+      crew.velocity.set(24, 32, 0);
+      crew.step(1, zero, coast);
+      expect(Math.hypot(crew.position.x, crew.position.y)).toBeCloseTo(Math.min(radius - .25, 40));
     }
   });
 });

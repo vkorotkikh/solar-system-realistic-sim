@@ -17,6 +17,23 @@ describe('Hyperion ventral bay', () => {
     expect(depth(0, 1, 0)).toBeCloseTo(37.7 * 1.125, 3);
   });
 
+  it('meets the twelve yard gallery edges and opens the rail only at the boarding level', () => {
+    const bay = createHangar();
+    bay.root.updateMatrixWorld();
+    const wall = bay.root.getObjectByName('Maintenance bulkhead')!;
+    const towardWall = new Vector3(0, 1, 0);
+    for (let i = 0; i < 12; i++) {
+      const z = -33 + 6 * i;
+      const edge = new Raycaster(new Vector3(0, 36, z - .25), towardWall).intersectObject(wall)[0];
+      expect(edge.point.y).toBeCloseTo(37.6, 4);
+      for (const h of [.59, 1.16]) {
+        const rail = new Raycaster(new Vector3(0, 36, z + h), towardWall, 0, 2);
+        expect(rail.intersectObject(wall).length > 0).toBe(z !== AIRLOCK.floor);
+      }
+    }
+    expect(bay.root.getObjectByName('Boarding bridge')!.position.y).toBeCloseTo(37.6, 4);
+  });
+
   it('connects gallery 08 to the airlock and retracts the bridge behind the berth', () => {
     const bay = createHangar();
     const bridge = bay.root.getObjectByName('Boarding bridge')!;
@@ -61,6 +78,31 @@ describe('Hyperion ventral bay', () => {
     }
   });
 
+  it('moves the white alignment strips with the doors while both thresholds stay lit', () => {
+    const bay = createHangar();
+    const fromOutside = (x: number, z: number) =>
+      new Raycaster(new Vector3(x, -52, z), new Vector3(0, 1, 0), 0, 9.9);
+    // Measured light centres on the yard model relative to station 147.5.
+    for (const fraction of [0, .5, 1]) {
+      bay.setState(fraction, fraction);
+      bay.root.updateMatrixWorld();
+      for (const side of [-1, 1]) {
+        // The fully retracted strips pass behind the jamb.
+        const leaf = bay.root.getObjectByName(side < 0 ? 'Door 1' : 'Door 2')!;
+        for (const z of [-18.35, -16.07, -13.79, -11.51, 15.82, 18.1, 20.41, 22.54]) {
+          const x = side * (1.49 * 1.125 + 19.125 * fraction);
+          expect(fromOutside(x, z).intersectObject(leaf)[0].object.name).toBe(leaf.name + ' lights');
+        }
+        for (let i = 0; i < 4; i++) {
+          const x = side * (2.47 + i * 1.18) * 1.125;
+          for (const z of [-32.87, 32.88]) {
+            expect(fromOutside(x, z).intersectObject(bay.root)[0].object.name).toBe('Threshold lights');
+          }
+        }
+      }
+    }
+  });
+
   it('leaves the full 38.25 m by 63 m ventral aperture clear between the jambs', () => {
     const bay = createHangar();
     bay.setState(1, 1);
@@ -102,7 +144,7 @@ describe('Hyperion ventral bay', () => {
       for (const z of PAD_Z) {
         const face = new Raycaster(new Vector3(0, 0, z), new Vector3(side, 0, 0));
         expect(face.intersectObject(bay.root)[0].distance).toBeCloseTo(KITE.padOffsetM);
-        const centre = new Vector3(side * (KITE.padOffsetM - .2), 0, z);
+        const centre = new Vector3(side * (KITE.padOffsetM - (z < 0 ? .08 : .2)), 0, z);
         for (const axis of [new Vector3(0, 1, 0), new Vector3(0, 0, 1)]) {
           for (const sign of [-1, 1]) {
             // Look out from the pad and back in from beyond it. The steel
@@ -112,6 +154,17 @@ describe('Hyperion ventral bay', () => {
             const outside = centre.clone().addScaledVector(outward, 2);
             const pad = new Raycaster(outside, outward.clone().negate()).intersectObject(kite.root)[0];
             expect(lip.point.distanceTo(pad.point)).toBeLessThan(1e-5);
+
+            // Check the inside of the jaw and its outer edge against the
+            // plating, including the lip just forward of the cargo hatch.
+            for (const offset of [1.4, 1.66]) {
+              const point = outward.clone().multiplyScalar(offset);
+              point.z += z;
+              const jaw = new Raycaster(point, new Vector3(side, 0, 0)).intersectObject(bay.root)[0];
+              point.x = side * 15;
+              const hull = new Raycaster(point, new Vector3(-side, 0, 0)).intersectObject(kite.root)[0];
+              expect(jaw.distance - side * hull.point.x).toBeGreaterThan(.02);
+            }
           }
         }
       }
@@ -136,12 +189,14 @@ describe('Hyperion ventral bay', () => {
       }
     });
     const clearance = .5;
-    // Every rotation about X stays inside this cylinder. After the turn
-    // the old Y extent becomes Z and the old -Z end trails the bow.
+    // Pitch stays inside a cylinder about X. During departure towards -Y
+    // any point still aft of the pivot (+Y) moves closer to that axis.
+    // The cylinder covers it until it crosses Y = 0. Only the forward
+    // half needs a straight passage, with the old Y extent now along Z.
     const hull = new Box3().setFromObject(kite.root, true).expandByScalar(clearance);
     const passage = new Box3(
       new Vector3(hull.min.x, -Infinity, hull.min.y),
-      new Vector3(hull.max.x, -hull.min.z, hull.max.y),
+      new Vector3(hull.max.x, clearance, hull.max.y),
     );
     const triangle = new Box3();
     bay.root.traverse(o => {

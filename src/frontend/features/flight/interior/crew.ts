@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { faceRadius } from './pressure';
 import { GOLIATH, MIN_DECK_LOAD, type SuitPhysics } from './suitPhysics';
 
 /** Solid from minZ (default floor) to maxZ (default ceiling). hx and hy are local half extents. */
@@ -27,9 +28,11 @@ const EYE_HEIGHT = 1.65;
 const HEAD_CLEARANCE = .2;
 const CONTACT_EPSILON = 1e-9;
 const BODY_RADIUS = .25;
-const DECK_LIMIT = 21.95;
-const HULL_NORMALS = Array.from({ length: 8 }, (_, i) =>
-  new Vector3(Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0));
+// Keep the same 5 cm backup clearance on the long walls and the short bevels.
+const HULL_PLANES = Array.from({ length: 8 }, (_, i) => ({
+  normal: new Vector3(Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0),
+  limit: faceRadius(i) - .05,
+}));
 const WALK_SPEED = 2.5;
 const RAIL_SPEED = 2;
 const JUMP_SPEED = 2.6;
@@ -209,9 +212,8 @@ export class Crew {
         contact = true;
       }
       if (this.deckRadius === undefined) {
-        // The backup boundary follows the eight flats, including the corner aisles.
-        for (const normal of HULL_NORMALS) {
-          const overlap = p.dot(normal) - (DECK_LIMIT - radius);
+        for (const { normal, limit } of HULL_PLANES) {
+          const overlap = p.dot(normal) - (limit - radius);
           if (overlap > 0) {
             this.push(-normal.x, -normal.y, overlap);
             contact = true;

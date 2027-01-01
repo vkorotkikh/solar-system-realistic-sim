@@ -44,7 +44,10 @@ describe('Hyperion rigid-body attitude', () => {
     let propellant = 0;
     let peak = 0;
     let last = Math.PI;
-    for (let t = .5; t <= 215; t += .5) {
+    const alpha = 10e6 * ship.rcs.pitchArmM / wet.elements[0];
+    // Allow 25% beyond the ideal accelerate-then-brake time for the controller to settle.
+    const idealTurn = 2 * Math.sqrt(Math.PI / alpha);
+    for (let t = .5; t <= 1.25 * idealTurn; t += .5) {
       a.step(.5, target, wet);
       peak = Math.max(peak, a.omega.length());
       propellant += a.rcsFlow * .5;
@@ -57,7 +60,6 @@ describe('Hyperion rigid-body attitude', () => {
     // The reversal is about body X. Accelerating to peak rate and braking
     // with opposed jets costs 4 Ixx ω / (arm × exhaust speed).
     // At the scheduled braking point, π ≈ ω²/α + 4ω (four-second margin).
-    const alpha = 10e6 * ship.rcs.pitchArmM / wet.elements[0];
     const expectedPeak = Math.sqrt(4 * alpha ** 2 + Math.PI * alpha) - 2 * alpha;
     expect(peak).toBeCloseTo(expectedPeak, 4);
     const impulsePropellant = 4 * wet.elements[0] * peak / (ship.rcs.pitchArmM * impulsePerKg);

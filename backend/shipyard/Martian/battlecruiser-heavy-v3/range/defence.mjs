@@ -62,7 +62,8 @@ export class DefenceDrill {
       this.threats.push(track('missile', site.point.clone().addScaledVector(home, 520), site.point, 9, body, site));
     }
     if (scenario !== 'missile') {
-      this.threats.push(track('skiff', new Vector3(230, -105, 750), new Vector3(-220, -14, 630), 14, body));
+      // Cross the sightline from the starboard shoulder past the moving rail.
+      this.threats.push(track('skiff', new Vector3(200, -130, 750), new Vector3(-220, -14, 630), 14, body));
     }
     return true;
   }

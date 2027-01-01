@@ -38,10 +38,10 @@ export function bowLights({box, lamp}) {
     // Break at the chamfers. Follow the 1:4 taper down both sides of the
     // launch cell surround and the opposite taper on the recovery sill.
     const brow = [0, .283, 1], sill = [0, -.35, 1];
-    const top = panel([s*10.45, 35.97, 538.94], beam, brow);
+    const top = panel([s*10.45, 42.54, 537.09], beam, brow);
     slit(top, 0, 4.14, .54);
     slit(top, -s*3.7, 1, .48, 'warm');
-    slit(panel([s*15.33, 31.5, 540.20], [-s*.25, 1, -.283], brow), 0, 4.16, .54);
+    slit(panel([s*16.54, 36.9, 538.68], [-s*.25, 1, -.283], brow), 0, 4.16, .54);
     slit(panel([s*9.24, -28.58, 488.08], beam, sill), 0, 3.45, .45);
     slit(panel([s*14.46, -24.5, 489.51], [s*.25, 1, .35], sill), 0, 3.08, .45);
 
@@ -63,7 +63,7 @@ export function bowLights({box, lamp}) {
     slit(guard, 4.5, 1.34, .46);
     slit(panel([s*21.589, 5.46, 512], forward, [s, 0, 0]), 0, 4.48, .51);
     slit(panel([s*9.1, 4.68, 541.12], beam, down), 0, 4.52, .43);
-    const roof = panel([s*11.05, 37.938, 506], [0, -.03085, 1], [0, 1, .03085]);
+    const roof = panel([s*11.05, 43.875, 506], forward, [0, 1, 0]);
     slit(roof, 0, 3.94, .52);
     slit(roof, -4.06, 1.21, .52);
   }

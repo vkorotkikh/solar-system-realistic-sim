@@ -7,9 +7,9 @@ import { buildScirocco } from './pilotHoloScirocco';
 
 type Tone = 'hull' | 'detail' | 'armor' | 'inset' | 'glass' | 'drive';
 export type Station = [z: number, halfBeam: number, halfHeight: number, x?: number, y?: number];
-type Model = { points: Vector3[]; faces: { indices: number[]; tone: Tone }[] };
+type Model = { points: Vector3[]; stowed: Vector3[]; faces: { indices: number[]; tone: Tone }[] };
 export type HoloBuilder = {
-  point(x: number, y: number, z: number): number;
+  point(x: number, y: number, z: number, stowedXY?: [number, number]): number;
   shell(tone: Tone, rings: number[][], aft?: Tone): void;
   loft(tone: Tone, stations: Station[], section?: typeof chine, aft?: Tone): void;
   flat: typeof flat;
@@ -42,7 +42,14 @@ export function pilotHoloModel(vehicle: FlightVehicle): Model {
   const { lengthM } = vehicle;
   const points: Vector3[] = [];
   const faces: Model['faces'] = [];
-  const point = (x: number, y: number, z: number) => points.push(new Vector3(x, y, z - lengthM / 2)) - 1;
+  // Only moving fittings supply a second position. Keep these sparse so fixed
+  // hulls and the rest of Kite share a single set of points and faces.
+  const stowed: Vector3[] = [];
+  const point: HoloBuilder['point'] = (x, y, z, stowedXY) => {
+    const i = points.push(new Vector3(x, y, z - lengthM / 2)) - 1;
+    if (stowedXY) stowed[i] = new Vector3(...stowedXY, z - lengthM / 2);
+    return i;
+  };
 
   // Connect stern-to-bow sections with outward-facing panels and close both ends.
   function shell(tone: Tone, rings: number[][], aft = tone) {
@@ -63,7 +70,7 @@ export function pilotHoloModel(vehicle: FlightVehicle): Model {
   }
 
   builders[vehicle.id](vehicle, { point, shell, loft, flat, rim });
-  const model = { points, faces };
+  const model = { points, stowed, faces };
   models.set(vehicle, model);
   return model;
 }

@@ -17,6 +17,17 @@ function clears(body: NavBody, offset: Vector3, velocity: Vector3, radius = body
   return offset.clone().cross(velocity).lengthSq() > radius ** 2 * speedAtRadiusSq;
 }
 
+/** Check the remaining turn and a full-power stop in the planet's frame. */
+export function brakingWarning(input: GuidanceInput, direction: Vector3, offset: Vector3, velocity: Vector3) {
+  const range = offset.length();
+  const closing = -velocity.dot(offset) / range;
+  if (closing <= 0) return;
+  const stop = closing * (slewSeconds(input, direction) + closing / (2 * input.maxAccel));
+  if (stop >= range - input.target.radius && !clears(input.target, offset, velocity)) {
+    return 'Impact risk during turn and braking';
+  }
+}
+
 /** One braking manoeuvre in the selected planet's frame. Close to the
  * planet retain orbital motion in the existing plane. No transfer to the
  * specified radius or plane is attempted here. */
@@ -33,9 +44,8 @@ export function autoTurn(input: GuidanceInput, level = false): Command {
   const radial = offset.clone().normalize();
   const closing = -velocity.dot(radial);
   const transverse = velocity.clone().addScaledVector(radial, closing);
-  const safe = clears(target, offset, velocity);
   const orbitError = Math.hypot(closing, transverse.length() - circular);
-  if (safe && orbitError < .02 * circular) {
+  if (orbitError < .02 * circular && clears(target, offset, velocity)) {
     // A fleeting match outside the planet's Hill sphere is not an orbit.
     const sun = input.bodies.find(b => b.name === 'Sun');
     if (!sun || range < target.centre.distanceTo(sun.centre) * Math.cbrt(target.mu / (3 * sun.mu))) {
@@ -77,9 +87,7 @@ export function autoTurn(input: GuidanceInput, level = false): Command {
     }
   }
 
-  const slew = slewSeconds(input, direction);
-  const risk = !safe && closing > 0 && closing * (slew + closing / (2 * maxAccel)) >= range - target.radius;
-  const warning = risk ? 'Impact risk during turn and braking' : undefined;
+  const warning = brakingWarning(input, direction, offset, velocity);
   // Wait for actual alignment, even if inertia delayed the turn. Taper
   // over more than one maximum integration interval (5 s) to avoid reversal.
   if (bow.dot(direction) < Math.cos(.03) || input.omega > .01) {

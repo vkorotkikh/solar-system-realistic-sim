@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { carrierJets } from './carrierJets';
 import { rigHullEffects } from './hullEffects';
+import { createCutter } from './interior/cutter';
+import { kiteJets } from './kiteJets';
 import { MarsFlight } from './marsFlight';
 import { jetDiameters, jetSpread } from './rcsPhysics';
 import { rigSteeringJets } from './steeringJets';
@@ -25,6 +27,36 @@ it('keeps the jets dark when the drive handles the turn before the first rendere
   const banks = model.getObjectsByProperty('name', 'Steering exhaust');
   expect(banks).toHaveLength(12);
   expect(banks.some(bank => bank.visible)).toBe(false);
+});
+
+it('seats all 18 Kite steering exits on the shared hull and clears the expanding plumes', () => {
+  // No flight rig here. The carried ship must already have all six aft collars.
+  const { root } = createCutter();
+  root.updateMatrixWorld(true);
+  const hull: Mesh[] = [];
+  root.traverseVisible(part => { if (part instanceof Mesh) hull.push(part); });
+  const banks = kiteJets();
+  expect(banks.flatMap(bank => bank.ports)).toHaveLength(18);
+  for (const { ports, direction: [x,y], radius } of banks) {
+    const outward = new Vector3(x,y,0);
+    const length = 2 * jetDiameters * radius;
+    for (const port of ports) {
+      // Trace back from the end of the plume to the centre and four edges.
+      const lip = new Vector3(...port);
+      const end = lip.clone().addScaledVector(outward, length);
+      const [centre] = new Raycaster(end, outward.clone().negate()).intersectObjects(hull);
+      expect(centre?.distance, `Kite port at ${port}`).toBeCloseTo(length + (lip.z > 0 ? .12 : 0), 5);
+      for (const across of [new Vector3(-y,x,0), new Vector3(0,0,1)]) {
+        for (const sign of [-1, 1]) {
+          const start = end.clone().addScaledVector(across, sign * (radius + length * jetSpread));
+          const ray = lip.clone().addScaledVector(across, sign * radius).sub(start);
+          const distance = ray.length();
+          const probe = new Raycaster(start, ray.normalize(), 0, distance - 1e-5);
+          expect(probe.intersectObjects(hull)).toHaveLength(0);
+        }
+      }
+    }
+  }
 });
 
 it('matches all 36 Scirocco steering exhausts to their exported aperture centres and radii', async () => {
@@ -128,6 +160,8 @@ it.each([
     const net = new Vector3(), moment = new Vector3();
     for (const jet of firing) {
       expect(jet.material.uniforms.power.value).toBeGreaterThan(0);
+      // The shader's radial flare must shrink along with the pulse length.
+      expect(jet.material.uniforms.lengthScale.value).toBe(jet.scale.y);
       const force = new Vector3(0, 1, 0).transformDirection(jet.matrixWorld);
       net.addScaledVector(force, jet.scale.y ** 2);
       const arm = new Vector3().setFromMatrixPosition(jet.matrixWorld);

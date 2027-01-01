@@ -102,6 +102,19 @@ it.each(fleet)('aligns the aft-facing $vehicle.name apertures with the engine no
   }
 });
 
+it('keeps Hyperion’s 70 m tower clear of the four brake shoulders', () => {
+  const { points } = pilotHoloModel(arsia);
+  // First two armour rings in the shipyard export, measured from the stern.
+  for (const [station, flat] of [[290.125, 34], [326.125, 52]]) {
+    const ring = points.filter(p => p.z + arsia.lengthM / 2 === station);
+    expect(ring).toHaveLength(8);
+    for (const { x, y } of ring) {
+      expect(Math.max(Math.abs(x), Math.abs(y)) * 2).toBe(70);
+      expect(Math.min(Math.abs(x), Math.abs(y)) * 2).toBe(flat);
+    }
+  }
+});
+
 it('distinguishes Acheron from Pavonis by its raised dorsal battery', () => {
   const dorsal = (vehicle: FlightVehicle) => Math.max(...pilotHoloModel(vehicle).points
     .filter(p => p.z > 0).map(p => p.y));

@@ -1,4 +1,4 @@
-import { Quaternion, Triangle, Vector3 } from 'three';
+import { MathUtils, Quaternion, Triangle, Vector3 } from 'three';
 import { pilotHoloModel } from './pilotHoloModel';
 import { plumeLength } from './pilotHoloEmitter';
 import type { FlightVehicle } from './vehicles';
@@ -72,12 +72,19 @@ export function makeHull(vehicle: FlightVehicle, resolution: number) {
     }
   }
 
-  function project(attitude: Quaternion) {
-    if (Math.abs(pose.dot(attitude)) > 1 - 1e-12) return fit;
+  let lastStroke = 0;
+  function project(attitude: Quaternion, defence = 1) {
+    // Match the carriage travel in rigKiteDefence. The deployed envelope
+    // above keeps the projection scale steady while the batteries fold.
+    const stroke = model.stowed.length ? MathUtils.smoothstep(1 - defence, .22, .76) : 0;
+    if (stroke === lastStroke && Math.abs(pose.dot(attitude)) > 1 - 1e-12) return fit;
+    lastStroke = stroke;
     pose.copy(attitude);
     let halfHeight = transverse, halfWidth = 0;
     model.points.forEach((p, i) => {
-      points[i].copy(p).applyQuaternion(attitude).multiplyScalar(scale);
+      points[i].copy(p);
+      if (stroke && model.stowed[i]) points[i].lerp(model.stowed[i], stroke);
+      points[i].applyQuaternion(attitude).multiplyScalar(scale);
       halfWidth = Math.max(halfWidth, Math.abs(points[i].x));
       halfHeight = Math.max(halfHeight, Math.abs(points[i].y));
     });

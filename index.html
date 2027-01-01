@@ -196,7 +196,7 @@
                     <img src="/src/frontend/features/flight/scirocco.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-kite" type="button" disabled>
-                    <span><span>Fly Kite</span><small>65 m · Corvette</small></span>
+                    <span><span>Fly Kite</span><small>67.5 m · Corvette</small></span>
                     <img src="/src/frontend/features/flight/kite.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <p hidden id="flight-fleet-empty" aria-hidden="true">No matching ships</p>
@@ -213,6 +213,9 @@
                 <a id="flight-gallery" target="_blank" rel="noopener" hidden>Gallery ↗</a>
               </div>
               <button class="button button--primary" id="flight-board" type="button">Board Hyperion · Decks &amp; hangar</button>
+              <div id="flight-kite-tools" hidden>
+                <button class="button" type="button" id="flight-pdc" aria-pressed="true">Stow PDCs</button>
+              </div>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
                 <button class="button" id="flight-chase" type="button">Follow ship</button>
                 <button class="button" id="flight-pilot" type="button" aria-pressed="false">Pilot view</button>
@@ -1130,6 +1133,7 @@
             <option value="auto">Auto</option>
           </select>
           <div class="flight-nav">
+            <button class="button button--primary" id="flight-kite-helm" type="button" hidden title="Continue this trajectory as Kite. Returning to Hyperion starts a new flight.">Pilot Kite · Leave Hyperion</button>
             <button class="button" type="button" data-flight-bay="pressurize">Refill bay</button>
             <button class="button" type="button" data-flight-bay="close">Close doors</button>
             <button class="button" type="button" data-flight-bay="recover" title="Turn Kite back and lock the berth clamps">Retrieve Kite</button>

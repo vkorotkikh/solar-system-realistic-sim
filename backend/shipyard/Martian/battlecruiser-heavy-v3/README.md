@@ -2,6 +2,8 @@
 
 Open [index.html](index.html) locally in a WebGL 2 browser. The viewer, inspector and plans work offline. Keep the directory together so their links resolve.
 
+The [bow view](index.html#bow), [parts inspector](views/shipyard.html) and downloadable models show the **70 m tower** and raised prow. The static exterior renders and layout sheets linked below predate the refit. Use the [current dimensions](#arrangement) for measurements.
+
 - [Gunnery range](range.html) lets you fire both main batteries and inspect armour damage. [Rails](range.html#rails) shows the two-second charge at normal speed.
 - [Range and accuracy](range.html#accuracy) compares three speeds and shows the effect of angular scatter. The [2126 study](arsia-2126.html) includes measured benchmarks and the calculations behind the display.
 - [Point defence exercise](range.html#defence) sends a missile and a small ship toward the bow. Watch the shield mounts wait for a clear line past the main battery.
@@ -15,7 +17,7 @@ Open [index.html](index.html) locally in a WebGL 2 browser. The viewer, inspecto
 - [Deck stack](index.html#stack) shows all 32 levels. Choose a floor in [Deck plan](index.html#plan) and select **Open deck drawing** for its labelled sheet. [Deck 16](plans/deck-16.svg) shows the catwalks around the CIC in the [command hall](#command-hall).
 - [Aft view at 1 g](views/flight-exhaust.png) shows all four drives from behind. Open [Stern](index.html#stern) and switch between **Coast** and a burn to compare the exhaust at different settings.
 - Compare [one hour at 15 g](views/flight-burn.png) with [190 seconds on coast](views/flight-coast.png). Both views use the flight renderer with fixed inspection lights. The emitter panels cool gradually after cutoff, while the steering jets respond to the direction of the commanded torque.
-- [Bow](index.html#bow) looks into the six ports on the upper trapezoidal face. [Forecastle](index.html#forecastle) shows their depth, the sheltered sensor trunk and lower section.
+- [Bow](index.html#bow) looks straight into the six launch cells. [Forecastle](index.html#forecastle) shows how their carrier sits inside the raised rim above the sensor trunk and the lower jaw.
 - [Ventral](index.html#ventral) looks up at the closed hangar with the bow to the right. Select **Ventral** again to reset the angle and zoom. [Profile](index.html#side) gives the corresponding side elevation. Compare [both hull lengths](views/profile-comparison.png).
 - [Underbow](index.html#underbow) shows both railgun housings and the overhang. [Sensors](index.html#instruments) looks straight up at the [coolant and antenna array](views/bow-underside.png). Click any part to identify it.
 - Compare the [sensor rack before and after](views/sensor-comparison.png). The [side view](views/bow-profile.png) shows the 4.86 m lift behind the orange guard. The [underside elevation](views/bow-ventral.png) shows the array between the main batteries.
@@ -52,11 +54,25 @@ The ship uses the dry centre and inertia tensor from [flight.json](flight.json),
 
 Hyperion measures **563 m** from the nozzle exits to the highest mast. The supplied elevations informed the split bow, paired broadside mounts, recessed aft hangar and four corner nacelles. The [armoured shoulders](views/shoulders.png) fill the space from each nacelle to the keel. Surface colour, normal and roughness maps give the plates, vents and orange bands their finish. The layout and machinery are design estimates.
 
-The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 212.95 m forward of the nozzle plane and 6.4 mm from the drive axis.
+The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 219.55 m forward of the nozzle plane and 0.6 mm from the drive axis.
 
-Moving aft from the octagonal belt, the hull grows from 63 m across the flats to 67.5 m at the reactor trunk. A short 78.75 m section steps out to meet the 92.25 m hangar shell. These dimensions apply to both height and width and exclude surface fittings. Compare the longitudinal cutaway [before](views/trunk-before.png) and [after](views/trunk-after.png) at the same scale.
+At the railgun pivot, 374.5 m forward of the nozzle plane, the bare armoured tower measures **70 m wide × 70 m high**. Each 45° corner cuts back 9 m along both adjoining sides, leaving **52 m of flat armour** on each of the four main faces.
 
-In the supplied three-view drawing the nozzle-to-mast distance spans about 1,150 pixels. The central strip between the nacelles spans about 116 pixels, or about 54 m at the original 538 m scale. The model has **54 m wide flats** and **54.45 m between the inner edges of the nacelle shells** along their straight run. Extending the four drives 15 m aft places the central stern face **45 m** forward of the nozzle plane. The railguns and lower bow retain their positions relative to that face.
+| Section at the railgun pivot | Width | Height |
+| --- | ---: | ---: |
+| Pressure vessel, outside skin | 56.06 m | 56.06 m |
+| Bare tower armour | 70 m | 70 m |
+| With docking trunks, fittings and both guns at rest | 121.07 m | 93.80 m |
+
+The tower keeps its 70 m span from 290.1 m to 415.6 m forward of the nozzles. The 9 m corner cuts run from 326.1 m to the forward taper at 415.6 m. Farther aft, the cuts deepen to clear the [braking exhaust](#shoulder-brake-design). The gun bearings and docking rings stay at their original radii. The wider pressure vessel fits inside the tapered armour. All 32 decks stay at their original heights and the aft hangar retains its original clearances.
+
+In the [bow view](index.html#bow), the upper rim rises **44.01 m above the drive axis**, about 9 m above the tower flat. The ridge on the roof reaches 45.45 m. A separate launch carrier sits inside the rim. It tapers from 37.8 m wide at its base to 25.5 m at its top.
+
+The carrier ends 37.35 m above the axis, **6.66 m below the top of the rim**. A 1.97 m strip of dark backing separates it from two recessed slats under the roof. The six launch cells have **6.2 m bores** in two rows of three. Their centres are 9 m apart across each row and 11.25 m apart vertically.
+
+The aft collar joins the tower to the 67.5 m reactor trunk. A short 78.75 m section steps out to meet the 92.25 m hangar shell. These spans exclude fittings and apply to both height and width. The historical [before](views/trunk-before.png) and [after](views/trunk-after.png) cutaways document the earlier trunk refit.
+
+In the supplied three-view drawing the nozzle-to-mast distance spans about 1,150 pixels. The central strip between the nacelles spans about 116 pixels, or about 54 m at the original 538 m scale. At the stern, the hangar shell has **54 m wide flats**. The inner edges of the nacelle shells are **54.45 m apart** along their straight run. Extending the four drives 15 m aft places the central stern face **45 m** forward of the nozzle plane. The railguns and lower bow retain their positions relative to that face.
 
 The hull finish uses keyed joints, recessed fasteners, removable service covers and edge wear. The four nacelles carry radiator headers with feed and return lines, isolation fittings and 24 lateral jet throats in eight opposing banks. The shoulders protect CO₂ transfer lines. The ventral hatch has fixed jamb seals, access covers and approach markings. Two HYPERION stencils identify the ship from either flank. The simulation tracks total steering torque, propellant use and heat for these systems. Individual valves and latches are fixed fittings.
 
@@ -70,9 +86,11 @@ The [Donnager end-view diagram](views/donnager-launch-layout.svg) shows the like
 
 The supplied views, [Gautam Singh’s Season 1 model](https://gautamsingh.artstation.com/projects/ZyEXR) and [SYFY’s concept gallery](https://www.syfy.com/the-expanse/season-1/blogs/the-expanse-concept-art-gallery) informed the layered profile. Dimensions and lighting placement are estimates fitted to Hyperion.
 
-The octagonal pressure vessel measures 44 m between opposite inner flats. Its 30 mm skin encloses 32 decks between 296 m and 408 m above the nozzle plane. Deck 01 is forward and Deck 32 aft. The floors run perpendicular to the thrust axis at 3.5 m spacing. The offline drawings give the base of each 0.16 m slab. The flight display gives the height of its walking surface.
+Each pressure deck spans **56 × 56 m** inside the hull. The four long walls measure 38 m apiece. At each corner a 9 m setback on both axes leaves a short diagonal wall 12.73 m long. This gives a gross area of 2,974 m² per level before subtracting lift wells and other openings. The 30 mm pressure skin encloses 32 decks between 296 m and 408 m above the nozzle plane. Deck 01 is forward and Deck 32 aft. The floors run perpendicular to the thrust axis at 3.5 m spacing. The offline drawings give the base of each 0.16 m slab. The flight display gives the height of its walking surface.
 
-An octagonal perimeter walk connects eight sectors on each of the 29 regular decks. The central lift trunk stops on either side of the armoured command block. Decks 14–16 have a 30.8 m square plan with a lift at each end of the lobby. Sector A opens into the shared hall and sectors B–H occupy the seven adjoining rooms. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
+Two lift shafts run through all 32 decks, centred 26.1 m to either side of the thrust axis. Both doors face inwards, 24.5 m from the axis. On the 29 decks with eight sectors, a level aisle connects sectors A and E. On Deck 17 it splits around medical receiving. The six remaining sectors extend inward to two straight rows of three hatches, 8.4 m apart. The perimeter walk passes in front of each lift. On Decks 14–16 each lift opens onto a landing at one end of the protected hall.
+
+Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
 
 | Decks | Use |
 | --- | --- |
@@ -83,7 +101,7 @@ An octagonal perimeter walk connects eight sectors on each of the 29 regular dec
 | [14](plans/deck-14.svg) | Intelligence gallery |
 | [15](plans/deck-15.svg) | Gunnery and GNC (guidance, navigation and control) |
 | [16](plans/deck-16.svg) | Combat information center (CIC) |
-| [17](plans/deck-17.svg) | Medical and triage |
+| [17](plans/deck-17.svg) | Medical and triage, with receiving below the CIC |
 | 18–23 | Crew quarters |
 | 24–26 | Life support |
 | 27–29 | Fabrication and repair |
@@ -91,47 +109,128 @@ An octagonal perimeter walk connects eight sectors on each of the 29 regular dec
 
 ## Command hall
 
-Open [Command block](index.html#command) to see the three protected levels together. Select Deck 15 and then 16 to lift away the crossings. [CIC](index.html#cic) isolates the room with its roof removed. Selecting any other level from this view returns to the deck plan.
+Run `npm run dev:full` from the repository root and [board Deck 16](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=16). You start on the platform at lift B. Hold **W** to cross the 8.30 m grated bridge. Continue straight across the landing into the three-bay vestibule, the **only entrance to the CIC**. Inside, the aisle between four crash chairs ends at two pale recesses in the sealed rear wall.
 
-The belt runs from 352 to 362.5 m above the nozzles. It has a continuous liner and backing, four replaceable plates on each of eight flats per deck and a frame at each end. The plates measure 46.2 m across opposite faces. Transverse webs bridge the service spaces between the hull and the square command rooms. The Deck 16 CIC has a second set of cheek plates and two reinforced hatches with 2 m clear openings. The layout is a Hyperion design choice.
+[![The grated bridge from lift B leads to the CIC vestibule on Deck 16](views/cic-axis.jpg)](views/cic-axis.jpg)
 
-Run `npm run dev:full` from the repository root and [board Deck 16](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=16). You start on the grated bridge just inside the hall. Drag to look up at the two crossings overhead. Press **W** to enter the 9.2 m wide CIC, pass the tactical plot and leave through the rear hatch. Follow either side catwalk back to the entrance.
+To reach **lift A**, return through the vestibule and turn either way on the landing. Follow the side catwalk past the CIC, then turn inwards on the far landing. Both lifts are accessible from outside the room. The doors are fixed in the walk view. Use the deck selector to change levels.
 
-[![Deck 16 hatch from the grated approach](views/cic-axis.jpg)](views/cic-axis.jpg)
+[Vestibule entrance](views/cic-entry.jpg) · [Sealed rear wall](views/cic-watch.jpg) · [Looking back towards lift B](views/cic-exit.jpg)
 
-Both crossings span the 23.3 m wide hall on [Deck 15](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15). From the CIC approach, Gunnery is overhead on the right and GNC is farther away on the left. From the Deck 15 entrance, turn right at the first crossing for Gunnery or continue to the second and turn right for GNC. Each door opens on your left as you cross. You can also select **Gunnery hatch** or **GNC hatch** to start at the door.
+### Above and below the bridge
 
-On [Deck 14](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14), follow the bridge to the Intelligence balcony and turn left to look down into the hall. The [live deck stack](http://127.0.0.1:5173/?flight=hyperion&aboard=stack&deck=15) uses a stepped cutaway through the gallery, both upper rooms and the CIC aisle. Switch to **Deck plan** to see their positions from above.
+Look up from the bridge to see [GNC and Gunnery](views/cic-atrium.jpg). On [Deck 15](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15), turn right at the first crossing. GNC is on your left. Past its door, turn left onto the centre bridge. Turn right onto the short spur for Gunnery, or continue to the far crossing and turn left, then right for lift A. To start at either door, choose **GNC hatch** or **Gunnery hatch**.
 
-[Bridge approach](views/cic-entry.jpg) · [View down from Deck 15](views/cic-atrium.jpg) · [Inside the CIC](views/cic-watch.jpg)
+On [Deck 14](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14), follow the bridge to the Intelligence balcony and turn left to look down into the hall.
 
-[Deck 17](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) returns to the eight-sector layout with triage in sector A. The service floor sits 0.5 m below the Deck 16 grating. Its 0.16 m slab leaves 2.84 m of headroom on Deck 17. The offline models simplify the grating and furnishings. The walk view adds detailed consoles, seats and handrails.
+Look down from the Deck 16 approach for the orange-red lights over [two hatches below the CIC entrance](views/cic-hatches.jpg). On [Deck 17](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17), choose **Left hatch** or **Right hatch**. Both open into [one medical receiving room](views/cic-receiving.jpg). Walk in through one door and out through the other. The side aisles connect all eight medical sectors, including triage in sector A, and both lifts.
+
+### Plan and section
+
+Open [Command block](index.html#command) to see the three protected levels together. Select Deck 15 and then 16 to lift away the upper walkways. [CIC](index.html#cic) isolates the room with its roof removed. Select Deck 17 to see the medical plan. The [live deck stack](http://127.0.0.1:5173/?flight=hyperion&aboard=stack&deck=15) cuts through the gallery, Gunnery and the CIC aisle, leaving GNC visible beyond the centre bridge.
+
+| Plan | Walking surface above nozzles | Looking from lift B towards lift A |
+| --- | ---: | --- |
+| [14 · Intelligence](plans/deck-14.svg) | 359.16 m | The balcony overlooks the approach from the right. |
+| [15 · GNC and Gunnery](plans/deck-15.svg) | 355.66 m | The GNC entrance on the left is 6 m beyond the CIC’s front wall. Gunnery on the right is another 2.4 m deeper. |
+| [16 · CIC](plans/deck-16.svg) | 352.16 m | A 4.15 × 6 m platform at lift B leads to an 8.3 × 2.2 m grated bridge. It meets a transverse landing. A 2.4 m vestibule leads to a single 2 × 2.34 m opening. |
+| [17 · Medical](plans/deck-17.svg) | 348.66 m | The 9.9 × 5 m receiving room sits directly under the CIC. Each hatch has a 1.6 × 2.18 m clear opening. |
+
+The armour belt runs from 352 to 362.5 m above the nozzles. A continuous liner and backing sit behind eight replaceable plates on each long wall and two on each diagonal per deck. Across the main faces, the plates span 58.2 m and the end frames span 58.32 m. Transverse webs tie the hull to the 44.4 × 30 m protected hall. Inside, the CIC and each of the two rooms above it measure 9.9 × 9.2 m outside, with 35 mm wall plates.
+
+The service floor sits 0.5 m below the Deck 16 grating. A 7.65 × 5 m opening in its 0.16 m slab gives a view down to the medical hatches. The receiving room has 2.84 m of headroom. The offline models simplify the grating and furnishings. The walk view adds detailed consoles, seats and handrails.
 
 ## Rear hangar
 
 The [ventral elevation](index.html#ventral) places the **67 m** outer frame between stations 114 and 181 m, measured from the new nozzle plane. Each numbered leaf has six sections. [Night](index.html#hangar-night) dims the work lights for a [ventral approach check](views/hangar-night.png). The two groups of four white bars split with the doors. The eight lamps across each threshold, the long triplets and the small side markers stay fixed. The [reactor cutaway](index.html#reactor) opens the compartment between this bay and the circular stern cover. Select **Vessel** to see the 48 m spherical casing at station 81 m or **Core** to see the internal ribs and 23 m core. These are layout assumptions for Hyperion.
 
-In the [offline hangar](index.html#hangar), choose **Show interior** for a docked view or **Preview launch** to watch the turn and departure. The preview skips pump-down, uses Mars gravity and stops around 145 m out. **Reset bay** restores the docked view. In [Kite](index.html#kite), click a compartment or select a deck to place the central lift. For manual launch, retrieval and continued orbital flight, use the [simulator](#rear-hangar-operations).
+In the [offline hangar](index.html#hangar), choose **Show interior** for a docked view or **Preview launch** to watch the turn and departure. The preview skips pump-down, uses Mars gravity and stops around 145 m out. **Reset bay** restores the docked view. In [Kite](index.html#kite), click a compartment or select a deck to highlight it. The stair landings run down the ventral side. For manual launch, retrieval and continued orbital flight, use the [simulator](#rear-hangar-operations).
 
 The chamber spans stations **111.5 to 183.5 m** and measures 72 × 40.5 × 86.4 m. Four keyed clamps hold Kite parallel to the drive axis. Under thrust the crew stands with feet toward the engines. The 12 perimeter galleries repeat every 6 m. [Gallery 08](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) and Kite’s Deck 03 airlock meet at station 156.5 m across a nine-section boarding bridge.
 
-Kite is 65 m long. The **38.25 × 63 m** opening requires a turn inside the bay. The hull sweeps about 32.96 m about its pitch axis, leaving just over 3 m to the floor and overhead before fittings. Once aligned, each side of the 24.2 m beam clears the frame by 7.025 m. The [clearance test](../../../../src/frontend/features/flight/doorClearance.test.ts) checks the exported meshes and retracted fittings. Door storage pockets and latch strength are approximate.
+Kite is 67.5 m long. The **38.25 × 63 m** opening requires a turn inside the bay. The outermost fittings sweep a radius of 34.09 m around the pitch axis, leaving 1.91 m to the floor and overhead. Once aligned, each side of the 24.2 m beam clears the frame by 7.025 m. The [clearance test](../../../../src/frontend/features/flight/doorClearance.test.ts) checks the exported meshes and retracted fittings. Door storage pockets and latch strength are approximate.
 
 ### Kite’s scale and interior
 
-The **65 m** length includes the antenna tips and engine feet. On the supplied orthographic sheet a 1,679-pixel length gives about 24.2 m across the mounts (625 pixels) and 17.5 m across the midbody (451 pixels). The model spans 24.2 m including six mounts. Its estimated 2,500 t carried mass over roughly 5,953 m³ of enclosed hull implies a mean bulk density of 420 kg/m³. The mass distribution assumes uniform density inside the faceted hull and excludes the open bell and thin fittings from displacement.
+The [updated drawing](views/kite.png) shows five exterior views and a cutaway. In the [live exterior](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-hull), choose a camera angle to inspect the sensor masts, ventral railgun, docking fixtures or segmented drive bell. Drag to orbit and scroll to zoom. The view label follows your position around Kite. Select **Draw** to mark the current projection in red or blue. Camera changes and resizing clear the marks.
 
-The illustrated airlock deck spans roughly 50 pixels of a 1,030-pixel overall height in the smaller cutaway. That suggests about 3.2 m per deck at 65 m, against 2.2 m at 46 m. The implemented ten decks use **3.25 m floor spacing**, 3.03 m below the slab and about 2.83 m under lights. Scaling the same layout to 46 m while retaining a 0.22 m slab would leave only about 2.08 m before fixtures. These are checks on proportions. The stills have perspective and the kneeling figure provides no precise scale.
+Use **Dorsal** or **Ventral** to see the short step out to each missile bay. From the neck, each side flares by 2.12 m in the first 0.68 m. The [side profile](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-profile) shows the upper and lower faces sloping over 2.28 m to full depth. The two launch collars sit on the dorsal side. The stern carries the cargo section out to the drive housing. The flat bow ends in a recessed sensor face 2.16 m across. The plated cargo section retains 98.1% of its widest span and 97.9% of its greatest depth from the aft shoulder to the drive housing.
 
-The [live section](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) exposes the forepeak, bridge, navigation and servers, airlock and stores, medbay, galley, quarters, bunks, suit lockers, engineering, cargo and reactor. Selecting a deck previews the single central lift at that landing. Kite has no stairs. The lift preview does not simulate travel time.
+Kite adapts the TV Rocinante’s faceted hull and later paint scheme from [Ryan Dening’s VFX sheet](https://deningart.artstation.com/projects/zQwR6) and [design notes](https://deningart.artstation.com/projects/04DvnY). The [early production elevation](https://www.syfy.com/sites/syfy/files/2015/11/theexpanse_gallery_conceptart_14.jpg) shows the angular bow and drive frame. The [set visit](https://gizmodo.com/our-visit-to-the-mind-blowingly-realistic-spaceship-set-1743284262) informed the ladder from the upper airlock through operations to the pilot.
+
+**Railgun.** Both unequal spars are visible in the [original Tachi elevation](https://sethreedstudio.com/wp-content/uploads/2016/10/expanse_10.jpg). [Abaddon’s Gate, chapter 1](https://www.abebooks.co.uk/9780316129077/Abaddons-Gate-James-Corey-0316129070/plp) describes a keel mount. The [season four TV retrofit](https://www.patreon.com/Spaceshipsporn/posts/art-of-expanse-4-154387140?l=en-GB) adds a separate gun. Kite keeps both aerials. Its split muzzle points forward from the ventral side, 2.18 m to starboard to clear the pitch jets. The 32.41 m channel runs back to the D08 power connection. These dimensions and the deck assignments are specific to Kite.
+
+**Point defence.** [Ryan Dening describes six folding guns](https://magazine.artstation.com/2016/02/scenes-concept-art-expanse/). Select **Stow PDCs** in flight or in the cutaway to lower the mounts and close the shutters. With all six shutters closed, the ship measures 21.28 m across and 17.70 m deep. Extending the mounts increases those dimensions to 24.20 m and 20.36 m. The offline viewer switches directly between the two positions. Kite’s weapons do not fire or consume inventory.
+
+#### Exterior dimensions and set scale
+
+The TV Rocinante measures **46 m overall**. Ryan Dening labels it twice on the [2015 production chart](https://i.imgur.com/GIN0e0U.jpg), [posted by the visual effects team](https://www.reddit.com/r/TheExpanse/comments/3zh437/comment/cynt3vx/). Chris Danelon gives [the same figure](https://www.youtube.com/watch?v=BBkZ5gnPXPo) and defines the endpoints in his [preproduction scale comparison](https://www.youtube.com/watch?v=o6rNBaoVUjw&t=120s). Measure from the tallest aerial to the aft end of the drive, with landing gear folded.
+
+The [2014 Tachi elevation](https://sethreedstudio.com/wp-content/uploads/2016/10/expanse_10.jpg) spans about 368 pixels from antenna to drive, or 8 pixels per metre at the published length. The [later exterior](https://i.ytimg.com/vi/BBkZ5gnPXPo/maxresdefault.jpg) spans roughly 655 pixels between guides. Widths estimated from these two images depend on the armour and gun positions.
+
+| Measurement | TV reference | Kite model |
+| --- | ---: | ---: |
+| Overall length | 46 m | 67.50 m from tallest aerial to aft feet |
+| Nose casing to aft feet, excluding aerials | about 40–41 m | 59.76 m to sensor face |
+| Midbody width × depth | about 12.4–12.9 × 10.5 m | 17.38 × 15.10 m before plating |
+| Span across gun mounts | about 20.1 × 14.0 m extended in the early elevation | 24.20 × 20.36 m deployed |
+| Drive rim diameter | about 8 m | 10.62 m |
+
+**The physical sets used more space.** Danelon [explains the mismatch at Ops](https://www.youtube.com/watch?v=D7d5tEZpGH4). The [production section](https://static2.my-shop.ru/products421/4209135/demo.pdf#page=14) suggests about 9.5 m along the command floor and 2.9 m up to the pilot. The [set photograph](https://www.inverse.com/article/27137-the-expanse-ships-design-season-2) shows a lit aisle roughly 3 m wide. A 46 m exterior leaves roughly 9 × 7 m before structure at this level. The [bridge study](kite-bridge.md) explains the measurement uncertainty and the [plan and section](views/kite-bridge.svg) show the fitted layout.
+
+**Kite uses the larger interior scale.** On the [labelled cutaway](https://i.ytimg.com/vi/4fGZsAR5lLQ/maxresdefault.jpg), the bridge roof to cargo floor occupies about 343–347 of 684 pixels. The artwork has unequal compartments. Using that fraction for Kite’s ten equal floors gives 32.5 m of deck stack divided by 0.50–0.51, or roughly **64–65 m overall**. This is a design choice. The cutaway cannot establish a unique length for the sets.
+
+#### How the 67.5 m hull fits
+
+Kite gained 0.75 m at the bow aerials and 0.75 m at the drive end. The outer pressure door, boarding sill, four clamps and all ten deck stations stay in place. Extending the tips preserves the 24.2 m deployed beam. On the supplied 2,135 px elevation that corresponds to 765 px across the gun mounts, compared with 794 px in the drawing.
+
+The upright gap at each end in the 72 m bay is 2.25 m. The [departure test](../../../../src/frontend/features/flight/interior/hangar.test.ts) checks the swept hull against the folded transfer bridge and berth hardware with a 0.50 m allowance. The four departure outlets moved aft with the bell. The widest rendered jet clears the rim by about 22 mm.
+
+| Fit check | Current 67.5 m Kite | Same geometry uniformly scaled to 46 m |
+| --- | ---: | ---: |
+| Floor spacing | 3.25 m | 2.21 m |
+| Clearance beneath slab | 3.03 m | 2.06 m |
+| Stair tread width | 0.86 m | 0.59 m |
+| D03 outer opening height | 2.46 m | 1.68 m |
+| Bunk length | 2.20 m | 1.50 m |
+
+Keeping full-size beds, equipment and 0.22 m slabs in a 46 m design would require a new layout. With the same half-length stack, eight floors would average about 2.88 m each. The D03 boarding threshold and all four clamps would also need new positions. The current 67.5 m hull displaces about 6,650 m³, giving a mean bulk density near 376 kg/m³ at 2,500 t. The mass model assumes uniform density within the faceted shell and excludes the open bell and thin fittings.
+
+#### Interior access
+
+Open the [full cutaway](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) and select a deck to frame it with its neighbours. **Deck detail** isolates the room for inspection. Select the same deck again to return to the full ship.
+
+**Room view** brings the camera down to the [D01 pilot couch](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=1), the [D02 tactical table](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=2) or any other selected deck. On D02, **Pilot ladder** looks from the ventral stairs toward the gallery. **Stairwell** looks down to D03. **Restraint close-up** shows one of the four seats. Choose **Port close-up** or **Starboard close-up** to inspect one side. Try the starboard view in the [D05 mess](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=5) to find the coffee station. Choose **Walk aboard** to enter the selected room or **Inspect** to view the deck you have reached.
+
+The [interior references](kite-interiors.md) show how the filmed rooms informed the furniture, lighting and equipment. The close views, isolated deck and walk mode share the detailed fittings, softened edges, contact shadows and printed panels. The full cutaway and exported model use simplified fittings to keep the cost of drawing the whole ship down. Cabin displays show fixed reference graphics. **Take pilot seat** opens the live instruments.
+
+[Walk aboard](http://127.0.0.1:5173/?flight=kite&aboard=kite-walk&deck=2) and cross to the ventral stairs. Choose a deck from D02 to D10. The walker follows each flight and turns at the intervening landings. Each flight rises 3.25 m over a 1.52 m run, with eleven open treads and a top landing. To reach [D01](http://127.0.0.1:5173/?flight=kite&aboard=kite-detail&deck=1), cross D02 to the inclined ladder. Use WASD or touch arrows to walk and drag to look around.
+
+In [Scale drawings](http://127.0.0.1:5173/?flight=kite&aboard=kite-fit), choose [Flight, Ops and boarding](views/kite-upper-decks.svg), [Lower decks · D04–10](views/kite-lower-decks.svg), [Bridge fit · X and Y](views/kite-bridge-sections.svg), [Bridge plan and stairs](views/kite-bridge.svg) or [Hull elevations](views/kite-hull-fit.svg). Select the image to open the full-size drawing. The [bridge study](kite-bridge.md) holds the rooms fixed while comparing hull sizes. The table above scales the rooms too.
+
+#### Boarding and crew wash
+
+On [D03](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=3), two suit bays face the armoury across a 2.90 m passage. A single chamber with 3.67 m between the pressure doors occupies the dorsal end. Choose **Inside airlock** and **Cycle airlock** for a 12-second demonstration. The inner door slides shut before the outer leaves pivot open. The outer hatch closes before pressure restoration, spray and reopening of the inner door. The pressure stages are visual cues. Changing cameras preserves progress. **Reset cycle** or leaving the inspection restores the closed outer hatch and open inner door.
+
+In [Walk](http://127.0.0.1:5173/?flight=kite&aboard=kite-walk&deck=3), follow the yellow marks between the drains and select **Decontaminate**. The six-second wash runs at cabin pressure with the outer hatch locked. You can turn your head during the wash and walk out once the inner door reopens. Both sequences run in real seconds and respect **Pause**. Boarding from space and EVA remain outside this simulation.
+
+#### Lower decks
+
+[Deck detail](http://127.0.0.1:5173/?flight=kite&aboard=kite-detail&deck=5) lifts the overhead to reveal the furniture and open cross-aisle. D04 separates treatment and diagnostics. D05 has an eight-place table to port and a continuous kitchen with a refrigerator to starboard. D06 has two screened berths and writing desks. D07 has four bunks in two stacks.
+
+Two reserve drums sit behind guards on D08. Six numbered cassettes fit beneath the hoist. Using fictional 50 × 50 × 150 mm packing slots gives 6,144 cassette positions and about 3,936 in the drums. This is a space estimate informed by the [episode’s 10,000-round inventory](https://www.subtitlecat.com/subs/417/The.Expanse.S02E02.BDRip.x265-ION265.html). It assumes compact packing and omits belt feeds.
+
+D09 pairs the coolant pumps with a workbench, drill and service arm. The D10 freight rails lead from the starboard hatch to the secured racks. Six full and four half cases provide 8.55 m³ of gross dry volume. The coolant receiver is plumbed into the bay. The workshop and cargo handling equipment are static.
+
+The [pilot study](https://static2.my-shop.ru/products421/4209135/demo.pdf#page=8), [filmed cockpit](https://www.syfy.com/sites/syfy/files/2018/04/theexpanse_gallery_304recap_02.jpg) and [production section](https://static2.my-shop.ru/products421/4209135/demo.pdf#page=14) informed the single flight seat, instrument panels and ladder. Two operators face each console bank, with four seats in total. The tactical plot stands on the centreline beneath the gallery. D05–D07 house the mess, officer quarters and crew bunks. The [D08 magazine](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-detail&deck=8) stores rounds and equipment above D09 Engineering and shop. Its deck assignment is specific to Kite.
 
 ## Point defence layout
 
-The [bow projection](index.html#forward) shows **67 mounts** across the ship. The two violet markers are the [bow pair](index.html#bow-pair) on the cheeks beside the launch cells. The six green markers show the [shoulder mounts](index.html#shoulder). Above each railgun, one PDC sits on each of the two 450 mm plates flanking the slotted strip. Their centres are 20.8 m apart along the same 45° slope. Each side retains one ventral mount. Short tapered bases lift all six mounts clear of the bow rim. They stay fixed to the hull when the main batteries turn, holding fire if a rail crosses their line of sight. Each socket has an armoured rim, folded hatch leaves, cooling fins and power and coolant lines. A covered feed runs below the plate. The interior magazine layout remains unspecified.
+The [bow projection](index.html#forward) shows **67 mounts** across the ship. The two violet markers are the [bow pair](index.html#bow-pair) on the cheeks beside the launch cells. The six green markers show the [shoulder mounts](index.html#shoulder). Above each railgun, one PDC sits on each of the two 450 mm plates flanking the slotted strip. On each 45° face the mount centres are now 8.21 m apart. Each side retains one ventral mount. Short tapered bases lift all six mounts clear of the bow rim. They stay fixed to the hull when the main batteries turn, holding fire if a rail crosses their line of sight. Each socket has an armoured rim, folded hatch leaves, cooling fins and power and coolant lines. A covered feed runs below the plate. The interior magazine layout remains unspecified.
 
 Tap a marker or open [Inspect PDC](index.html#pdc-close). Select a station and choose **Muzzle**, **Profile**, **Rear vent** or **Wide**. **Fire burst** spins the six 40 mm barrels, lighting the muzzle and the small vent behind the receiver. **¼×** slows the animation. The close-up adds individual grille slats, bearings and the rotating barrel cluster to one mount. The flight model and physical exports retain fixed mount poses. The [three-angle clip](views/pdc-burst.webm) shows both pulses.
 
-The [layout sheet](views/pdc-layout.png) keeps the original colour key. Cyan marks 44 stations in four matching quadrants, pink marks 12 aft stations, red marks the port and starboard pair and yellow marks the single ventral station. Clear **Bow and shield mounts** to see the 59-mount arrangement. Clear **Single ventral mount** as well for the 58-mount arrangement. These switches affect the shipyard preview. All 67 are included in the GLB, OBJ and parts inspector.
+The [earlier layout sheet](views/pdc-layout.png) shows the colour key. Use the [live shoulder view](index.html#shoulder) for current positions. Cyan marks 44 stations in four matching quadrants, pink marks 12 aft stations, red marks the port and starboard pair and yellow marks the single ventral station. Clear **Bow and shield mounts** to see the 59-mount arrangement. Clear **Single ventral mount** as well for the 58-mount arrangement. These switches affect the shipyard preview. All 67 are included in the GLB, OBJ and parts inspector.
 
 The supplied close-up guided the shape of the angled louvred pods, sensor and six-barrel cluster. A [frame study of the Donnager battle](https://weaponsoftheexpanse.com/2020/12/27/the-weapons-of-the-expanse-s1-e4/) shows the vent flash on Donnager and a clearer view of the related Tachi turret. A [Rocinante fan model by momarineprepper](https://makerworld.com/en/models/1537085-a-pdc-lightbox-off-the-rocinante-from-the-expanse) shows a matching two-view illustration. Hyperion uses its own generated geometry and a 40 mm designation.
 
@@ -151,7 +250,7 @@ The four fictional Budker–Tsander drives accelerate the ship toward the bow. U
 
 Hyperion expels **CO₂ collected from the Martian atmosphere** as reaction mass. Each of the four cylindrical tanks has a radius of 14.2 m and a length of 64 m. The tanks extend from 69 m to 133 m forward of the nozzle plane. Together they hold 162,168.510 t at an assumed effective loading of 1,000 kg/m³. The fusion reactor uses deuterium extracted from water. The model tracks the CO₂ supply and omits reactor fuel consumption.
 
-The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 170.94 m forward of the nozzle plane with full tanks alone and 170.88 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
+The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 178.45 m forward of the nozzle plane with full tanks alone and 178.34 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
 
 ### Propellant use
 
@@ -161,7 +260,7 @@ The main drives, shoulder brakes and reaction control system (RCS) share a ficti
 | --- | ---: | ---: | ---: |
 | Shipyard, full tanks | 0.38 g | 1.610 GN | 5.03 kg/s |
 | Flight or burn calculator, full tanks with crew and Kite | 0.38 g | 1.621 GN | 5.06 kg/s |
-| Flight, shoulder brakes at departure mass | 1 g toward the stern | 4.40 GN | 13.74 kg/s |
+| Flight, shoulder brakes at departure mass | 1 g toward the stern | 4.69 GN | 14.67 kg/s |
 | Flight or burn calculator, full tanks with crew and Kite | 15 g | 63.97 GN | 199.91 kg/s |
 
 These figures exclude steering. The brake calculation counts all four nozzles’ thrust, including the lateral components that cancel. The main drives can deliver 64 GN together. As the ship loses mass, thrust and flow fall together to maintain constant deck gravity.
@@ -170,54 +269,58 @@ Select **Refill** next to **CO₂ propellant** to fill all four tanks instantly.
 
 ### Shoulder brake design
 
-The brakes are an advanced design with a stated set of assumptions. Each engine needs 1.10 GN for 1 g on full tanks with the crew and Kite aboard.
+Each [brake nozzle](../arsia_brakes.py) sits 44.2 m from the drive axis. To clear the waist steering jets, the nozzles point outwards **18° in both side and top views**, or **24.68° from the keel** in three dimensions. The transverse forces cancel, leaving 90.87% of total thrust along the keel. At departure mass, 1.173 GN from each engine gives 4.26 GN along the keel for 1 g of braking. Each nozzle has a throat radius of 0.96 m and an exit diameter of 4.2 m.
 
-The manifest's `brakes.maxG` is the **departure rating**. Flight sets the bank's
-fixed thrust from that mass. At the 14° cant, 4.395 GN total nozzle thrust gives
-4.265 GN along the hull. At departure this draws 74.03 PW, or 6.73% of the
-modeled 1.10 EW reactor. Heat retained in the two loops totals 180.3 MW
-including the ship's 10 MW auxiliary load. A simultaneous main burn also draws
-on that shared budget.
+- The [steering clearance check](../../../tests/test_arsia_forward_mounts.py) gives **2.9 m** between the tip of an 18 m waist jet and the expanding brake plume when both fire at full power.
+- The [brake tests](../../../tests/test_arsia_brakes.py) sample the fixed armour and point defence mounts, then check the railguns across their ±8° sweep. The closest sampled point is on a point defence mount, 17.9° clear of the nozzle lip. The moving railguns clear it by 22.4°. To keep direct heating below 10 kW/m², the model requires 8.3° clearance with 95% of the jet inside a 3° half-angle, or 13.8° if the jet spreads to 5°.
 
-For the 0.935 m throat, the idealized thrust coefficient is 1.53946. Applying
-that coefficient to the throat area and magnetic pressure B²/(2μ₀) gives
-1.137 GN per nozzle at 26 T. That corresponds to an ideal 1.035 g at departure.
-The installed 1 g rating retains the small margin. Raising reactor output alone
-does not change the field or the structural limit.
+The manifest’s `brakes.maxG` is the **departure rating**. Flight sets the bank’s
+fixed thrust from that mass. At 24.68° from the keel, 4.693 GN of total nozzle
+thrust gives 4.265 GN along the hull. At departure this draws 79.05 PW, or 7.19%
+of the modelled 1.10 EW reactor. Heat retained in the two loops totals 191.8 MW,
+including the ship’s 10 MW auxiliary load. A simultaneous main burn shares that budget.
+
+For the 0.96 m throat radius, the idealised thrust coefficient is 1.53617.
+Applying that coefficient to the throat area and magnetic pressure B²/(2μ₀)
+gives 1.196 GN per nozzle at 26 T. The ideal limit is 1.020 g at departure,
+slightly above the installed rating of 1 g. Raising reactor output alone
+leaves the field and the structural limit unchanged.
 
 The [interactive brake study](../../../../docs/plans/flight-controls/shoulder-brakes.html)
 compares stronger fields, winding current density, hoop stress and stopping
-distance. Only the 26 T design is installed. The modeled 10× propellant
+distance. Only the 26 T design is installed. The modelled 10× propellant
 economy and extremely low heat retention are fictional.
+
+<details>
+<summary>Historical brake renders with the earlier tower and 14° exhaust angle</summary>
 
 ![Hyperion with its four shoulder brakes firing past the bow](views/shoulder-brakes-ship.png)
 
 ![Three of the four open brakes at the forward ends of the shoulders](views/shoulder-brakes-positions.png)
 
-![The exhaust leaves 14° off straight ahead and clears the railguns and bow](views/shoulder-brakes-angle.png)
+![Earlier nozzle pointing 14° from the keel](views/shoulder-brakes-angle.png)
 
-![The earlier 3.1 m nozzle and the new 4.2 m nozzle from the same angles](views/shoulder-brakes-comparison.png)
+![Comparison of the 3.1 m and 4.2 m nozzles before the tower refit](views/shoulder-brakes-comparison.png)
 
 ![Section through one shoulder showing the nozzle, shield, magnet, hoop and thrust frame](views/shoulder-brakes-section.png)
 
-These are plain renders of the shipyard parts. The exhaust is drawn at a 3° spread.
+The older model shows the exhaust with a 3° half-angle.
+
+</details>
+
+The current model uses the following engineering assumptions.
 
 | Item | Design | Compared with today |
 | --- | --- | --- |
-| Throat field | 26 T in a 3.7 m bore, which holds 269 MPa of plasma. 1 g needs 25.6 T | [SPARC’s test coil](https://arxiv.org/abs/2308.12301) reached 20 T |
+| Throat field | 26 T in a 3.7 m bore, which holds 269 MPa of plasma. 1 g needs 25.7 T | [SPARC’s test coil](https://arxiv.org/abs/2308.12301) reached 20 T |
 | Throat winding | About 91 MA-turns at 153 A/mm² | The same coil ran at 153 A/mm² |
 | Hoop structure | 0.54 m thick, stressed to about 1 GPa | The same coil reached about 1 GPa |
 | Shield | 0.85 m between the plasma and the winding | About the depth in the [ARC reactor study](https://arxiv.org/abs/1409.3540) |
-| Bell cooling | 26 MW per engine at the model’s fictional nozzle share, about 1.3 MW/m² | ITER’s divertor is built for 10 MW/m² |
+| Bell cooling | 28 MW per engine at the model’s fictional nozzle share, about 1.4 MW/m² | ITER’s divertor is built for 10 MW/m² |
 
-Real plasma would radiate far more than the model’s share. A rough estimate gives 0.8 GW of X-rays per engine and about 75 MW/m² at the throat, seven times ITER’s steady limit. All four engines together would then need everything the ship’s radiators can shed. The design assumes that a future wall or a cleaner plasma solves this.
+Real plasma would radiate far more than the model’s share. A rough estimate for the earlier nozzle gave 0.8 GW of X-rays per engine and about 75 MW/m² at the throat, seven times ITER’s steady limit. All four engines together would then need everything the ship’s radiators can shed. The design assumes that a future wall or a cleaner plasma solves this.
 
-The firing angle follows from clearance. Two rules set it:
-
-- **Direct exhaust.** With 95% of the jet inside a 3° half-angle, the hull must stay 8.3° outside each lip to receive less than 10 kW/m². Bare armour can radiate that away at about 400 °C. At 14° the nearest hull is 15.5° away, the railguns 14.4° at full sweep and the point defence barrels 15°. The limit still holds if the jet spreads to 5°, which needs 13.8°. The hull and guns alone would allow a 7.8° cant.
-- **Steering jets.** The waist jets fire outwards just ahead of the brakes. At 14° their 18 m plumes pass 0.2 m inboard of the brake exhaust with both at full power. A smaller angle would cross them.
-
-The cant costs 3.0% of the thrust, against 4.2% at the earlier 16.7°. The armoured sockets are 0.5 m wider on each side at the last strut coupling, which still encloses them, and 1.1 m wider at the tip. The diagonal beams keep their full section up to the brakes and step in by up to 8% beside the wells.
+Each armoured socket fits inside the final coupling of its strut. The diagonal beams keep their full section up to the brakes and step in beside the wells.
 
 The model leaves out the power feed from the main reactor, a separate brake cooling circuit, the link from the shoulder coolant runs aft to the nacelle radiators, the stray field of the four magnets, the loss of one engine and the structural loads of braking. Autopilot still flips the ship and uses the main drives.
 
@@ -225,34 +328,38 @@ The model leaves out the power feed from the main reactor, a separate brake cool
 
 See [Flight physics and engineering](flight-physics.html) for the offline burn calculator, thermal trial, motion equations, orbit map, worked return and corvette launch calculations.
 
-Run `npm run dev:full` from the repository root and [launch Hyperion](http://127.0.0.1:5173/?flight=hyperion) or choose **Solar System → Spacecraft flight → Fly Hyperion**. The ship starts at full mass in a 1,000 km circular Mars orbit. **Follow ship** shows the actual GLB. **Orbit map** marks the ship in orange and traces its recent motion relative to the active reference body, initially Mars.
+Run `npm run dev:full` from the repository root and [launch Hyperion](http://127.0.0.1:5173/?flight=hyperion) or choose **Starship → Hyperion → Fly**. The ship starts at full mass in a 1,000 km circular Mars orbit. **Follow ship** shows the actual GLB. **Orbit map** marks the ship in orange and traces its recent motion relative to the active reference body, initially Mars.
 
-Select a destination in the flight display. **Auto turn** initiates immediate braking. **Autopilot** steers and controls the main drives through departure, transfer, braking and orbit insertion. The map follows the selected body. **Take control** cuts thrust and holds the current attitude. Use the cruise selector or any positive thrust setting to adjust acceleration without leaving autopilot. The controller replans the flip and may brake harder if you lower cruise late. Steering, **Coast** and **X** return manual control. **Resume autopilot** starts a fresh calculation. The controller hands back control on insertion and the ship then coasts. See [turn distance and orbit selection](flight-physics.html#autopilot) for the assumptions and limits.
+Select a destination in the flight display. **Auto turn** initiates immediate braking. **Autopilot** steers and controls the main drives through departure, transfer, braking and orbit insertion. The map follows the selected body. Use the cruise selector or any positive thrust setting to adjust acceleration without leaving autopilot. The controller replans the flip and may brake harder if you lower cruise late. To steer manually, choose **Take control** or press **X**. This cuts thrust and holds the current attitude. **Resume autopilot** starts a fresh calculation. The controller hands back control on insertion and the ship then coasts. See [turn distance and orbit selection](flight-physics.html#autopilot) for the assumptions and limits.
 
 Choose **Shoulder brakes** to request 1 g of reverse thrust. This holds the current attitude and cuts the main drives. Use **+** to increase braking as mass falls. With Kite docked the limit reaches 1.22 g at half tanks and 1.50 g at 10% fuel. Empty tanks cut thrust.
 
-Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. Equal thrust cancels the side forces. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes-positions.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
+Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 18° in profile, about 24.7° from the keel in three dimensions. The side forces cancel. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [earlier shutter layout](views/shoulder-brakes-positions.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
 
 Select **Aft view** to look directly into the drives. The camera follows changes in heading and lets you see the hull roll. The white cores and blue halos brighten as you look down the exhaust and fade off axis. They respond to delivered thrust and go dark on coast.
 
-Focus the scene and use **Q/E** to roll left/right, **A/D** to yaw left/right and **W/S** to pitch up/down. On touch screens, select **Steering → Manual control** for the same six buttons. Each input changes the target by 5° around the ship’s own axes. After a roll, subsequent yaw and pitch follow the new orientation. You can set the target while paused. On resume the jets take the shortest turn to that orientation. Choose an automatic heading to leave manual control.
+Focus the scene and use **Q/E** to roll left/right, **A/D** to yaw left/right and **W/S** to pitch up/down. On touch screens, select **Steering → Manual control** for the same six buttons. Pitch and yaw change the target by 1° per tap. Hold **Shift** for 5° steps on the keyboard. Roll changes the target by 5°. After a roll, subsequent yaw and pitch follow the new orientation. You can set the target while paused. On resume the jets take the shortest turn to that orientation. Choose an automatic heading to leave manual control.
 
-Request deck gravity from zero to 15 g. **X** cuts the main drives. Coast during a flip to avoid thrusting sideways. At full load a half-turn settles in about 200 simulated seconds. The angular rate depends on the current inertia. Flight starts at 60× and shares the simulator's pause control. **Jump to now** preserves local position and velocity relative to Mars or, on final approach and in orbit, the selected destination. It refreshes gravity and replans active guidance. It skips the intervening dates without consuming propellant or advancing either craft.
+Request deck gravity from zero to 15 g. **X** cuts the main drives. Coast during a flip to avoid thrusting sideways. At departure mass, allow about 220 simulated seconds for a half-turn in pitch. The angular rate depends on the current inertia. Flight starts at 60× and shares the simulator's pause control. **Jump to now** preserves local position and velocity relative to Mars or, on final approach and in orbit, the selected destination. It refreshes gravity and replans active guidance. It skips the intervening dates without consuming propellant or advancing either craft.
 
 [**Hold flight & explore Sun**](../../../../docs/flight-timing.md) freezes the ship and Kite at the current flight date and restores the solar speed slider. You can run the solar model forwards or backwards and jump to other dates. **Return to Hyperion** restores the flight date, controls and previous pause setting. No time elapses aboard during inspection. A burn that was running resumes when you return. The held flight lives in this browser tab and ends if you reload it.
 
-**Board Hyperion · Decks & hangar** opens the live interior. Select a floor in **Deck stack**, inspect its eight furnished sectors in **Deck plan** and enter a sector to **Walk**. Drag to look around. WASD moves the crew member, Space jumps or pulls up, and C pulls down. Release the controls during free fall to drift. Apply reverse input to brake. The walk view runs at real time, with an eye height of 1.65 m when standing. Choose **Recenter** to return to the current entry point. The deck selector moves you between floors instantly. The lifts, ladders and display artwork are static.
+**Board Hyperion · Decks & hangar** opens the live interior. Select a floor in **Deck stack**, inspect it in **Deck plan** and choose **Walk**. On Decks 15 and 17 you can also start at a specific hatch. Drag to look around. WASD moves the crew member, Space jumps or pulls up, and C pulls down. Release the controls during free fall to drift. Apply reverse input to brake. The walk view runs at real time, with an eye height of 1.65 m when standing. Choose **Recenter** to return to the current entry point. The deck selector moves you between floors instantly. Hyperion’s lifts, ladders and display artwork are static. Kite’s stairs and inclined ladder support travel between decks.
 
 ### Rear hangar operations
 
 Open the [exterior launch view](http://127.0.0.1:5173/?flight=hyperion&view=bay) or choose **Rear hangar** in flight. The [interior hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) controls the same machinery. In the exterior view, Auto runs pumps at 60×, doors at 4× and other operations at 10×. You can also set the speed manually.
 
-1. Coast, finish the turn and resume if paused. **Recover air** takes about 303 simulated seconds to reduce pressure from 101.325 kPa to 10 Pa. Pumps draw 7,500 m³/s and store recovered air in a 3,000 m³ bank.
+1. Coast, finish the turn and resume if paused. **Recover air** takes about 302 simulated seconds to reduce pressure from 101.325 kPa to 10 Pa. Pumps draw 7,500 m³/s and store recovered air in a 3,000 m³ bank.
 2. **Open doors** takes 12 s and vents about 29 kg of residual air. **Turn Kite** retracts the boarding bridge and releases the clamps over 16 s. Kite turns 90° in 40 s, pointing its bow through the ventral opening.
 3. **Retrieve Kite** reverses the turn and locks the clamps. Alternatively **Launch Kite** fires the corvette’s own manoeuvring jets at 250 kN for 30 s. It accelerates to 3 m/s and then coasts. **Follow Kite** tracks the corvette. **Orbit map** shows both paths.
-4. Once Kite clears the hull, choose **Rear hangar → Close doors**. Closing the doors releases the coast interlock. **Refill bay** takes about 303 s when empty and uses about 7.2 t of make-up air after launch. **Follow ship** restores the previous speed.
+4. Once Kite clears the hull, choose **Rear hangar → Close doors**. Closing the doors releases the coast interlock. **Refill bay** takes about 303 s when empty and uses about 7.7 t of make-up air after launch. **Follow ship** restores the previous speed.
 
-Kite flies independently after departure. Steering and thrust controls remain with Hyperion. The model omits post-launch capture, manual corvette controls and collisions between the two spacecraft. **Reset orbit** restores the initial docked configuration.
+**Pilot Kite · Leave Hyperion** appears after the stern clears the hull, with Hyperion’s autopilot off. This ends the carrier flight. Kite keeps its position, velocity, attitude, spin, trail and clock. The constant-mass bay model hands over a full tank. Selecting Hyperion again starts a new flight. Post-launch capture and collisions between the ships are outside this model.
+
+Open the [D01 pilot seat](http://127.0.0.1:5173/?flight=kite&view=pilot) for a fresh flight in Mars orbit. The shared [Starship visor](../../../../docs/plans/2026-12-29-starship-instruments.md) shows the ship’s orientation and flight path. Use **Free look** or **L** to look around without steering. **Esc** releases the mouse and holds the angle. Drag or swipe to adjust the view, then double-click or press **F** to face forward. Open **Flight → Stand up · Walk inside Kite** to enter D01. Choose **Take pilot seat** at the chair to return. Flight and guidance continue as you walk.
+
+Kite’s four departure jets are separate from the 18 steering outlets. Guidance budgets turns using Kite’s inertia and steering torque. The thrust model idealises losses at the angled outlets.
 
 ### Physics assumptions
 
@@ -273,6 +380,7 @@ python backend/shipyard/Martian/battlecruiser-heavy-v3/build.py
 python -m pytest -q backend/tests/test_shipyard_arsia.py backend/tests/test_arsia_exports.py backend/tests/test_arsia_battery.py backend/tests/test_arsia_covers.py
 node --test backend/shipyard/Martian/battlecruiser-heavy-v3/range/*.test.mjs
 npx playwright test tests/browser/arsia-range.spec.ts --project=chromium
+npx playwright test tests/browser/arsia-yard.spec.ts tests/browser/command-hall.spec.ts tests/browser/arsia-flight.spec.ts --project=chromium
 npx vitest run src/frontend/features/flight
 node backend/shipyard/Martian/battlecruiser-heavy-v3/previews.mjs
 node backend/shipyard/Martian/battlecruiser-heavy-v3/kite-previews.mjs

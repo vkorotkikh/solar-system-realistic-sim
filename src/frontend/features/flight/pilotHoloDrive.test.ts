@@ -49,7 +49,7 @@ it('waits for Hyperion’s shutters, then fires four outward-canted brakes until
   for (const { origin, direction } of jets) {
     quadrants.add([Math.sign(origin.x), Math.sign(origin.y)].join());
     for (const axis of ['x', 'y'] as const) {
-      expect(Math.abs(origin[axis])).toBeCloseTo(44 / Math.SQRT2);
+      expect(Math.abs(origin[axis])).toBeCloseTo(44.2 / Math.SQRT2);
       expect(direction[axis] / direction.z).toBeCloseTo(Math.sign(origin[axis]) * slope, 6);
     }
     expect(origin.z).toBeCloseTo(283.25 - ship.lengthM / 2);

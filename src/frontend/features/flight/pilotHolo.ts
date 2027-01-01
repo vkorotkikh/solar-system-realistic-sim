@@ -81,7 +81,7 @@ export function createPilotHolo(host: HTMLElement) {
   let ctx: Paint | null = null;
   let hull: ReturnType<typeof makeHull> | undefined;
 
-  function render(f: MarsFlight, camera: PerspectiveCamera, reference: CourseReference) {
+  function render(f: MarsFlight, camera: PerspectiveCamera, reference: CourseReference, defence = 1) {
     if (!canvas.parentNode) {
       host.append(canvas);
       ctx = canvas.getContext('2d');
@@ -97,7 +97,9 @@ export function createPilotHolo(host: HTMLElement) {
       : drive.mode !== 'idle' ? drive.mode + ' thrust'
       : f.brakesSelected && f.brakeDoors < 1 && f.requestedThrust > 0 ? 'brake doors opening' : 'coasting';
     const roll = sternRoll === null ? '' : 'Aft view. Roll ' + Math.round(sternRoll * 180 / Math.PI) + '°. ';
-    const label = f.vehicle.name + ', ' + mode + '. ' + roll + 'Bow ' + angle(bow, sight) + ' from sight. '
+    const mounts = f.vehicle.id !== 'kite' ? '' : defence === 1 ? 'PDCs deployed. '
+      : defence === 0 ? 'PDCs stowed. ' : 'PDCs moving. ';
+    const label = f.vehicle.name + ', ' + mode + '. ' + mounts + roll + 'Bow ' + angle(bow, sight) + ' from sight. '
       + (travel ? 'Bow ' + angle(bow, travel) + ' from travel' : 'No travel direction')
       + ' relative to ' + reference.name + '.';
     if (host.getAttribute('aria-label') !== label) host.setAttribute('aria-label', label);
@@ -108,7 +110,7 @@ export function createPilotHolo(host: HTMLElement) {
     drawProjector(ctx, up);
     const cue = momentumCue(travel);
     drawMomentum(ctx, cue, false);
-    const fit = hull.project(attitude);
+    const fit = hull.project(attitude, defence);
     ctx.save();
     ctx.scale(fit, fit);
     drawJets(ctx, attitude, hull.scale, drive, false);

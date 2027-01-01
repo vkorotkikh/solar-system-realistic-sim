@@ -7,6 +7,15 @@ test('offline shoulder study matches the loaded ship and distinguishes hypotheti
   const fixed = ship.dryMassKg + ship.crew.complement * ship.crew.kgPerPerson;
   const wet = fixed + ship.corvette.massKg + ship.propellantKg;
   const rated = wet * ship.brakes.maxG * ship.standardGravity / ship.brakes.axialFraction;
+  const installed = page.locator('#designs tr').first();
+  const input = rated * ship.exhaustMps / (2 * ship.jetEfficiency);
+  const powerShare = ((input + 10e6) / ship.reactorPowerW * 100).toFixed(2);
+  await expect(page.locator('.intro')).toContainText(powerShare + '%');
+  await expect(page.locator('#budget')).toContainText((rated / 4e9).toFixed(3) + ' GN per nozzle');
+  await expect(page.locator('#heat')).toHaveText((10 + 2.3e-15 * input).toFixed(1) + ' MW');
+  await expect(installed).toContainText('26 T · Installed');
+  // The ideal limit includes the 0.96 m throat and the thrust lost to cant.
+  await expect(installed.locator('td').nth(2)).toHaveText('1.020 g');
   for (const docked of [true, false]) {
     await page.locator('#kite').setChecked(docked);
     for (const percent of [100, 50, 10, .1]) {

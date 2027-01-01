@@ -16,7 +16,7 @@ export interface ShipyardOptions {
 
 const SCALE_STEP_M = 100;
 const longestM = Math.max(...ships.map(ship => ship.lengthM));
-const metres = (ship: CatalogShip) => `${Math.round(ship.lengthM)} m`;
+const metres = (ship: CatalogShip) => `${Math.round(ship.lengthM * 10) / 10} m`;
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') {
   const node = document.createElement(tag);

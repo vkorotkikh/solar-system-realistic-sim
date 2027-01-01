@@ -49,25 +49,44 @@ test('the flight GLB batches four emissive finishes separately from the painted 
   assert.ok(red.r > 2 * red.g && red.r > 2 * red.b);
 });
 
-function checkDriveFace(lenses, name) {
+function lensSeat(lens, axis, label, maxGap = 1) {
+  // Sight back through the lens to its trim and supporting plate. Start
+  // outside the hull, just off the diagonal shared by the face triangles.
   const distance = 650;
+  const normal = lens[axis].clone().normalize();
+  const tangent = axis === 'across' ? lens.along : lens.across;
+  const origin = lens.centre.clone().addScaledVector(normal, distance).addScaledVector(tangent, .01);
+  const hits = new Raycaster(origin, normal.negate(), 0, distance + maxGap).intersectObjects(meshes, false);
+  const [front, trim] = hits;
+  assert.equal(front?.object.userData.key, lens.key, label + ' obstructed');
+  assert.equal(Math.floor(front.faceIndex / 12), lens.index, label + ' obscured by another lens');
+  assert.equal(trim?.object.userData.key, 'running-armour', label + ' missing trim');
+  assert.ok(trim.distance - front.distance <= lens[axis].length(), label + ' detached lens');
+  const mount = hits.find(h => !h.object.userData.key?.startsWith('running-'));
+  assert.ok(mount, label + ' detached housing');
+  return mount.object.userData.key;
+}
+
+test('the tower lights are exposed and seated on the waist, casemates and docking trunks', () => {
+  const seats = {};
+  for (const lens of lamps.flatMap(lensBoxes)) {
+    if (lens.centre.z < 290 || lens.centre.z > 410) continue;
+    const axis = lens.key === 'running-ice' ? 'across' : 'depth';
+    // Mirrored tower lights share the same box orientation on both sides.
+    if (lens[axis].dot(lens.centre) < 0) lens[axis].negate();
+    const key = lensSeat(lens, axis, lens.key + ' at ' + lens.centre.toArray(), .35);
+    seats[key] = (seats[key] ?? 0) + 1;
+  }
+  assert.deepEqual(seats, {tower: 10, shoulder: 12, 'docking-guards': 12, umbilical: 16});
+});
+
+function checkDriveFace(lenses, name) {
   function bank(finish, aft, fore, count, seat, axis = 'depth') {
     const row = lenses.filter(({key, centre: {z}}) => key === 'running-' + finish && z > aft && z < fore);
     const label = name + ' ' + finish + ' at ' + aft + '–' + fore + ' m';
     assert.equal(row.length, count, label);
     for (const lens of row) {
-      // Sight back through the lens to its trim and supporting plate. Start
-      // outside the hull, just off the diagonal shared by the face triangles.
-      const normal = lens[axis].clone().normalize();
-      const origin = lens.centre.clone().addScaledVector(normal, distance).addScaledVector(lens.across, .01);
-      const hits = new Raycaster(origin, normal.negate(), 0, distance + 1).intersectObjects(meshes, false);
-      const [front, trim] = hits;
-      assert.equal(front?.object.userData.key, lens.key, label + ' obstructed');
-      assert.equal(Math.floor(front.faceIndex / 12), lens.index, label + ' obscured by another lens');
-      assert.equal(trim?.object.userData.key, 'running-armour', label + ' missing trim');
-      assert.ok(trim.distance - front.distance <= lens[axis].length(), label + ' detached lens');
-      const mount = hits.find(h => !h.object.userData.key?.startsWith('running-'));
-      assert.equal(mount?.object.userData.key, seat, label + ' at ' + lens.centre.toArray());
+      assert.equal(lensSeat(lens, axis, label), seat, label + ' at ' + lens.centre.toArray());
     }
     return row;
   }

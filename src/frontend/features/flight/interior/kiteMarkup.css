@@ -1,0 +1,68 @@
+.kite-markup {
+  position: absolute; inset: 0; container: kite-view / inline-size;
+  pointer-events: none; user-select: none;
+}
+
+.kite-ink {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  touch-action: none;
+}
+.is-drawing .kite-ink { pointer-events: auto; cursor: crosshair; }
+.kite-ink polyline { pointer-events: none; filter: drop-shadow(0 1px 1px #0009); }
+
+.kite-tools {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  width: max-content; max-width: calc(100% - 12px); box-sizing: border-box;
+  background: #09131ded; border: 1px solid #40535f; border-radius: 8px;
+  box-shadow: 0 2px 8px #03091166;
+  color: #d6e4eb; font: 550 12px/1.2 system-ui, sans-serif;
+}
+.kite-aspect {
+  padding: 0 10px; text-align: center; color: #bdeaf4;
+  font: 600 12px/1.2 var(--type, system-ui, sans-serif);
+}
+.kite-aspect::before { content: 'From '; color: #9ab1bf; font-weight: 400; }
+
+.kite-tools button {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  height: 34px; min-width: 34px; gap: 6px; padding: 0 8px;
+  font: inherit; color: inherit; background: transparent; cursor: pointer;
+  border: 1px solid transparent; border-radius: 5px; box-sizing: border-box;
+  pointer-events: auto; touch-action: manipulation;
+}
+.kite-tools button:first-of-type { background: #203340; border-color: #455966; }
+.kite-tools button:first-of-type[aria-pressed=true] { background: #48291d; border-color: #ed925f; color: #ffb989; }
+.kite-tools button:first-of-type[aria-pressed=false] ~ button { display: none; }
+.kite-tools button:hover:not(:disabled) { color: white; background: #293943; }
+.kite-tools button:focus-visible { outline: 2px solid #ffac79; outline-offset: 1px; }
+.kite-tools svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+.kite-tools button:empty::after {
+  content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--ink);
+}
+.kite-tools button:empty[aria-pressed=true]::after {
+  box-shadow: 0 0 0 2px #09131d, 0 0 0 4px white;
+}
+
+@container kite-view (width < 508px) {
+  .kite-tools button { padding: 0 5px; }
+  .is-drawing .kite-tools button span, .is-drawing .kite-aspect::before { display: none; }
+  .kite-aspect { font-size: 11px; padding-inline: 5px; }
+}
+
+/* Keep the original camera clearance even when the instructions are hidden. */
+#aboard[data-view=kite] #aboard-hint {
+  display: block; visibility: hidden; min-height: 40px; bottom: 8px;
+}
+@media (min-width: 1250px) {
+  #aboard[data-view=kite] #aboard-hint {
+    visibility: visible; left: 14px; transform: none;
+    display: flex; align-items: center;
+  }
+  #aboard .kite-tools { left: auto; right: 14px; transform: none; }
+  #aboard .is-drawing ~ #aboard-hint { visibility: hidden; }
+}

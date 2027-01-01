@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BayDynamics, KITE, type BayAction } from './bayDynamics';
+import { kite } from './kiteVehicle';
 import { hangar } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 
 const emptyVolume = hangar.widthM * hangar.depthM * hangar.heightM;
@@ -45,7 +46,13 @@ describe('Hyperion rear hangar', () => {
     expect(airKg()).toBeCloseTo(initialKg, 8);
 
     start(bay, 'vent');
-    bay.step(355);
+    const ventSeconds = volume / 7500 * Math.log(101_325 / 10);
+    expect(bay.ventSeconds).toBeCloseTo(ventSeconds, 8);
+    bay.step(ventSeconds - .001);
+    expect(bay.pressurePa).toBeGreaterThan(10);
+    expect(bay.can('open', true)).toBe(false);
+    bay.step(.001);
+    expect(bay.pressurePa).toBe(10);
     start(bay, 'open');
     bay.step(6);
     expect(bay.doors).toBe(0.5);
@@ -169,7 +176,13 @@ describe('Hyperion rear hangar', () => {
     bay.step(50, { y: -80, speed: -2.8 });
     expect(bay.can('close', true)).toBe(false);
     expect(bay.operation).toBe('launch');
-    bay.step(3, { y: -89, speed: -3 });
+    // Keep even the far corner of the 67.5 m × 24.2 m envelope a metre
+    // beyond the outer skin before rotating or closing the doors.
+    const distance = 48 + Math.hypot(33.75, 12.1) + 1;
+    bay.step(1.7, { y: -distance + .001, speed: -3 });
+    expect(bay.can('close', true)).toBe(false);
+    expect(bay.operation).toBe('launch');
+    bay.step(.001, { y: -distance - .002, speed: -3 });
     expect(bay.can('close', true)).toBe(true);
   });
 
@@ -189,7 +202,9 @@ describe('Hyperion rear hangar', () => {
         const { pitchRate, pitch } = bay;
         bay.step(dt);
         const torque = (bay.pitchRate - pitchRate) / dt * KITE.massKg * KITE.specificInertiaM2[0];
-        expect(Math.abs(torque)).toBeLessThan(1.43e6);
+        // A 40 s quarter-turn needs 2π / 40² rad/s² about the loaded pitch axis.
+        expect(Math.abs(torque)).toBeCloseTo(1_456_878.12, 2);
+        expect(Math.abs(torque)).toBeLessThan(kite.rcs.jetN * kite.rcs.pitchArmM);
         expect(direction * torque * (i < 80 ? 1 : -1)).toBeGreaterThan(0);
         expect(bay.pitch - pitch).toBeCloseTo((pitchRate + bay.pitchRate) * dt / 2, 10);
         expect(bay.pitchRate * direction).toBeGreaterThanOrEqual(0);

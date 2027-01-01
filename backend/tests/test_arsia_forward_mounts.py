@@ -22,6 +22,7 @@ def test_six_sockets_stand_on_separate_shield_plates_above_the_bearings():
     # The slats stand higher than the thin side plates. Test each seat
     # against its own panel, including its position across the slotted strip.
     shields = {a: v for (*_, a), (v, _) in zip(parts["louvres"].places, placed(parts["louvres"]), strict=True)}
+    ((tower, _),) = placed(parts["tower"])
     assert set(points[:, 3]) == set(shields)
     plinths = parts["pdc-support-plinths"]
     assert plinths.places == stations.places
@@ -32,6 +33,11 @@ def test_six_sockets_stand_on_separate_shield_plates_above_the_bearings():
         normal, tangent, _ = local.inv().apply([x, y, z])
         panels = plate.reshape(-1, 16, 3)
         side = panels[np.abs(panels[:, :, 1].mean(1)) > 1]
+        # Both rows must sit flush and fit across the narrower 45° face.
+        armour = local.inv().apply(tower)
+        face = armour[np.isclose(armour[:, 0], armour[:, 0].max())]
+        assert np.allclose(side[:, :, 0].min(1), face[0, 0])
+        assert np.abs(side[:, :, 1]).max() <= np.abs(face[:, 1]).max()
         assert np.allclose(np.ptp(side[:, :, 0], axis=1), .45)
         foot = local.inv().apply(vertices)
         assert np.allclose(side[:, :, 0].max(1), foot[:, 0].min())
@@ -43,7 +49,9 @@ def test_six_sockets_stand_on_separate_shield_plates_above_the_bearings():
         (seat,) = side[inside.all(axis=1)]
         assert np.isclose(tangent, seat[:, 1].mean())
         occupied.add((turn, np.sign(tangent)))
-        ribs = plate[np.isclose(plate[:, 0], 31.6 * arsia.BEAM_SCALE), 2].reshape(-1, 8)
+        # The outermost faces belong to the central slats, above both rows.
+        assert plate[:, 0].max() > side[:, :, 0].max()
+        ribs = plate[np.isclose(plate[:, 0], plate[:, 0].max()), 2].reshape(-1, 8)
         first = next(rib for rib in ribs if rib.min() > arsia._station(318))
         assert np.isclose(z, first.mean())
     assert occupied == {(45, -1), (45, 1), (135, -1), (135, 1), (225, -1), (315, 1)}

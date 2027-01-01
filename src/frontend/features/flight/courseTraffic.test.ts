@@ -28,7 +28,7 @@ it('waits for Kite to clear the bay, then predicts the independent orbit without
   const frames = courseFrames(f, mars);
   const traffic = courseTraffic(f, frames);
   expect(traffic[0][0]).toMatchObject({ name: 'Kite', centre: start, velocity });
-  expect(traffic[0][0].radius).toBeCloseTo(36.3293, 4);
+  expect(traffic[0][0].radius).toBeCloseTo(38.5392, 4);
   expect(kite.position).toEqual(start);
   expect(kite.velocity).toEqual(velocity);
   expect(sweepCourse(propagateCourse(f, frames, null).path, traffic).hazard).toBeUndefined();
