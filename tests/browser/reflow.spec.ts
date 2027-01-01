@@ -11,8 +11,9 @@ for(const [width,height] of [[195,422],[320,568],[390,844],[844,390],[1100,800],
     await page.locator('.panel-disclosure').evaluateAll(nodes=>nodes.forEach(node=>(node as HTMLDetailsElement).open=true));
     // The fixture has no WebGL ship. Exercise the launch controls and all
     // conditional pilot controls together so none drops out of the reach audit.
-    await page.locator('#pilot, #pilot-dock, #flight-arrival, #pilot-help, #flight-match-field, #flight-inspect-sun, #flight-fleet-toggle, #flight-steer, #flight-brakes, #flight-diagnostics')
+    await page.locator('#pilot, #pilot-dock, #flight-arrival, #pilot-help, #flight-match-field, #flight-inspect-sun, #flight-fleet-toggle, #flight-steer, #flight-brakes, #flight-kite-tools, #flight-diagnostics')
       .evaluateAll(nodes => nodes.forEach(node => (node as HTMLElement).hidden = false));
+    await expect(page.locator('#flight-pdc')).toBeVisible();
     await page.locator('#flight-orbit-data > summary').click();
     await expect(page.locator('#flight-orbit')).toBeVisible();
     const geometry=await page.evaluate(()=>{const panel=document.getElementById('control-panel')!;const rect=panel.getBoundingClientRect();return {root:document.documentElement.scrollWidth-innerWidth,panel:panel.scrollWidth-panel.clientWidth,right:rect.right};});
