@@ -4,28 +4,10 @@
 // Value: protects=unchanged DPR avoids setter writes; fails_when=ratio setter is unconditional;
 // why_new=existing frame tests do not count renderer mutations; seam=none;
 // no_claim=GPU allocation/performance (recording renderer; native Three probe is separate).
-import { readFileSync } from 'node:fs';
+import { instantiate, mainSource } from './main.testSupport';
 import { describe, expect, it, vi } from 'vitest';
-import ts from 'typescript';
 import { PerspectiveCamera } from 'three';
 import { renderPixelRatio, type RuntimeUiConfig } from './frontend/app/runtimeConfig';
-
-const mainPath = new URL('./main.ts', import.meta.url);
-
-function loadResize(bindings: Record<string, unknown>): () => void {
-  const source = ts.createSourceFile('main.ts', readFileSync(mainPath, 'utf8'), ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-  let declaration: ts.FunctionDeclaration | undefined;
-  function visit(node: ts.Node) {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === 'resizeRenderer') declaration = node;
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  if (!declaration) throw new Error('Actual main resizeRenderer declaration not found');
-  const emitted = ts.transpileModule(declaration.getText(source), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-  }).outputText;
-  return new Function(...Object.keys(bindings), `${emitted}; return resizeRenderer;`)(...Object.values(bindings)) as () => void;
-}
 
 function fixture({ ratio = 2, dpr = 2, scale = 1, max = 2 } = {}) {
   const canvas = { clientWidth: 600, clientHeight: 400, width: Math.floor(600 * ratio), height: Math.floor(400 * ratio) };
@@ -46,7 +28,9 @@ function fixture({ ratio = 2, dpr = 2, scale = 1, max = 2 } = {}) {
     setPixelRatio: vi.fn((value: number) => { currentRatio = value; renderer.setSize(width, height, false); }),
   };
   const resolution = { ratio: (requested: number) => requested, report: vi.fn() };
-  const run = loadResize({ resolution, startup, recovery, dom: { canvas }, camera, window, runtimeUiConfig, renderPixelRatio, renderer });
+  const run = instantiate<() => void>(mainSource('resizeRenderer'), 'return resizeRenderer;', {
+    resolution, startup, recovery, dom: { canvas }, camera, window, runtimeUiConfig, renderPixelRatio, renderer,
+  });
   return { run, canvas, camera, projection, startup, recovery, window, renderer, externalRatio: (value: number) => { currentRatio = value; } };
 }
 

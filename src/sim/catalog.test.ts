@@ -107,17 +107,4 @@ describe('display radii with moons shown (B024)', () => {
       expect(radius(catalog, id), id).toBeCloseTo(expected, 15);
     }
   });
-
-  it('retains every unique runtime moon and the Earth barycentric correction', () => {
-    const catalog = createSolarSystemCatalog();
-
-    expect(catalog.bodies.filter(body => body.type === 'moon')).toHaveLength(423);
-
-    const earth = catalog.bodies.find(body => body.id === 'earth')!;
-    const moon = catalog.bodies.find(body => (
-      body.parentId === 'earth' && body.name === 'Moon'
-    ))!;
-    expect(earth.orbit?.barycentreCompanion?.orbit).toBe(moon.orbit);
-    expect(earth.orbit?.barycentreCompanion?.massFraction).toBe(0.01215058);
-  });
 });

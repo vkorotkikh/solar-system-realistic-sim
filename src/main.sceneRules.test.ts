@@ -1,12 +1,10 @@
-/// <reference types="node" />
-
 // Scene rules that live only in src/main.ts and that no other test could fail:
 //   1. moons and their orbit lines share a planet-relative scale and retain the true bearing,
 //   2. a delayed worker snapshot is dropped in either time direction,
 //   3. a double-click never picks a body whose scene node is hidden.
 // Each test runs the production declaration sliced out of main.ts (the pattern of main.bodyInfo.test.ts).
 
-import { readFileSync } from 'node:fs';
+import { mainFile, instantiate, mainSource } from './main.testSupport';
 import {
   BufferAttribute, BufferGeometry, Line, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera,
   Raycaster, SphereGeometry, Vector2, Vector3,
@@ -23,21 +21,6 @@ import {
   MODEL_WORKER_RECORD_SIZE,
 } from './workers/modelWorkerContract';
 
-const mainSource = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-const mainFile = ts.createSourceFile('main.ts', mainSource, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-
-/** Source text of the named function declarations of main.ts (the app body is one async function), in file order. */
-function functionSource(names: string[]): string {
-  const found: ts.FunctionDeclaration[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isFunctionDeclaration(node) && node.name && names.includes(node.name.text)) found.push(node);
-    ts.forEachChild(node, visit);
-  };
-  visit(mainFile);
-  if (found.length !== names.length) throw new Error(`main.ts is missing one of: ${names.join(', ')}`);
-  return found.map((node) => mainSource.slice(node.getStart(mainFile), node.getEnd())).join('\n');
-}
-
 /** Source text of the single `<target>.addEventListener('<type>', ...)` statement in main.ts. */
 function listenerSource(target: string, type: string): string {
   const found: ts.Node[] = [];
@@ -51,15 +34,7 @@ function listenerSource(target: string, type: string): string {
   };
   visit(mainFile);
   if (found.length !== 1) throw new Error(`expected one ${target} '${type}' listener, found ${found.length}`);
-  return mainSource.slice(found[0].getStart(mainFile), found[0].getEnd());
-}
-
-function instantiate<T>(source: string, tail: string, bindings: Record<string, unknown>): T {
-  const javascript = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-  }).outputText;
-  const names = Object.keys(bindings);
-  return Function(...names, `${javascript}\n${tail}`)(...names.map((name) => bindings[name])) as T;
+  return found[0].getText(mainFile);
 }
 
 it('keeps the full moon orbit overlay for map view and respects unavailable states and the orbit switch', () => {
@@ -68,7 +43,7 @@ it('keeps the full moon orbit overlay for map view and respects unavailable stat
   const flight = { following: true };
   const dom = { toggleOrbits: { checked: true } };
   const refresh = instantiate<() => void>(
-    functionSource(['refreshMoonOrbitLines']), 'return refreshMoonOrbitLines;',
+    mainSource('refreshMoonOrbitLines'), 'return refreshMoonOrbitLines;',
     { minorMoonOrbits: [minor, missing], moonOrbitLines: [major, minor, missing],
       flight, dom, showMoons: true, MOON_ORBIT_REFRESHES_PER_FRAME: 0 },
   );
@@ -102,7 +77,7 @@ describe('planet-relative moon scale in the legacy renderer', () => {
       applyMoonAltitudeDisplay: () => void;
       writeMoonOrbitLine: (line: Line, body: unknown) => void;
     }>(
-      functionSource(['bodyBaseRadiusAu', 'surfaceOffsetAu', 'applyMoonAltitudeDisplay', 'writeMoonOrbitLine']),
+      mainSource('bodyBaseRadiusAu', 'surfaceOffsetAu', 'applyMoonAltitudeDisplay', 'writeMoonOrbitLine'),
       'return { applyMoonAltitudeDisplay, writeMoonOrbitLine };',
       { bodyById, moonBodies, bodyNodes, simState: { useRealisticScale }, moonRadiusAu, moonRangeAu },
     );
@@ -183,7 +158,7 @@ describe('a delayed worker snapshot is dropped whichever way time runs (applyLat
     const bodyNodes = new Map(catalog.bodies.map((body) => [body.id, new Object3D()]));
     const model = new SolarSystemModel({ bodies: workerCatalog.bodies.map((body) => catalog.bodies[body.sourceIndex]) });
     const runtime = instantiate<{ apply: () => boolean; applied: () => number }>(
-      `let lastModelWorkerAppliedSequence = -1;\n${functionSource(['applyLatestWorkerSnapshot'])}`,
+      mainSource('lastModelWorkerAppliedSequence', 'applyLatestWorkerSnapshot'),
       'return { apply: applyLatestWorkerSnapshot, applied: () => lastModelWorkerAppliedSequence };',
       {
         modelWorkerController: { ready: true, latestState: message },
@@ -241,7 +216,7 @@ describe('double-click picking ignores bodies whose scene node is hidden (the Mo
     const picked = { preferred: [] as string[], followed: [] as string[] };
     const simState: { followBodyId?: string } = {};
     instantiate<void>(
-      `${functionSource(['selectBody'])}\n${listenerSource('dom.canvas', 'dblclick')}`, '',
+      `${mainSource('selectBody')}\n${listenerSource('dom.canvas', 'dblclick')}`, '',
       {
         dom: {
           canvas: {

@@ -132,27 +132,6 @@ describe('explicit Now time jump', () => {
   });
 });
 
-describe('time UI listener lifetime', () => {
-  it.each([false, true])('ignores synthetic Now and speed events after cancellation (preaborted=%s)', preaborted => {
-    const jumps: number[] = [];
-    const owner = new AbortController();
-    if (preaborted) owner.abort();
-    const nowTime = new EventTarget();
-    const timeScale = slider();
-    const simState = { julianDate: 10, timeScaleDaysPerSec: 2, timeScaleDirty: false };
-    const controller = createTimeController({
-      dom: { nowTime: nowTime as HTMLElement, timeScale: timeScale as unknown as HTMLInputElement },
-      simState, minTimeScale: -120, maxTimeScale: 120,
-      currentJulianDate: () => 25, formatJulianAsDate: String, signal: owner.signal, onTimeJump: () => jumps.push(simState.julianDate),
-    });
-    controller.bindUi(); owner.abort();
-    nowTime.dispatchEvent(new Event('click'));
-    timeScale.value = stopIndex(-4); timeScale.dispatchEvent(new Event('input'));
-    expect(simState).toEqual({ julianDate: 10, timeScaleDaysPerSec: 2, timeScaleDirty: false });
-    expect(jumps).toEqual([]);
-  });
-});
-
 // PR #32: the 0.01-day epoch grid lets polls share a step only below 28.8x real
 // time, so the slider gets a real-time stop, plus ±12 h/s, between its whole days.
 describe('speed slider stops', () => {

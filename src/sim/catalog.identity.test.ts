@@ -4,7 +4,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { test, vi } from 'vitest';
 import { Vector3 } from 'three';
 import { createSolarSystemCatalog, type RawMoonRecord, type SolarCatalog } from './catalog';
-import { buildModelWorkerCatalog, buildCatalogIndexContract } from '../workers/modelWorkerContract';
 import { propagateKeplerOrbit } from './orbitMath';
 
 // MOON-RUNTIME-PUCK: canonical PR22 source, one runtime body per exact identity.
@@ -43,7 +42,7 @@ const sourceIdentity = (row: RawMoonRecord) => JSON.stringify([row.planet, row.i
 test('raw423 contains unique physical identities and only Puck388/URA184', () => {
   assert.equal(raw.length, 423);
   assert.equal(new Set(raw.map(sourceIdentity)).size, 423);
-  assert.deepEqual(raw.filter(row => row.planet === 'Uranus' && row.iauCode === '715'), [canonical]);
+  assert.deepEqual(raw.filter(row => row.iauCode === '715'), [canonical]);
   assert.equal(raw.some(row => row.id === 378), false);
   const { id, planet, iauCode, ephemeris, frame, epochTdb, reference, aKm, e } = canonical;
   assert.deepEqual({ id, planet, iauCode, ephemeris, frame, epochTdb, reference, aKm, e },
@@ -71,14 +70,14 @@ test(`runtime has423 moons/433 total`, () => {
 
 test(`one runtime Puck keeps canonical ID and removes only old duplicate ID`, () => {
   const catalog = runtime;
-  assert.equal(puckBodies(catalog).length, 1);
+  assert.equal(catalog.bodies.filter(body => body.name === 'Puck').length, 1);
+  assert.equal(puckBodies(catalog)[0].sourceId, '715');
   assert.equal(puckBodies(catalog)[0].id, 'moon-uranus-puck');
   assert.equal(catalog.bodies.some(body => body.id === 'moon-uranus-puck-2'), false);
 });
 
 test(`canonical Puck retains row388 source-model fields`, () => {
   const body = puckBodies(runtime)[0];
-  assert.equal(body.id, 'moon-uranus-puck');
   assert.equal(body.reference, '10');
   assert.equal(body.orbitFrameSource, 'laplace');
   assert.equal(body.orbit!.aAu, 86007 / AU_KM);
@@ -107,22 +106,6 @@ test(`Earth-Moon barycentric correction retains the actual runtime orbit referen
   assert.equal(earth!.orbit!.barycentreCompanion!.orbit, moon!.orbit);
   assert.equal(earth!.orbit!.barycentreCompanion!.massFraction, 0.01215058);
 });
-
-for (const includeMoons of [false, true]) {
-  test(`worker projection recomputes compact source indices and retains parents: includeMoons=${includeMoons}`, () => {
-    const source = runtime;
-    const worker = buildModelWorkerCatalog(source.bodies, { includeMoons });
-    const contract = buildCatalogIndexContract(worker);
-    assert.equal(worker.bodies.length, includeMoons ? 433 : 10);
-    assert.equal(new Set(contract.idByIndex).size, worker.bodies.length);
-    for (let i = 0; i < worker.bodies.length; i++) {
-      assert.equal(source.bodies[contract.sourceIndexByIndex[i]].id, worker.bodies[i].id);
-      const parentId = worker.bodies[i].parentId;
-      assert.equal(contract.parentIndexByIndex[i], parentId ? contract.idToIndex.get(parentId) : -1);
-    }
-    if (!includeMoons) assert.equal(worker.bodies.length * (6 * 8 + 1), 490);
-  });
-}
 
 test('reversed canonical source rows preserve the Puck388 model', async () => {
   const catalog = await fixtureCatalog([...raw].reverse());

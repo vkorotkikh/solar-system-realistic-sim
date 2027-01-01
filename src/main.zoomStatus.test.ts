@@ -1,52 +1,38 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { declaration, frameStages, mainSource, instantiate } from './main.testSupport';
 import { Vector3 } from 'three';
 import * as ts from 'typescript';
 import { expect, it } from 'vitest';
 import { AU_KM } from './constants';
 
 // FE-HUD-REDUNDANT / FE-076 / R0370 (L-9 and P2-3), repeated-write facet only.
-const mainPath = new URL('./main.ts', import.meta.url);
 function loadZoomStage(dom: { statusZoom: CountingText | null }, camera: { position: Vector3 }, controls: { target: Vector3 }): () => void {
-  const source = readFileSync(mainPath, 'utf8');
-  const parsed = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-  const matches: ts.Expression[] = [];
-  let update: ts.FunctionDeclaration | undefined;
+  const runs: ts.Expression[] = [];
+  for (const stage of frameStages().elements) {
+    if (!ts.isObjectLiteralExpression(stage)) continue;
+    const name = stage.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText() === 'name');
+    if (!name || !ts.isPropertyAssignment(name) || !ts.isStringLiteral(name.initializer) || name.initializer.text !== 'zoom-status') continue;
+    const run = stage.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText() === 'run');
+    if (run && ts.isPropertyAssignment(run)) runs.push(run.initializer);
+  }
+
   let actionCallback: ts.Expression | undefined;
   function visit(node: ts.Node) {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === 'updateZoomStatus') update = node;
-    if (ts.isCallExpression(node) && node.expression.getText(parsed) === 'createViewportCameraController') {
+    if (ts.isCallExpression(node) && node.expression.getText() === 'createViewportCameraController') {
       const options = node.arguments[0];
       if (ts.isObjectLiteralExpression(options)) {
-        const callback = options.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(parsed) === 'onActionApplied');
+        const callback = options.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText() === 'onActionApplied');
         if (callback && ts.isPropertyAssignment(callback)) actionCallback = callback.initializer;
-      }
-    }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'frameLifecycle'
-      && node.initializer && ts.isCallExpression(node.initializer)) {
-      const options = node.initializer.arguments[0];
-      if (options && ts.isObjectLiteralExpression(options)) {
-        const stages = options.properties.find(property => ts.isPropertyAssignment(property) && property.name.getText(parsed) === 'stages');
-        if (stages && ts.isPropertyAssignment(stages) && ts.isArrayLiteralExpression(stages.initializer)) {
-          for (const stage of stages.initializer.elements) {
-            if (!ts.isObjectLiteralExpression(stage)) continue;
-            const name = stage.properties.find(property => ts.isPropertyAssignment(property) && property.name.getText(parsed) === 'name');
-            if (!name || !ts.isPropertyAssignment(name) || !ts.isStringLiteral(name.initializer) || name.initializer.text !== 'zoom-status') continue;
-            const run = stage.properties.find(property => ts.isPropertyAssignment(property) && property.name.getText(parsed) === 'run');
-            if (run && ts.isPropertyAssignment(run)) matches.push(run.initializer);
-          }
-        }
       }
     }
     ts.forEachChild(node, visit);
   }
-  visit(parsed);
-  if (matches.length !== 1 || !update || matches[0].getText(parsed) !== 'updateZoomStatus'
-    || actionCallback?.getText(parsed) !== 'updateZoomStatus') throw new Error('Expected the same HUD updater for frames and immediate camera actions');
-  const javascript = ts.transpileModule(`${update.getText(parsed)}\nconst run = ${matches[0].getText(parsed)};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-  }).outputText;
-  return Function('dom', 'camera', 'controls', 'AU_KM', 'earthNavigation', `${javascript}\nreturn run;`)(dom, camera, controls, AU_KM) as () => void;
+  visit(declaration('viewportCamera'));
+  if (runs.length !== 1 || runs[0].getText() !== 'updateZoomStatus' || actionCallback?.getText() !== runs[0].getText()) {
+    throw new Error('Expected the same HUD updater for frames and immediate camera actions');
+  }
+  return instantiate<() => void>(mainSource('updateZoomStatus'), 'return updateZoomStatus;', {
+    dom, camera, controls, AU_KM, earthNavigation: undefined,
+  });
 }
 
 class CountingText {

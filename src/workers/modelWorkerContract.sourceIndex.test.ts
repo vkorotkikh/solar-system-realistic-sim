@@ -1,36 +1,14 @@
 import assert from 'node:assert/strict';
-import { afterEach, test, vi } from 'vitest';
+import { test } from 'vitest';
+import { withWorker } from './modelWorker.testSupport';
 import type { KeplerOrbit } from '../sim/orbitMath';
 import {
   buildCatalogIndexContract,
-  type ModelWorkerCatalog, type ModelWorkerInboundMessage,
-  type ModelWorkerOutboundMessage, type ModelWorkerStateMessage,
+  type ModelWorkerCatalog, type ModelWorkerStateMessage,
 } from './modelWorkerContract';
 
 // FE-WORKER-SOURCE-INDEX-RANGE /qa 2026-10-24: reject indices before Int32 storage wraps.
 // Report: agent-notes/CONSOLIDATED_MARKDOWN_ISSUE_AUDIT_2026-10-24.md
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
-
-async function withWorker(run: (
-  send: (message: ModelWorkerInboundMessage) => void,
-  posted: ModelWorkerOutboundMessage[],
-) => void): Promise<void> {
-  vi.resetModules();
-  const posted: ModelWorkerOutboundMessage[] = [];
-  const worker = {
-    onmessage: null as ((event: { data: ModelWorkerInboundMessage }) => void) | null,
-    postMessage: (message: ModelWorkerOutboundMessage) => posted.push(message),
-  };
-  vi.stubGlobal('self', worker);
-  try {
-    await import('./modelWorker');
-    run(data => worker.onmessage!({ data }), posted);
-  } finally {
-    vi.unstubAllGlobals();
-    vi.resetModules();
-  }
-}
-
 const JD = 2451545;
 const orbit: KeplerOrbit = { epochJd: JD, aAu: 1, e: 0, periodDays: 365.25, meanAnomalyDeg: 0 };
 const catalog = (sourceIndex: unknown): ModelWorkerCatalog => ({ bodies: [{ id: 'root', sourceIndex: sourceIndex as number, orbit }] });

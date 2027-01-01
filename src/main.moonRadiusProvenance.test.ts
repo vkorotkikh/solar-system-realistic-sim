@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import * as ts from 'typescript';
+import { instantiate, mainSource } from './main.testSupport';
 import { test } from 'vitest';
 import { createSolarSystemCatalog, type CatalogBody } from './sim/catalog';
 import { buildModelWorkerCatalog } from './workers/modelWorkerContract';
@@ -19,23 +19,6 @@ const body = (id: string) => {
   return found;
 };
 
-const mainSource = readFileSync(`${ROOT}/src/main.ts`, 'utf8');
-const ast = ts.createSourceFile('main.ts', mainSource, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-let panelNode: ts.FunctionDeclaration | undefined;
-let visibilityNode: ts.Expression | undefined;
-function visit(node: ts.Node): void {
-  if (ts.isFunctionDeclaration(node) && node.name?.text === 'updateBodyInfoPanel') panelNode = node;
-  if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'showMoons') visibilityNode = node.initializer;
-  ts.forEachChild(node, visit);
-}
-visit(ast);
-assert.ok(panelNode?.body, 'Actual updateBodyInfoPanel declaration is required');
-assert.ok(visibilityNode, 'Actual shipped showMoons initializer is required');
-const panelText = mainSource.slice(panelNode.getStart(ast), panelNode.getEnd());
-const panelJs = ts.transpileModule(panelText, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-}).outputText;
-
 function panel(bodies: readonly CatalogBody[] = catalog.bodies) {
   const text = () => ({ textContent: '' });
   const dom = {
@@ -44,11 +27,10 @@ function panel(bodies: readonly CatalogBody[] = catalog.bodies) {
     bodyInfoPeriod: text(), bodyInfoDistance: text(),
   };
   const distanceCalls: string[] = [];
-  const inspect = Function('bodyById', 'dom', 'updateBodyInfoDistance',
-    `${panelJs}\nreturn updateBodyInfoPanel;`)(
-    new Map(bodies.map(item => [item.id, item])), dom,
-    (id: string) => { distanceCalls.push(id); dom.bodyInfoDistance.textContent = 'owned distance seam'; },
-  ) as (id: string) => void;
+  const inspect = instantiate<(id: string) => void>(mainSource('updateBodyInfoPanel'), 'return updateBodyInfoPanel;', {
+    bodyById: new Map(bodies.map(item => [item.id, item])), dom,
+    updateBodyInfoDistance(id: string) { distanceCalls.push(id); dom.bodyInfoDistance.textContent = 'owned distance seam'; },
+  });
   return { inspect, dom, distanceCalls };
 }
 
@@ -116,17 +98,6 @@ test('reusing the panel replaces Unknown, known moon and planet text without ret
     assert.equal(runtime.dom.bodyInfoRadius.textContent, numericText(body(id)));
   }
   assert.deepEqual(runtime.distanceCalls, ['moon-jupiter-magaclite', 'moon-earth-moon', 'earth', 'moon-jupiter-magaclite']);
-});
-
-test('canonical source identities remain intact and moons ship enabled', () => {
-  assert.equal(raw.length, 423);
-  assert.deepEqual(raw.filter(row => row.iauCode === '715').map(row => [row.id, row.ephemeris]), [[388, 'URA184']]);
-  assert.equal(raw.find(row => row.id === 21)!.name, 'Magaclite');
-  assert.equal(body('moon-jupiter-magaclite').name, 'Megaclite');
-  assert.equal(body('moon-jupiter-magaclite').radiusKm, null);
-  assert.equal(body('moon-uranus-puck').sourceId, '715');
-  assert.equal(catalog.bodies.some(item => item.id === 'moon-uranus-puck-2'), false);
-  assert.equal(visibilityNode!.kind, ts.SyntaxKind.TrueKeyword);
 });
 
 for (const visible of [false, true]) test(`panel reads preserve catalog, worker and shared orbit bindings: includeMoons=${visible}`, () => {

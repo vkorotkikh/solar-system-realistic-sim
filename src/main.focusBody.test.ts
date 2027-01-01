@@ -1,9 +1,6 @@
-/// <reference types="node" />
-
-import { readFileSync } from 'node:fs';
+import { instantiate, mainSource } from './main.testSupport';
 import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyCameraAction } from './frontend/app/viewportCameraController';
 import { moonRadiusAu } from './frontend/features/planetary/moonScale';
@@ -15,41 +12,11 @@ type FocusRuntime = {
   updateCameraClipPlanes: () => void;
 };
 
-const MAIN_BINDINGS = [
-  'bodyById', 'bodyNodes', 'model', 'tempVec', 'camera', 'controls',
-  'simState', 'planetViewDistances', 'outerViewDirection', 'moonRadiusAu', 'prepareMoon', 'flight', 'Vector3',
-  'earthApproach', 'earthNavigation', 'asteroidDensityBand', 'kuiperDensityBand', 'satelliteView',
-] as const;
-
 function productionFocusRuntime(bindings: Record<string, unknown>): FocusRuntime {
-  const source = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-  const sourceFile = ts.createSourceFile(
-    'main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS,
+  return instantiate<FocusRuntime>(
+    mainSource('bodyBaseRadiusAu', 'focusBody', 'updateCameraClipPlanes'),
+    'return { focusBody, updateCameraClipPlanes };', bindings,
   );
-  const wanted = new Set(['bodyBaseRadiusAu', 'focusBody', 'updateCameraClipPlanes']);
-  const declarations: ts.FunctionDeclaration[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isFunctionDeclaration(node) && node.name && wanted.has(node.name.text)) {
-      declarations.push(node);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  declarations.sort((left, right) => left.getStart(sourceFile) - right.getStart(sourceFile));
-  if (declarations.length !== wanted.size) {
-    throw new Error('Could not load the production body focus declarations');
-  }
-  const declarationSource = declarations.map(node => source.slice(
-    node.getStart(sourceFile), node.getEnd(),
-  )).join('\n');
-  const javascript = ts.transpileModule(declarationSource, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-  }).outputText;
-  const instantiate = Function(
-    ...MAIN_BINDINGS,
-    `${javascript}\nreturn { focusBody, updateCameraClipPlanes };`,
-  ) as (...values: unknown[]) => FocusRuntime;
-  return instantiate(...MAIN_BINDINGS.map(name => bindings[name]));
 }
 
 type EventTargetStub = {
@@ -135,7 +102,7 @@ function makeHarness(earthApproach?: { apply(): void }, satelliteView?: { follow
     outerViewDirection,
     moonRadiusAu,
     prepareMoon: () => {},
-    earthApproach,
+    earthApproach, earthNavigation: undefined, flight: undefined,
     asteroidDensityBand: { updateView: () => {} },
     kuiperDensityBand: { updateView: () => {} },
     satelliteView,

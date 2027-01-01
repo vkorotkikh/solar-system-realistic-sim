@@ -1,5 +1,4 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { frameStages, instantiate } from './main.testSupport';
 import { Group, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import * as ts from 'typescript';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,7 +7,6 @@ import { PlanetQuadtree } from './frontend/features/planetary/quadtreeLOD';
 // FE-ALLOCATION / FE-029 / R0268; actual registered main stage and actual consumers.
 // Found by /qa 2026-10-24; report:
 // agent-notes/CONSOLIDATED_MARKDOWN_ISSUE_AUDIT_2026-10-24.md
-const mainPath = new URL('./main.ts', import.meta.url);
 type Stage = { name: string; run: () => void };
 const ownedTrees = new Set<PlanetQuadtree>();
 afterEach(() => {
@@ -18,27 +16,12 @@ afterEach(() => {
 });
 
 function stageExpression(): string {
-  const source = readFileSync(mainPath, 'utf8');
-  const parsed = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-  const matches: ts.Expression[] = [];
-  function visit(node: ts.Node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'frameLifecycle'
-      && node.initializer && ts.isCallExpression(node.initializer)) {
-      const options = node.initializer.arguments[0];
-      if (options && ts.isObjectLiteralExpression(options)) {
-        const property = options.properties.find(item => ts.isPropertyAssignment(item) && item.name.getText(parsed) === 'stages');
-        if (property && ts.isPropertyAssignment(property) && ts.isArrayLiteralExpression(property.initializer)) {
-          for (const stage of property.initializer.elements) {
-            if (ts.isSpreadElement(stage) && stage.expression.getText(parsed).includes('isQuadtree')) matches.push(stage.expression);
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(parsed);
+  const matches = frameStages().elements
+    .filter(ts.isSpreadElement)
+    .map(stage => stage.expression)
+    .filter(stage => stage.getText().includes('isQuadtree'));
   if (matches.length !== 1) throw new Error('Expected one actual registered quadtree-stage expression');
-  return matches[0].getText(parsed);
+  return matches[0].getText();
 }
 
 function owner(id = 'earth') {
@@ -62,10 +45,9 @@ function harness(trees: PlanetQuadtree[], extra?: [string, Group]) {
   const meshes = new Map(trees.map(tree => [tree.planetId, tree.group]));
   if (extra) meshes.set(...extra);
   const clones = trees.map(tree => vi.spyOn(tree.group.matrixWorld, 'clone'));
-  const code = ts.transpileModule(`const stages = ${stageExpression()};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-  }).outputText;
-  const stages = Function('bodyMeshes', 'Vector3', 'Matrix4', `${code}\nreturn stages;`)(meshes, CountedVector3, CountedMatrix4) as Stage[];
+  const stages = instantiate<Stage[]>(`const stages = ${stageExpression()};`, 'return stages;', {
+    bodyMeshes: meshes, Vector3: CountedVector3, Matrix4: CountedMatrix4,
+  });
   const afterConstruction = { ...counts };
   return {
     stages,

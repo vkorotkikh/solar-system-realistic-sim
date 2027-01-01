@@ -1,8 +1,6 @@
 // Regression: FE-STARTUP-ESCAPE — retire partial startup without losing recovery.
 // Found by /qa on 2026-10-24.
 // Report: agent-notes/CONSOLIDATED_MARKDOWN_ISSUE_AUDIT_2026-10-24.md
-// Proposed FE-STARTUP-ESCAPE optional listener-signal contract. This calls the
-// actual current time controller; no source replacement or fake implementation.
 import { describe, expect, it } from 'vitest';
 import { createTimeController, timeScaleStops } from './timeController';
 
@@ -104,33 +102,21 @@ describe('time controller runtime listener ownership', () => {
     expect(f.timeScaleValue.textContent).toBe('+2.0 d/s'); expect(f.jumps).toEqual([]);
   });
 
-  it('aborting after bind retires the Now listener even for a synthetic click', () => {
-    const owner = new AbortController(); const f = fixture(owner.signal); owner.abort();
+  it.each(['before', 'after'] as const)('ignores Now and speed events when aborted %s binding', when => {
+    const owner = new AbortController();
+    if (when === 'before') owner.abort();
+    const f = fixture(owner.signal);
+    if (when === 'after') owner.abort();
+
+    const before = { julianDate: 10, timeScaleDaysPerSec: 2, timeScaleDirty: false, paused: true };
     f.nowTime.dispatchEvent(new Event('click'));
-    expect(f.state).toEqual({ julianDate: 10, timeScaleDaysPerSec: 2, timeScaleDirty: false, paused: true });
+    expect(f.state).toEqual(before);
     expect([f.plannerDate.value, f.plannerArrivalDate.value]).toEqual(['old departure', 'old arrival']);
     expect(f.jumps).toEqual([]);
-  });
 
-  it('aborting after bind retires the speed listener even for a synthetic input', () => {
-    const owner = new AbortController(); const f = fixture(owner.signal); owner.abort();
-    f.timeScale.value = stopIndex(-4); f.timeScale.dispatchEvent(new Event('input'));
-    expect(f.state).toEqual({ julianDate: 10, timeScaleDaysPerSec: 2, timeScaleDirty: false, paused: true });
-    expect(f.jumps).toEqual([]);
-  });
-
-  it('an already-aborted signal never binds a live Now action', () => {
-    const owner = new AbortController(); owner.abort(); const f = fixture(owner.signal);
-    f.nowTime.dispatchEvent(new Event('click'));
-    expect(f.state.julianDate).toBe(10);
-    expect([f.plannerDate.value, f.plannerArrivalDate.value]).toEqual(['old departure', 'old arrival']);
-    expect(f.jumps).toEqual([]);
-  });
-
-  it('an already-aborted signal never binds a live speed action', () => {
-    const owner = new AbortController(); owner.abort(); const f = fixture(owner.signal);
-    f.timeScale.value = stopIndex(-4); f.timeScale.dispatchEvent(new Event('input'));
-    expect(f.state).toEqual({ julianDate: 10, timeScaleDaysPerSec: 2, timeScaleDirty: false, paused: true });
+    f.timeScale.value = stopIndex(-4);
+    f.timeScale.dispatchEvent(new Event('input'));
+    expect(f.state).toEqual(before);
     expect(f.jumps).toEqual([]);
   });
 });
