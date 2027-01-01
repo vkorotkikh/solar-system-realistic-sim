@@ -3,43 +3,16 @@
 // Current sceneAnnotations owns screen-up placement, a 40 CSS-pixel height,
 // and an 8 CSS-pixel gap outside the displayed body's limb in either scale mode.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import { test } from 'vitest';
 import { createSolarSystemCatalog } from '../src/sim/catalog';
 import { createBodyIdResolver } from '../src/frontend/app/stateStore';
 import { declutterLabels, labelScreenRect, updateBodyLabel } from '../src/frontend/app/sceneAnnotations';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { THREE, ts, statements, text, fn, frameSource, labelMetrics, footprint } from './main-label.fixtures.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const req = createRequire(`${ROOT}/package.json`);
-const ts = req('typescript');
-const THREE = req('three');
-const source = fs.readFileSync(`${ROOT}/src/main.ts`, 'utf8');
-const sf = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-const main = sf.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'startSimulation');
-assert.ok(main?.body);
-const statements = main.body.statements;
-const text = n => { assert.ok(n); return source.slice(n.getStart(sf), n.getEnd()); };
-const variable = name => statements.find(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => ts.isIdentifier(d.name) && d.name.text === name));
-const fn = name => statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
-const begin = statements.indexOf(variable('bodyNodes'));
-const end = statements.indexOf(fn('createBodyNode'));
-assert.ok(begin >= 0 && end > begin);
-const bodySource = statements.slice(begin, end + 1).map(text).join('\n');
-const radiusSource = text(fn('bodyBaseRadiusAu'));
-const labelSource = [variable('labelWorldPosition'), fn('updateLabels')].map(text).join('\n');
+const { assembly, stages } = frameSource();
 const scaleSource = text(fn('applyScaleMode'));
-const assembly = statements.find(n => ts.isForOfStatement(n) && text(n).includes('createBodyNode(body);') && text(n).includes('solarSystemGroup.add(bodyNodes.get(body.id));'));
-assert.ok(assembly);
 const listener = statements.find(n => ts.isExpressionStatement(n) && text(n).startsWith("dom.toggleRealisticScale.addEventListener('change',"));
 assert.ok(listener, 'actual scale checkbox listener exists');
-const lifecycle = variable('frameLifecycle').declarationList.declarations[0].initializer;
-assert.ok(ts.isCallExpression(lifecycle) && ts.isObjectLiteralExpression(lifecycle.arguments[0]));
-const stages = lifecycle.arguments[0].properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'stages');
-assert.ok(stages && ts.isArrayLiteralExpression(stages.initializer));
-const stageSource = text(stages.initializer);
 const catalog = createSolarSystemCatalog();
 const selected = ['sun', 'venus', 'earth'].map(id => {
   const body = catalog.bodies.find(b => b.id === id);
@@ -104,7 +77,7 @@ function harness(realistic = false) {
       });
     }},
   };
-  const js = ts.transpileModule(`${radiusSource}\n${bodySource}\n${labelSource}\n${text(assembly)}\n${scaleSource}\n${text(listener)}\nconst frameStages=${stageSource};\nreturn {labels,bodyNodes,bodyMeshes,frameStages};`, {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
+  const js = ts.transpileModule(`${assembly}\n${scaleSource}\n${text(listener)}\nconst frameStages=${stages};\nreturn {labels,bodyNodes,bodyMeshes,frameStages};`, {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
   runtime = Function(...Object.keys(bindings),js)(...Object.values(bindings));
   assert.equal(runtime.labels.length,3);
   return { runtime, simState, calls, camera,
@@ -117,25 +90,25 @@ function harness(realistic = false) {
 }
 function run(realistic, exercise) { const h=harness(realistic); try { exercise(h); } finally { h.dispose(); } }
 function above(draw) { assert.ok(Math.abs(draw.delta.x)<1e-12); assert.ok(draw.delta.y>0); assert.ok(Math.abs(draw.delta.z)<1e-12); }
-for (const initial of [false, true]) {
-  for (const id of ['sun', 'venus', 'earth']) {
-    test(`actual checkbox changes ${id} from ${initial ? 'realistic to display' : 'display to realistic'} clearance`, () => run(initial, h => {
-      const body = selected.find(b => b.id === id);
-      const first = h.frame().find(d => d.id === id); above(first); footprint(first);
-      h.toggle(!initial);
-      assert.equal(h.radius(id), initial ? body.displayRadiusAu : body.realRadiusAu);
-      const draw = h.frame(() => { h.camera.position.set(-10, 4, 6); h.camera.lookAt(0, 0, 0); }).find(d => d.id === id);
-      above(draw); footprint(draw);
-    }));
+function assertPlacement(h, draws, realistic) {
+  for (const body of selected) {
+    assert.equal(h.radius(body.id), realistic ? body.realRadiusAu : body.displayRadiusAu, body.id);
+    const draw = draws.find(entry => entry.id === body.id);
+    assert.ok(draw, body.id);
+    above(draw);
+    footprint(draw);
   }
 }
-for (const realistic of [false, true]) {
-  test(`initial ${realistic ? 'realistic' : 'display'} labels clear the current rendered radius`, () => run(realistic, h => {
-    for (const draw of h.frame()) {
-      const body = selected.find(b => b.id === draw.id);
-      assert.equal(h.radius(body.id), realistic ? body.realRadiusAu : body.displayRadiusAu);
-      above(draw); footprint(draw);
+
+for (const initial of [false, true]) {
+  test(`checkbox preserves Sun, Venus and Earth label clearance from ${initial ? 'realistic to display' : 'display to realistic'}`, () => run(initial, h => {
+    assertPlacement(h, h.frame(), initial);
+    h.toggle(!initial);
+    for (const body of selected) {
+      assert.equal(h.radius(body.id), initial ? body.displayRadiusAu : body.realRadiusAu, body.id);
     }
+    const draws = h.frame(() => { h.camera.position.set(-10, 4, 6); h.camera.lookAt(0, 0, 0); });
+    assertPlacement(h, draws, !initial);
   }));
 }
 test('scale change preserves Sun/belt/focus notifications and changes all rendered radii', () => run(false, h => {
@@ -172,22 +145,3 @@ test('toggles preserve label identity, resources, hidden-label choice and catalo
   for (const draw of h.frame()) { above(draw); footprint(draw); }
   assert.equal(JSON.stringify(selected), before);
 }));
-
-function labelMetrics(sprite, node, camera, radius, viewportHeight) {
-  const center = sprite.getWorldPosition(new THREE.Vector3());
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-  const top = center.clone().addScaledVector(up, sprite.scale.y / 2).project(camera);
-  const bottom = center.clone().addScaledVector(up, -sprite.scale.y / 2).project(camera);
-  // The gap is measured from the sphere's limb, d*tan(asin(r/d)) in the centre's depth plane, not from r.
-  const bodyCenter = node.getWorldPosition(new THREE.Vector3());
-  const depth = -bodyCenter.clone().applyMatrix4(camera.matrixWorldInverse).z;
-  const bodyTop = bodyCenter.addScaledVector(up, depth * Math.tan(Math.asin(radius / depth))).project(camera);
-  return { pixelHeight: (top.y - bottom.y) * viewportHeight / 2,
-    gapPixels: (bottom.y - bodyTop.y) * viewportHeight / 2,
-    aspect: sprite.scale.x / sprite.scale.y };
-}
-function footprint(draw) {
-  assert.ok(Math.abs(draw.pixelHeight - 40) < 1e-8, `label height=${draw.pixelHeight} CSS px`);
-  assert.ok(Math.abs(draw.gapPixels - 8) < 1e-8, `body clearance=${draw.gapPixels} CSS px`);
-  assert.equal(draw.aspect, 4);
-}

@@ -1,6 +1,7 @@
 // /qa SAT-PRIMARY-IDENTITY — Report: agent-notes/CONSOLIDATED_MARKDOWN_ISSUE_AUDIT_2026-10-24.md
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
+import { bootWorker, disposeOwner } from './satellite-worker.fixtures.mjs';
 import { OrbitalSatelliteSystem } from '../src/frontend/features/planetary/satelliteSystem.ts';
 import { PRIMARY_MODELS, createMutableVec3, propagateAroundPrimary } from '../src/frontend/features/planetary/satellitePropagationCore.ts';
 
@@ -17,25 +18,6 @@ const inclined = { ...equatorial, id: 'owned-j2', name: 'Owned inclined eccentri
 function coordinates(record, jd, applyJ2, model) {
   const p = propagateAroundPrimary(record, jd, applyJ2, model, createMutableVec3());
   return [p.x, p.y, p.z].map(Math.fround);
-}
-
-async function bootWorker() {
-  vi.resetModules();
-  const posted = [], transfers = [];
-  const scope = { onmessage: null, postMessage(message, options = {}) {
-    const buffers = options.transfer ?? [];
-    const before = buffers.map(buffer => buffer.byteLength);
-    posted.push(structuredClone(message, { transfer: buffers }));
-    transfers.push({ before, after: buffers.map(buffer => buffer.byteLength) });
-  } };
-  vi.stubGlobal('self', scope);
-  await import('../src/frontend/features/planetary/satellitePropagationWorker.ts');
-  assert.equal(typeof scope.onmessage, 'function');
-  return { posted, transfers, send(message) {
-    const start = posted.length;
-    scope.onmessage({ data: structuredClone(message) });
-    return posted.slice(start);
-  } };
 }
 
 async function withOwner({ primaryId, record = equatorial, useJ2 = false }, inspect) {
@@ -85,19 +67,7 @@ async function withOwner({ primaryId, record = equatorial, useJ2 = false }, insp
     assert.equal(system.tleSources, sources);
     await inspect({ system, requests, transport, flush, init: requests[0] });
   } finally {
-    if (system) {
-      system.disableWorker();
-      const geometries = new Set([system.markerGeometry]), materials = new Set();
-      system.group.traverse(object => {
-        if (object.geometry) geometries.add(object.geometry);
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-          if (material) materials.add(material);
-        }
-      });
-      for (const geometry of geometries) geometry.dispose();
-      for (const material of materials) material.dispose();
-      system.group.clear();
-    }
+    if (system) disposeOwner(system);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.resetModules();
@@ -142,12 +112,8 @@ function verifyIntegrated(f, modelId, jd0, checkWire = true, distinguishMars = f
   assert.equal(f.requests.length, 2);
 }
 
-test('integrated uppercase MARS init identifies the already resolved Earth model', () => withOwner({ primaryId: 'MARS' }, f => {
-  assert.equal(f.system.primaryModel, PRIMARY_MODELS.earth);
+test('integrated uppercase MARS initializes the Earth model and preserves equatorial endpoints with J2 disabled', () => withOwner({ primaryId: 'MARS' }, f => {
   assert.equal(f.init.primaryId, 'earth');
-}));
-
-test('integrated uppercase MARS preserves equatorial transverse endpoints with J2 disabled', () => withOwner({ primaryId: 'MARS' }, f => {
   verifyIntegrated(f, 'earth', JD + .125, true, true);
 }));
 

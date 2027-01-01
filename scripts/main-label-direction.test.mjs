@@ -6,35 +6,10 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createBodyIdResolver } from '../src/frontend/app/stateStore';
 import { declutterLabels, labelScreenRect, updateBodyLabel } from '../src/frontend/app/sceneAnnotations';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const req = createRequire(`${ROOT}/package.json`);
-const ts = req('typescript');
-const THREE = req('three');
-const source = fs.readFileSync(`${ROOT}/src/main.ts`, 'utf8');
-const sf = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-const main = sf.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'startSimulation');
-assert.ok(main?.body, 'actual startSimulation body exists');
-const statements = main.body.statements;
-const text = n => source.slice(n.getStart(sf), n.getEnd());
-const variable = name => statements.find(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => ts.isIdentifier(d.name) && d.name.text === name));
-const fn = name => statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
-const begin = statements.indexOf(variable('bodyNodes'));
-const end = statements.indexOf(fn('createBodyNode'));
-assert.ok(begin >= 0 && end > begin);
-const bodySource = statements.slice(begin, end + 1).map(text).join('\n');
-const radiusSource = text(fn('bodyBaseRadiusAu'));
-const labelSource = [variable('labelWorldPosition'), fn('updateLabels')].map(text).join('\n');
-const lifecycle = variable('frameLifecycle').declarationList.declarations[0].initializer;
-assert.ok(ts.isCallExpression(lifecycle) && ts.isObjectLiteralExpression(lifecycle.arguments[0]));
-const stages = lifecycle.arguments[0].properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'stages');
-assert.ok(stages && ts.isArrayLiteralExpression(stages.initializer));
-const stageSource = text(stages.initializer);
-const assembly = statements.find(n => ts.isForOfStatement(n) && text(n).includes('createBodyNode(body);') && text(n).includes('solarSystemGroup.add(bodyNodes.get(body.id));'));
-assert.ok(assembly, 'actual body assembly loop exists');
+import { readFileSync } from 'node:fs';
+import { THREE, ts, statements, text, variable, frameSource, labelMetrics, footprint } from './main-label.fixtures.mjs';
+
+const { assembly, stages } = frameSource();
 // Revision-only extraction: actual startup statements and final async render block.
 const initBegin = statements.findIndex(n => ts.isExpressionStatement(n) && text(n) === 'refillBodyList();');
 const initEnd = statements.indexOf(variable('frameLifecycle'));
@@ -95,7 +70,7 @@ function harness({ realistic = false, axialTiltDeg = 0, type = 'planet', id = 'o
     },
     frameLifecycle: { start: () => { milestones.push('start'); } },
   };
-  const js = ts.transpileModule(`${radiusSource}\n${bodySource}\n${labelSource}\n${text(assembly)}\nconst frameStages = ${stageSource};\nasync function initialize() {\n${initializationSource}\n${initialTrySource}\n}\nreturn { labels, bodyNodes, bodyMeshes, bodySpinGroups, frameStages, initialize };`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+  const js = ts.transpileModule(`${assembly}\nconst frameStages = ${stages};\nasync function initialize() {\n${initializationSource}\n${initialTrySource}\n}\nreturn { labels, bodyNodes, bodyMeshes, bodySpinGroups, frameStages, initialize };`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   runtime = Function(...Object.keys(bindings), js)(...Object.values(bindings));
   const node = runtime.bodyNodes.get(body.id);
   node.position.set(3, -2, 4);
@@ -122,9 +97,6 @@ function above(draw) {
 }
 function run(options, exercise) { const h = harness(options); try { exercise(h); } finally { h.dispose(); } }
 
-test('identity camera uses a centered label with the current CSS-pixel footprint', () => run({}, h => {
-  h.view([0, 0, 10], [0, 1, 0]); const draw = h.frame(); above(draw); footprint(draw);
-}));
 for (const [name, offset] of [['east', [10, 0, 0]], ['west', [-10, 0, 0]], ['north', [0, 10, 6]], ['south', [0, -10, 6]]]) {
   test(`screen-up: active Z-up orbital view ${name}`, () => run({}, h => {
     h.view(offset, [0, 0, 1]); const draw = h.frame(); above(draw); footprint(draw);
@@ -135,10 +107,15 @@ test('same-frame controls movement reaches the actual label owner before render'
   const draw = h.frame(() => h.view([10, 0, 0], [0, 0, 1])); above(draw); footprint(draw);
 }));
 for (const realistic of [false, true]) {
-  test(`first ${realistic ? 'real' : 'display'} frame clears the current body mesh`, () => run({ realistic }, h => {
+  test(`first ${realistic ? 'real' : 'display'} frame centers the label above the mesh and preserves the body`, () => run({ realistic }, h => {
     const radius = realistic ? h.body.realRadiusAu : h.body.displayRadiusAu;
+    const before = JSON.stringify(h.body);
     assert.equal(h.runtime.bodyMeshes.get(h.body.id).scale.x, radius);
-    h.view([0, 0, 10], [0, 1, 0]); footprint(h.frame());
+    h.view([0, 0, 10], [0, 1, 0]);
+    const draw = h.frame();
+    above(draw);
+    footprint(draw);
+    assert.equal(JSON.stringify(h.body), before);
   }));
 }
 test('label stays outside the tilted/spinning mesh group', () => run({ axialTiltDeg: 98 }, h => {
@@ -152,9 +129,6 @@ test('label stays outside the tilted/spinning mesh group', () => run({ axialTilt
   spin.rotateY(1.234); assert.deepEqual(label.getWorldPosition(new THREE.Vector3()).toArray(), before.toArray());
 }));
 test('minor moon still has no label', () => run({ type: 'moon' }, h => { assert.equal(h.runtime.labels.length, 0); }));
-test('immutable body inputs survive creation and frame', () => run({}, h => {
-  const before = JSON.stringify(h.body); h.view([0, 0, 10], [0, 1, 0]); h.frame(); assert.equal(JSON.stringify(h.body), before);
-}));
 for (const realistic of [false, true]) {
   test(`rotated repeated ${realistic ? 'real' : 'display'} frames retain label resources and pixel size`, () => run({ realistic }, h => {
     const sprite = h.runtime.labels[0].sprite, material = sprite.material, texture = material.map;
@@ -187,27 +161,8 @@ for (const rotated of [false, true]) {
   });
 }
 
-function labelMetrics(sprite, node, camera, radius, viewportHeight) {
-  const center = sprite.getWorldPosition(new THREE.Vector3());
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-  const top = center.clone().addScaledVector(up, sprite.scale.y / 2).project(camera);
-  const bottom = center.clone().addScaledVector(up, -sprite.scale.y / 2).project(camera);
-  // The gap is measured from the sphere's limb, d*tan(asin(r/d)) in the centre's depth plane, not from r.
-  const bodyCenter = node.getWorldPosition(new THREE.Vector3());
-  const depth = -bodyCenter.clone().applyMatrix4(camera.matrixWorldInverse).z;
-  const bodyTop = bodyCenter.addScaledVector(up, depth * Math.tan(Math.asin(radius / depth))).project(camera);
-  return { pixelHeight: (top.y - bottom.y) * viewportHeight / 2,
-    gapPixels: (bottom.y - bodyTop.y) * viewportHeight / 2,
-    aspect: sprite.scale.x / sprite.scale.y };
-}
-function footprint(draw) {
-  assert.ok(Math.abs(draw.pixelHeight - 40) < 1e-8, `label height=${draw.pixelHeight} CSS px`);
-  assert.ok(Math.abs(draw.gapPixels - 8) < 1e-8, `body clearance=${draw.gapPixels} CSS px`);
-  assert.equal(draw.aspect, 4);
-}
-
 test('native drag waits for each rendered phase and cannot finish with only eight frames', async () => {
-  const browserSource = fs.readFileSync(`${ROOT}/tests/browser/label-direction.spec.ts`, 'utf8');
+  const browserSource = readFileSync(new URL('../tests/browser/label-direction.spec.ts', import.meta.url), 'utf8');
   const browserFile = ts.createSourceFile('label-direction.spec.ts', browserSource, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
   const driver = browserFile.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'dragThroughRenderedFrames');
   assert.ok(driver, 'exercise the browser fixture’s actual input/render sequencing');

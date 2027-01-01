@@ -4,27 +4,12 @@
 // The overlap measure below is independent of the implementation: projected
 // label centre plus the fallback ink box (half of the 160x40 px sprite).
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { createSolarSystemCatalog } from '../src/sim/catalog';
 import { declutterLabels, labelScreenRect, updateBodyLabel } from '../src/frontend/app/sceneAnnotations';
+import { THREE, ts, fn, variable, text, updateSource } from './main-label.fixtures.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const req = createRequire(`${ROOT}/package.json`);
-const ts = req('typescript');
-const THREE = req('three');
-const source = fs.readFileSync(`${ROOT}/src/main.ts`, 'utf8');
-const sf = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
-const main = sf.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'startSimulation');
-assert.ok(main?.body, 'actual startSimulation body exists');
-const text = n => { assert.ok(n); return source.slice(n.getStart(sf), n.getEnd()); };
-const fn = name => main.body.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
-const variable = name => main.body.statements.find(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => ts.isIdentifier(d.name) && d.name.text === name));
-const labelSource = [fn('bodyBaseRadiusAu'), variable('labelWorldPosition'), fn('updateLabels')].map(text).join('\n');
-const compiled = ts.transpileModule(`${labelSource}\nreturn updateLabels;`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+const compiled = ts.transpileModule(`${updateSource}\nreturn updateLabels;`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
 
 const VIEWPORT_HEIGHT = 900, ASPECT = 16 / 9;
 const catalog = createSolarSystemCatalog();

@@ -52,7 +52,6 @@ const asteroidProjection = seed =>
 // seed and populationModel are asserted separately; the rest is the pre-PR22 envelope.
 const kuiperProjection = ({ seed, populationModel, ...originalFields }) =>
   withoutGeneratedPeriods(originalFields, 'kbos', NAMED_KBOS.length);
-const binariesOf = ({ kbos }) => ({ kbos: kbos.map(row => ({ binary: row.binary ?? null })) });
 // The hashes saw populations through JSON.stringify; compare exactly that view.
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -110,7 +109,7 @@ function assertSolarClosure(rows, expectedCount) {
     'the selected constant correction must be observably distinct from the Julian-year rule');
 }
 
-for (const seed of SEEDS) {
+for (const [index, seed] of SEEDS.entries()) {
   test('contract asteroid synthetic solar closure seed ' + seed, () => {
     const population = generateAsteroidBelt(64, seed);
     assert.equal(population.count, 64);
@@ -131,8 +130,13 @@ for (const seed of SEEDS) {
     const population = generateKuiperBelt(256, seed);
     assert.equal(population.seed, seed);
     assert.equal(population.populationModel, 'synthetic_orbit_candidates_not_resonance_verified');
-    // Preserve the original numeric oracle. Only the two explicitly checked
-    // metadata fields are outside its pre-PR22 population envelope.
+    const binaries = population.kbos.filter(row => row.binary != null);
+    assert.equal(population.binaryCount, BINARY_COUNTS[index]);
+    assert.ok(population.binaryCount > 0);
+    assert.equal(binaries.length, population.binaryCount);
+    for (const row of binaries) assert.ok(Number.isFinite(row.binary.periodDays) && row.binary.periodDays > 0);
+    // This projection includes every binary field and mutual period. Only generated
+    // heliocentric periods and the two metadata fields above are outside the oracle.
     assertMatchesReference(plain(kuiperProjection(population)), REFERENCE['kuiper:' + seed], NAMED_KBOS.length);
   });
 }
@@ -230,16 +234,4 @@ test('control complete same-seed repeatability and distinct-seed populations', (
   }
   assert.notDeepEqual(generateAsteroidBelt(64, 0), generateAsteroidBelt(64, 42));
   assert.notDeepEqual(generateKuiperBelt(256, 0), generateKuiperBelt(256, 42));
-});
-
-test('control nonempty mutual binaries preserve complete parameters and periods', () => {
-  for (const [index, seed] of SEEDS.entries()) {
-    const population = generateKuiperBelt(256, seed);
-    const binaries = population.kbos.filter(row => row.binary != null);
-    assert.equal(population.binaryCount, BINARY_COUNTS[index]);
-    assert.ok(population.binaryCount > 0);
-    assert.equal(binaries.length, population.binaryCount);
-    assertMatchesReference(plain(binariesOf(population)), binariesOf(REFERENCE['kuiper:' + seed]), NAMED_KBOS.length);
-    for (const row of binaries) assert.ok(Number.isFinite(row.binary.periodDays) && row.binary.periodDays > 0);
-  }
 });
