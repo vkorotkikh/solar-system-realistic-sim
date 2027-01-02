@@ -64,7 +64,8 @@ try {
       const label = await stop.textContent();
       await stop.click();
       await expect(stop).toHaveAttribute('aria-pressed','true');
-      if (['Hall','Exercises','Chariot'].includes(label)) await capture(label.toLowerCase()+'-'+deck);
+      if (deck === 8 && !['Water','Controls'].includes(label)) await capture('life-'+label.toLowerCase());
+      else if (['Hall','Exercises','Chariot'].includes(label)) await capture(label.toLowerCase()+'-'+deck);
       else if (label !== 'Spine' || deck === 19) await capture(label.toLowerCase().replaceAll(' ','-'));
       if (deck === 13 && label === 'Goliath') {
         const equip = page.locator('#aboard-equip');

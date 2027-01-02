@@ -227,6 +227,9 @@ try {
   await page.selectOption('#schedule','D07');
   await expect(page.locator('#location')).toHaveText('D07 · Infirmary');
   await capture('medical-plan');
+  await page.selectOption('#schedule','D08');
+  await expect(page.locator('#location')).toHaveText('D08 · Life support');
+  await capture('life-plan');
   await page.selectOption('#schedule','D13');
   await expect(page.locator('#level')).toContainText('142 m from stern');
   await capture('recon-plan');
@@ -292,7 +295,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(168);
+  await expect(tiles).toHaveCount(175);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -302,7 +305,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('168 / 168');
+    await expect(page.locator('#caption')).toContainText('175 / 175');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -333,6 +336,8 @@ try {
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
     ['spine','&deck=19&station=spine'], ['switchyard','&deck=20&station=switchyard'],
+    ['life-plan','index.html#plan/D08'], ['life-support','&deck=8&station=air'],
+    ...['crossing','service','samples','supplies','filters','reserve'].map(station => ['life-'+station,'&deck=8&station='+station]),
     ['medical-plan','index.html#plan/D07'], ['icu','&deck=7&station=icu'],
     ['waiting','&deck=7&station=waiting'], ['triage','&deck=7&station=triage'],
     ['sterile-supply','&deck=7&station=sterile%20supply'], ['crossing','&deck=7&station=crossing'], ['service','&deck=20&station=service'],

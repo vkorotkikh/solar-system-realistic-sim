@@ -134,7 +134,7 @@ places flight control beside the armored combat information center (CIC) on D09,
 | D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
 | D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
 | D07 | The [infirmary](views/medical-plan.jpg) has 30 intensive care beds, including four isolation bays, and six long-term recovery beds. Four waiting rooms face two intake rooms and two labs. The deck also has an imaging scanner and two operating rooms. |
-| D08 | Two [life support](views/life-support.jpg) equipment lines treat air and recover water. Twelve decks also have local backup stations. |
+| D08 | The [life support deck](views/life-plan.jpg) has two air treatment rooms, two water recovery rooms and a glazed control booth on each side. Twelve decks also have local backup stations. |
 | D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) behind the port bulkhead and an isolated transit passage to Chariot 03. Communications, damage control and backup air and water for D08–10 occupy 443 m² around the CIC. |
 | D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
 | D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
@@ -458,8 +458,17 @@ The segmented sight flashes when damage registers. See also [motion designer Rhy
 
 ### How life support reaches the ship
 
-[D08](index.html#plan/D08) houses two sets of machinery across the passage from each other.
-In **Walk**, choose **Air**, **Water** or **Controls** to inspect each stage.
+On [D08](index.html#plan/D08), choose [Crossing](views/life-crossing.jpg) in **Walk**.
+The passage runs from the port crew lift to the starboard freight lift.
+Teal signs lead to air treatment. Blue signs lead to water recovery.
+
+- On the air side, choose [Controls](views/controls.jpg) to read the process diagram.
+  Both boards show design loads for the whole ship. Turn around to see the
+  [sampling bench](views/life-samples.jpg). The [filter aisle](views/life-filters.jpg)
+  runs behind the booths, with [reserve gas](views/life-reserve.jpg) along the hull.
+- On the water side, follow the [service aisle](views/life-service.jpg) to the spill kit.
+  Take the first side door for [respirators and test supplies](views/life-supplies.jpg)
+  or the second for [water recovery](views/water.jpg).
 
 Select [Fresh water](index.html#section/water) to see four separate reserves
 in the armored shoulders outside the spine. The teal cylinders stack two high and two wide.

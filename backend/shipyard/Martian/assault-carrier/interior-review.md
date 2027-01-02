@@ -20,6 +20,10 @@ Closing the former 4 × 4 m opening on every deck restores 400 m² of floor with
 
 On [D07](views/medical-plan.jpg) a row of four waiting rooms faces two triage rooms and two labs. Each has its own pressure door. The [passage](views/crossing.jpg) measures 2.04 m between bulkheads and 1.74 m at the frames. A 2.50 m stretcher can turn between the two central doors for the ICU or the operating rooms. Sixteen waiting seats are separate from the 42 beds. The [D19 freight lane](views/stores-plan.jpg) retains 3.2 m between its floor stripes. Select **Service** on D20 to see the [pump and breaker benches](views/service.jpg) beside the control room doors.
 
+On [D08](views/life-plan.jpg), the [lift crossing](views/life-crossing.jpg) measures 2.38 m between bulkheads and 2.28 m at the trim. Five openings face air treatment and five face water recovery. These walls divide the deck into three pressure sectors. The [damage drill](index.html#damage) can seal the ten shutters. Walk shows them open. The glazed [control booths](views/controls.jpg) and service partitions divide the work areas within each sector.
+
+The rear doors off the filter aisle give a marine in armor a second approach to the supply ducts. On the water side, the [service aisle](views/life-service.jpg) ends at the spill kit. The [cabinets](views/life-supplies.jpg) open toward the machinery, leaving the center clear.
+
 ## From the lift to a docked Chariot
 
 The [hall pressure boundaries](compartments.mjs) give 423.59 m² per berth. Each main space measures 35.6 × 10.11 m. A narrower apron and the two thresholds account for the remaining 63.67 m². The D09 hall uses the higher ceiling for belay practice. The [breaching simulator](index.html#trainer/hull) remains at 165–181 m.

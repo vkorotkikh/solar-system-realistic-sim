@@ -20,6 +20,10 @@ const halls = [
   ['D09','Chariot 03','ready3','Rappel walls'],
 ];
 const lifts = ['Port lift','Freight lift'];
+const lifeSupport = 'Medical, services and engineering';
+const overhead = id => carrierDecks[id-1].stationM + carrierDecks[id-1].height - .5;
+const airStation = overhead(8);
+const airView = {dir:[.16,-.61,1],at:[0,10,airStation-2],w:36,h:15,labels:'section/filters'};
 
 // A roof or the deck behind a missing fitting can belong to the right
 // group. Verify the first visible surface against the label itself.
@@ -293,10 +297,15 @@ test('transverse labels reach hardware inside the inspection slice', t => {
   tanks('Deuterium','Deuterium · reactor fuel');
   tanks('Keel lines','Secondary cooling');
 
-  const overhead = id => carrierDecks[id-1].stationM + carrierDecks[id-1].height - .5;
   const crew = inspect('crew',overhead(3));
   crew('Ration trays','Crew quarters · twin and triple cabins');
   for (const lift of lifts) crew(lift,'Pressure decks and lift');
+  const filters = inspect('filters',airStation,airView);
+  assert.ok(marks.has('Process panel'));
+  for (const [title] of landmarks['section/filters']) {
+    onSurface('section/filters',title,filters(title,lifeSupport));
+  }
+  assert.equal(marks.get('Dust filters').node.href,'#plan/D22');
   const prepStation = overhead(13)-.5;
   const prep = inspect('prep',prepStation,{dir:[.07,.54,1],at:[0,-7.1,prepStation-2],w:32,h:17});
   prep('Seal test bench','Marine prep and boarding');
@@ -427,6 +436,19 @@ test('each deck link opens a plan with visible labels inside its section planes'
       assert.ok(first.object.parent.userData.fittings,id+' '+title);
       onSurface('plan/'+id,title,first);
     }
+    if (id === 'D08') {
+      assert.equal(marks.get('Air treatment').node.href,'#section/filters');
+      assert.equal(marks.get('Backup blowers').node.href,'#plan/D09');
+      for (const title of ['Cross passage','Service aisle','Control booths','Sampling bench','Test supplies']) {
+        assert.ok(marks.has(title),title);
+      }
+      for (const [title] of rows) {
+        if (lifts.includes(title)) continue;
+        const passage = title === 'Cross passage' || title === 'Service aisle';
+        const first = hit(title,passage ? 'Pressure decks and lift' : lifeSupport,renderer.clippingPlanes);
+        onSurface('plan/D08',title,first);
+      }
+    }
     if (id === 'D09') {
       hit('Command table','Command capsule and avionics',renderer.clippingPlanes);
       for (const title of ['Flight control','Communications','Damage control','Data racks','Local air','Local water']) {
@@ -447,9 +469,9 @@ test('each deck link opens a plan with visible labels inside its section planes'
   }
 });
 
-test('a short viewport keeps each selected ramp and water marker clear of its button', t => {
+test('a short viewport keeps each selected ramp, life support and water marker clear of its button', t => {
   // The 800 × 600 viewer leaves roughly 195 px between the header and controls.
-  const {aim,projected} = cutaway(t,800,195);
+  const {aim,projected,assembly} = cutaway(t,800,195);
   for (const [,,zone] of halls) {
     const [m,,,x,y,w,h] = inspectionCuts[zone];
     const labels = 'section/'+zone;
@@ -458,6 +480,14 @@ test('a short viewport keeps each selected ramp and water marker clear of its bu
   }
   aim(waterView);
   projected('section/water',waterPlanes,true);
+  aim(airView);
+  projected('section/filters',[],true);
+  const renderer = {};
+  const controls = {querySelector:() => ({add(){},setAttribute(){}})};
+  const tour = createDeckTour({assembly,decks,renderer,controls,aim,showStructure(){}});
+  t.after(() => tour.hide());
+  tour.show('plan','D08');
+  projected('plan/D08',renderer.clippingPlanes,true);
 });
 
 test('portrait key keeps the selected deck, reactor, power or water label on its target', t => {

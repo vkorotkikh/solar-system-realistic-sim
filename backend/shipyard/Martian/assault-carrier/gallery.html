@@ -135,13 +135,21 @@ const groups = [
     ['crossing','D07 · Medical passage',7,true],['waiting','D07 · Waiting room',7,true],
     ['triage','D07 · Triage room',7,true],['sterile-supply','D07 · Sterile supply',7,true],
     ['icu','D07 · Intensive care',7,true],['recovery','D07 · Long-term care',7,true],
-    ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
-    ['controls','D08 · Life support controls',8,true],
     ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
     ['drills','D10 · Drill court',10,true],['aboard-troops','D11 · Marine quarters',11],
     ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
     ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
   ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+encodeURIComponent(file.replaceAll('-',' ')):'')])],
+  ['D08 · Life support', [
+    ['life-plan','Air and water rooms · Deck plan','plan/D08'],
+    ...[
+      ['life-crossing','Pressure passage','crossing'],['life-service','Service passage','service'],
+      ['controls','Starboard watch room'],['life-samples','Port sampling bench','samples'],
+      ['life-support','Air treatment','air'],['life-filters','Filter service aisle','filters'],
+      ['life-reserve','Gas reserve','reserve'],['water','Water recovery'],
+      ['life-supplies','Wet-side supplies','supplies']
+    ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=8&station='+station])
+  ], 'life-support'],
   ['D09 · Bridge and flight control', [
     ['bridge','Armored capsule · Deck plan','plan/D09'],
     ['flight-control','Flight control · Cutaway','section/flight'],

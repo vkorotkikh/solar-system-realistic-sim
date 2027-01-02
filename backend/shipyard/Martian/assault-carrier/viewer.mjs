@@ -223,7 +223,7 @@ function movePlane() {
   if (transverse) {
     const info = focus ? [focus.title,focus.note]
       : m === stations.tanks ? ['Propellant and fuel','Four blue tanks hold six sevenths of the CO₂. The balance rides in the nacelles. Orange bands identify reactor fuel.']
-      : m === stations.filters ? ['D08 · Air treatment','Two primary banks feed the risers. Twelve decks have local filters and reserves. D09 backs up command and the two neighboring decks.']
+      : m === stations.filters ? ['D08 · Air treatment','Each air treatment room has a return blower, a bank of filters and a booth for air and water diagnostics. Both banks feed the supply risers.']
       : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames open onto the level route through the hall to Chariot 02. Both lifts serve Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
       : null;

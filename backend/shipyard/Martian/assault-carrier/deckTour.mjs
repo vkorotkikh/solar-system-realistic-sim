@@ -25,7 +25,7 @@ const levels = [
   { name: 'R&R lounge', stations: [layout.loungeDeck], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
   { name: 'Chow hall', stations: [layout.messDeck], note: `Two serving lines feed 240 people per sitting. Three sittings serve all ${layout.crew + layout.marines} aboard.` },
   { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Four waiting rooms face triage and pathology. Turn toward intensive care for 30 beds or toward sterile supply for surgery, imaging and six recovery beds.' },
-  { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two treatment lines filter air and recover water. Local reserves on D09 back up D08–D10. The crew keeps replacement cartridges and filters on D22.' },
+  { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'The passage between lifts separates the air treatment rooms from water recovery. Two glass control booths overlook the blower aisles. D09 holds reserves and D22 stores spare filters.' },
   { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'Flight control sits to port of the armored CIC. Communications and damage control occupy the starboard side. Air and water reserves for D08–D10 flank the route to Chariot 03’s embarkation hall.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have harness clips for free fall. Six flywheel presses face two drill courts. Boarding drills use a separate training bay on the ventral side of the ship.' },
   { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },

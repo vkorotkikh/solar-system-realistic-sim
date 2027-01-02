@@ -9,8 +9,12 @@ const floor = layout.lifeSupportDeck + layout.deckOffsetM;
 export default {
   'plan/D08': [
     ['Air treatment', -8.68, 10.34, floor+3.57, 'The teal banks remove CO₂ and the plates behind them recover heat from cabin air.', 'section/filters'],
-    ['Sampling bench', -4.3, 2.74, floor+1.5, 'A blue pipe feeds the water analyzer beside the sample bottles.'],
+    ['Control booths', 4.14, 6.075, floor+2.158, 'Enter either glass booth from the blower aisle. The diagnostic panel faces the sampling bench.'],
+    ['Sampling bench', -4.298, 2.742, floor+1.496, 'A blue pipe feeds the water analyzer beside four sample bottles in the port booth.'],
+    ['Cross passage', -7.85, 0, floor, 'The passage joins both lifts. Five pressure doors lead to air treatment and five to water recovery.'],
     ['Fire stations', 1.85, 1.797, floor+1.5665, 'Each of the four posts at the crossing carries two fire extinguishers.'],
+    ['Service aisle', 0, -7.51, floor, 'Turn here for either water recovery room or continue to the spill kit at the end of the aisle.'],
+    ['Test supplies', 1.715, -5.515, floor+2.06, 'The cabinet with blue trim holds test strips, sample vials and gaskets in two sizes. Respirators hang in the next cabinet.'],
     ['Water recovery', 8.67, -10.34, floor+3.57, 'Six membrane tubes filter recovered water before it reaches the tanks and oxygen generators.'],
     ['Backup blowers', 11.49, 4.84, floor+2.56, 'Two fans on each side draw air through removable filters. D09 carries extra air and water for D08–D10.', 'plan/D09'],
     ['Greywater tanks', 5.87, -5.09, floor+2.34, 'The orange lines carry greywater from the horizontal tanks to the distillers.'],
@@ -21,13 +25,13 @@ export default {
   ],
   'section/filters': [
     ['Air heat exchanger', -10, 14.01, floor+2.365, 'Plates beneath the supply duct recover heat from returning air.'],
-    ['Supply duct', 4.6, 13.74, floor+3.35, 'The high teal duct carries treated air back to the supply riser.'],
-    ['Return blower', 3.78, 9.23, floor+1.66, 'The large fan draws cabin air from the low return duct.'],
-    ['Dust filters', -5.39, 9.29, floor+1.57, 'Ten pleated cartridges beside each blower trap dust. The crew keeps replacements on D22.', 'plan/D22'],
+    ['Supply duct', 4.6, 13.74, floor+3.35, 'The teal duct carries treated air to the supply riser. Twelve decks also have local filters and reserves.'],
+    ['Return blower', 3.78, 9.204, floor+1.66, 'The large fan draws cabin air from the low return duct.'],
+    ['Dust filters', -5.39, 9.295, floor+1.68, 'Ten pleated cartridges beside each blower trap dust. The crew keeps replacements on D22.', 'plan/D22'],
     ['CO₂ scrubbers', 9.81, 9.5, floor+1.71, 'The two large vessels alternate as their molecular sieves capture CO₂.'],
     ['Trace filters', -14, 9.94, floor+1.35, 'Four slim cartridges on each side remove residual contaminants.'],
-    ['Process panel', -4.14, 6.11, floor+1.61, 'The upper diagram shows the air circuit and the lower one shows water recovery.'],
-    ['Emergency gas', 17.76, 5.18, floor+2.99, 'Each rack of eight cylinders has its own regulator.'],
+    ['Process panel', -4.14, 6.114, floor+1.61, 'In the port booth, the upper diagram traces cabin air through the filters. The lower diagram follows water to the oxygen cell.'],
+    ['Emergency gas', 18.27, 4.056, floor+2.938, 'A common pipe connects each rack of eight cylinders to its own regulator.'],
     ['Bypass duct', 12.28, 5.79, floor+3.17, 'This teal duct connects the two backup blowers to the main air line.'],
   ],
   'section/air': [
