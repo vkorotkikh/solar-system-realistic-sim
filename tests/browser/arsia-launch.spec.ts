@@ -15,7 +15,7 @@ test('turn Kite, fly out of the ventral bay and follow both ships on touch', asy
     if (entry.text().includes('[frame:') || entry.text().includes('THREE.WebGLProgram')) errors.push(entry.text());
   });
 
-  await page.goto('/?flight=arsia&view=bay');
+  await page.goto('/?flight=arsia&view=bay&renderScale=0.5&maxPixelRatio=1');
   const strip = page.getByRole('group', { name: 'Flight instruments' });
   const button = (name: string) => strip.getByRole('button', { name, exact: true });
   const status = page.locator('#flight-bay-status');

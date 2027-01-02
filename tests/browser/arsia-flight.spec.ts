@@ -13,7 +13,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   page.on('console', entry => {
     if (entry.text().includes('[frame:') || entry.text().includes('THREE.WebGLProgram')) errors.push(entry.text());
   });
-  await page.goto('/');
+  await page.goto('/?renderScale=0.5&maxPixelRatio=1');
   const byId = (id: string) => page.locator('#' + id);
   await byId('starship-tab').click({ timeout: 75_000 });
   await byId('shipyard').getByRole('button', { name: 'Fly Hyperion' }).click();
@@ -125,7 +125,7 @@ test('fly Pavonis from a deep link, reset its orbit and switch ships without rel
   const byId = (id: string) => page.locator('#flight-' + id);
   const name = byId('strip').locator('.flight-id strong');
   const propellant = () => byId('propellant').evaluate((e: HTMLProgressElement) => e.value);
-  await page.goto('/?flight=pavonis&aboard=walk');
+  await page.goto('/?flight=pavonis&aboard=walk&renderScale=0.5&maxPixelRatio=1');
   await expect(name).toBeVisible({ timeout: 80_000 });
   await expect(name).toHaveText('PAVONIS');
   await expect(byId('spec')).toContainText('455 m');
@@ -195,7 +195,7 @@ test('board, walk in free fall and under thrust, and cycle the rear hangar', asy
   page.on('console', entry => {
     if (entry.text().includes('[frame:') || entry.text().includes('THREE.WebGLProgram')) errors.push(entry.text());
   });
-  await page.goto('/?flight=arsia&aboard=stack');
+  await page.goto('/?flight=arsia&aboard=stack&renderScale=0.5&maxPixelRatio=1');
   const hud = (id: string) => page.locator('#aboard-' + id);
   const views = page.getByRole('navigation', { name: 'Onboard views' });
   const active = views.getByRole('button', { pressed: true });
