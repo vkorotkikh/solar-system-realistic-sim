@@ -22,7 +22,7 @@ export const damagePresets = [
   { name:'Drive 1', origin:[62,70,19], direction:[-.54,-1,.18] },
   { name:'CO₂ tanks', origin:[80,layout.tankAxes[0][1]*scale,tankMid], direction:[-1,0,0] },
   { name:'Bridge / CIC', origin:[80,12,bridgeMid-20], direction:[-1,-.15,.25] },
-  // Offset from the centreline so the path crosses slabs clear of the lift.
+  // The axial drill runs through the starboard half of the aft cross passage.
   { name:'Axial', origin:[4,0,-60], direction:[0,0,1] },
   { name:'Crew quarters', origin:[14,70,layout.deckOffsetM+layout.crewDecks[1]-5], direction:[0,-1,.1] },
   ...componentPresets,

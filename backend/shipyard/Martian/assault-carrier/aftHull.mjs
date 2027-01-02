@@ -1,5 +1,6 @@
-import { ExtrudeGeometry, Mesh, Path, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { ExtrudeGeometry, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { block, material } from '../battlecruiser-precursor/forms.mjs';
+import { sectorPlans } from './compartments.mjs';
 import { carrierDecks, flankLifts, isAftDeck } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -42,20 +43,6 @@ function bulkheads(g) {
   }
 }
 
-function centralShaft(g) {
-  const mid = (bottom+engineering)/2, run = engineering-bottom;
-  const gap = engineering-slab-roof;
-  for (const side of sides) {
-    // Meet the existing guide rails at D20. The sealed sleeve crosses the
-    // machinery well without extending the pressure room above its roof.
-    block(g,'slate',side*1.835,0,mid,.23,3.8,run);
-    for (const hand of sides) block(g,'edge',side*1.65,hand*1.45,mid,.14,.22,run);
-    block(g,'plate',side*2.08,0,roof+gap/2,.16,4,gap);
-    block(g,'plate',0,side*2.08,roof+gap/2,4.32,.16,gap);
-  }
-  block(g,'slate',0,0,bottom-slab/2,4,4,slab);
-}
-
 // Step the supply duct down to the lower dorsal wall. Turn the return
 // underneath it, leaving a clear slot for the D23 electrical feed.
 export function aftAir(g) {
@@ -87,26 +74,25 @@ function grille(g,x,z) {
   }
 }
 
-// The painted lines turn around the central shaft and stop at each sill.
+// The 2.5 m lift aisle crosses the 2.4 m service aisle. Break the
+// paint on either side of the shutter tracks in both service arms.
 function aftLanes() {
-  const x = spanX-.42, y = spanY-.36, turn = armX-.4;
-  const stripe = [
-    [x,1.48],[turn,1.48],[turn,4.48],[turn-.32,4.8],[1.48,4.8],[1.48,y],
-    [1.57,y],[1.57,4.89],[turn-.28,4.89],[turn+.09,4.52],[turn+.09,1.57],[x,1.57],
+  const x = spanX-.42, y = spanY-.36, hatch = sectorPlans.D21.cuts[1];
+  const stripes = [
+    [[x,1.25],[1.55,1.25],[1.2,1.6],[1.2,hatch-.12],
+      [1.298,hatch-.12],[1.298,1.63],[1.59,1.336],[x,1.336]],
+    [[1.2,hatch+.12],[1.2,y],[1.298,y],[1.298,hatch+.12]],
   ];
   const shapes = [];
-  for (const s of sides) for (const f of sides) {
+  for (const s of sides) for (const f of sides) for (const stripe of stripes) {
     shapes.push(new Shape(stripe.map(([u,v]) => new Vector2(s*u,f*v))));
   }
   return new ShapeGeometry(shapes);
 }
 
-export function aftHull(g, {liftLanding, flankLanding}) {
+export function aftHull(g, flankLanding) {
   bulkheads(g);
-  centralShaft(g);
-  const floor = new Shape(aftRoom);
-  floor.holes.push(new Path([[-2,-2],[-2,2],[2,2],[2,-2]].map(([x,y]) => new Vector2(x,y))));
-  const plate = new ExtrudeGeometry(floor, {depth:slab, bevelEnabled:false});
+  const plate = new ExtrudeGeometry(new Shape(aftRoom), {depth:slab, bevelEnabled:false});
   const lanes = aftLanes();
   for (const z of [roof, ...levels.map(level => level.z)]) {
     const deck = new Mesh(plate, material('steel'));
@@ -120,8 +106,6 @@ export function aftHull(g, {liftLanding, flankLanding}) {
     g.add(paint);
     for (const lift of flankLifts) flankLanding(g,lift,z,height);
     for (const side of sides) {
-      liftLanding(g,side,z,height-slab);
-      block(g,'black',0,side*1.9,z+height-slab/2,3.96,.09,slab);
       for (const {axis,level} of vents) grille(g,side*axis,z+level);
     }
   }

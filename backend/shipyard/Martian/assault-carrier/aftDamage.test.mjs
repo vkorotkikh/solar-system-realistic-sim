@@ -26,11 +26,13 @@ test('the aft pressure shell follows each arm and stops at the independent D21 r
     samePoint(narrow.exit,[5.25,13.499,station]);
     assert.equal(shellShot([-80,13.501,station],[1,0,0]),null);
   }
-  // Stay clear of the shaft sleeves that bridge the machinery gap.
-  const cross = z => shellShot([-80,2.7,z],[1,0,0]);
-  assert.deepEqual(ids(cross(110.759)),['D21']);
-  for (const z of [110.761,112,113.999]) assert.equal(cross(z),null);
-  assert.deepEqual(ids(cross(114.001)),['D20']);
+  // The machinery gap separates the two slabs even on the centerline.
+  for (const y of [0,2.7]) {
+    const cross = z => shellShot([-80,y,z],[1,0,0]);
+    assert.deepEqual(ids(cross(110.759)),['D21']);
+    for (const z of [110.761,112,113.999]) assert.equal(cross(z),null);
+    assert.deepEqual(ids(cross(114.001)),['D20']);
+  }
 });
 
 test('the four tank axes bypass all five aft pressure rooms', () => {

@@ -89,7 +89,7 @@ test('the aft tank faces extend toward the drives and the former forward reach s
   }
 });
 
-test('magazines stay separate from the lift, launchers and forward stores', () => {
+test('magazines stay separate from the light round hoist, launchers and forward stores', () => {
   for (const model of [null,ship]) {
     const state = createDamage(model);
     const cross = (y,z) => transverse(state,y,z);
@@ -158,6 +158,18 @@ test('a rail confined to the Marine hall vents only its own pressure sector', ()
   }
 });
 
+test('a centerline rail breaches the middle sector of each pressure deck in order', () => {
+  const state = createDamage(ship);
+  const hit = state.impact({kind:'rail',origin:[0,0,-60],direction:[0,0,1]});
+  const breaches = hit.affected.flatMap(part => part.sectorIds ?? []);
+  assert.deepEqual(breaches,carrierDecks.toReversed().map(deck => deck.id+'-2'));
+  state.step(15);
+  for (const room of state.isolation.sectors) {
+    assert.equal(room.sealed,breaches.includes(room.id),room.id);
+    assert.equal(room.pressure < 1,room.sealed,room.id);
+  }
+});
+
 test('independent drills can share one hull, breach each deck in isolation and repair', () => {
   const a = createDamage(ship), b = createDamage(ship);
   const initial = structuredClone(b.compartments);
@@ -169,7 +181,7 @@ test('independent drills can share one hull, breach each deck in isolation and r
   const ventral = new Set(['D01','D02','D06','D07','D08','D10']);
   for (const level of carrierDecks) {
     const {id,stationM,height} = level;
-    // The aft transverse arm fits between the tanks, clear of the central lift.
+    // Keep the aft trace within the transverse arm between the tanks.
     const y = isAftDeck(level) ? -2.5 : -7;
     const shot = { kind:'rail', origin:[-100,y,stationM+height/2], direction:[1,0,0] };
     const hit = a.impact(shot);

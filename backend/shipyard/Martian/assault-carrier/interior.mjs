@@ -1,4 +1,4 @@
-import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, RingGeometry, Shape, Vector2 } from 'three';
+import { DoubleSide, ExtrudeGeometry, Group, Mesh, PlaneGeometry, RingGeometry, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { marines, quarters } from './habitation.mjs';
 import { training } from './training.mjs';
@@ -23,6 +23,7 @@ import { lifeSupport } from './lifeSupport.mjs';
 import { localSupport } from './localSupport.mjs';
 import { support } from './support.mjs';
 import { engineering, engineeringFloor } from './engineering.mjs';
+import { sectorPlans } from './compartments.mjs';
 import { pressureSeals } from './seals.mjs';
 import { reserveChariot } from './reserveChariot.mjs';
 import { interiorFrames, saddleStations } from './structure.mjs';
@@ -165,44 +166,6 @@ function pressing(g, finish, x, y, z, width, height, depth, cut, angle = 0) {
   plate.userData.walkSurface = true; // Within the closed shaft or hatch.
 }
 
-function liftLanding(g, side, z, height) {
-  // The doors meet the walk-mode shaft closure at |y| = 1.925 m. Keep
-  // every jamb inside the same 4 m opening, even by the infirmary.
-  const y = d => side*d, pitch = -side*Math.PI/2;
-  block(g,'black',0,y(1.9),z+height/2,3.96,.09,height);
-  block(g,'slate',0,y(1.958),z+(2.56+height)/2,3.9,.056,height-2.56);
-  face(g,'lamp',0,y(1.988),z+2.632,2.49,.049,pitch);
-  face(g,'steel',0,y(1.989),z+3.27,3.85,.12,pitch);
-  for (const hand of sides) {
-    const x = hand*.648;
-    pressing(g,'steel',x,y(1.94),z+1.286,1.269,2.49,side*.028,.153);
-    face(g,'oxide',x,y(1.97),z+1.081,1.212,.095,pitch);
-    face(g,'slate',x,y(1.97),z+.292,1.147,.22,pitch);
-    block(g,'steel',hand*1.652,y(1.94),z+1.273,.61,.107,2.546);
-    face(g,'edge',hand*1.385,y(1.995),z+1.3,.045,2.37,pitch);
-    face(g,'black',hand*1.63,y(1.996),z+1.329,.208,.525,pitch);
-    face(g, hand === side ? 'lamp' : 'oxide',hand*1.63,y(1.998),z+1.455,.125,.041,pitch);
-    face(g,'edge',hand*1.63,y(1.998),z+1.241,.117,.104,pitch);
-  }
-  // Recess the side service covers between the guides. A pair of high
-  // visibility catches marks the removable panel from either passage.
-  pressing(g,'steel',side*1.94,0,z+1.47,3.38,2.49,side*.035,.247,-Math.PI/2);
-  const trim = (finish,dy,h,w,length) => {
-    const strip = face(g,finish,side*1.979,dy,z+h,w,length);
-    strip.rotation.set(pitch,0,-Math.PI/2,'ZYX');
-  };
-  for (let i = 0; i < 3; i++) trim('black',0,2.17+i*.097,2.17,.053);
-  trim('slate',0,.52,2.35,.11);
-  for (const dy of [-1.35,1.35]) {
-    trim('black',dy,1.47,.155,.56);
-    block(g,'oxide',side*1.984,dy,z+1.47,.029,.051,.375);
-  }
-  // Tall pressure decks have an extra run of insulated service covers.
-  if (height > 4) for (const x of [-1.24,0,1.24]) {
-    pressing(g,'slate',x,y(1.98),z+(height+3.46)/2,1.19,height-3.63,side*.019,.17);
-  }
-}
-
 // Angle the cable cover into the ceiling instead of ending the pressure
 // wall at a hard right angle. Leave room above the Chariot hatch lights.
 function cornice(g, z, transfer) {
@@ -297,10 +260,37 @@ function ventralWall(g, start, end) {
   panel('plate',0,2*edge,low,end);
 }
 
+// Keep the central crossing open and stop the paint short of the lift
+// sills, pressure shutters and the raised D19 pallet transfer tables.
+function deckLanes(g, id, z, boarding) {
+  const { axis, cuts } = sectorPlans[id];
+  const stores = id === 'D19', infirmary = id === 'D07';
+  const y = infirmary ? .724 : stores ? 1.6 : 1.25;
+  const guide = .098, edge = .086;
+  function spans(along, sign, start, end) {
+    if (stores && along === 'y' && sign < 0) return [[start,6.29],[9.71,end]];
+    if (along !== axis) return [[start,end]];
+    const sill = sign * cuts.find(cut => sign * cut > 0);
+    return [[start,sill-.14],[sill+.14,end]];
+  }
+  for (const side of sides) for (const direction of sides) {
+    // The orange guides continue through each boarding gate at x = ±1.45.
+    const hall = boarding && direction < 0;
+    const x = hall ? 1.45-guide/2 : infirmary ? .77 : stores ? 1.6 : 1.2;
+    const limit = stores && side > 0 ? 16.16 : halfWidth-.42;
+    for (const [a,b] of spans('x',side,x+guide,limit)) {
+      face(g,'edge',side*(a+b)/2,direction*(y+edge/2),z+.009,b-a,edge);
+    }
+    const end = infirmary ? (direction < 0 ? 6.42 : 7.42) : hall ? halfHeight : halfHeight-.36;
+    for (const [a,b] of spans('y',direction,y,end)) {
+      face(g,'oxide',side*(x+guide/2),direction*(a+b)/2,z+.009,guide,b-a);
+    }
+  }
+}
+
 function pressureHull(g) {
   const start = 86, end = cap;
   const mid = (start + end) / 2;
-  const liftFloor = marineHallDecks[1];
   for (const [i, a] of pressureRoom.entries()) {
     const b = pressureRoom[(i + 1) % pressureRoom.length];
     if (a.y === -halfHeight && b.y === -halfHeight) {
@@ -326,34 +316,22 @@ function pressureHull(g) {
   }
   dorsalRooms(g);
   sideLifts(g);
-  for (const side of sides) {
-    // Paired vertical guides and one car berthed on the middle boarding deck.
-    block(g, 'slate', side * 1.835, 0, mid, .23, 3.8, end - start);
-    for (const face of sides) {
-      block(g, 'edge', side * 1.65, face * 1.45, mid, .14, .22, end - start);
-    }
-    block(g, 'oxide', side * 1.36, 0, liftFloor+1.6, .28, 3, 3.2);
-  }
-  for (const z of [liftFloor+.1, liftFloor+3.1]) block(g, 'oxide', 0, 0, z, 3, 3.1, .2);
 
-  // The lift passes through a 4 × 4 m opening. Each station denotes the
-  // walking surface, with the structure below it toward the engines.
-  const floor = new Shape(pressureRoom);
-  floor.holes.push(new Path([[-2,-2], [-2,2], [2,2], [2,-2]].map(([x,y]) => new Vector2(x,y))));
-  const engineFloor = engineeringFloor(pressureRoom);
-  engineFloor.holes.push(...floor.holes);
+  // The forward cap and all inhabited floors are continuous plates.
+  // Only D20 has openings, for inspection of the machinery below.
   const slab = outline => new ExtrudeGeometry(outline, { depth: .24, bevelEnabled: false });
-  const standardSlab = slab(floor);
-  const decks = [...carrierDecks.map(deck => deck.z).filter(z => z >= start).reverse(), end];
-  for (const [i,z] of decks.entries()) {
-    const deck = new Mesh(z === start ? slab(engineFloor) : standardSlab, material('steel'));
+  const standardSlab = slab(new Shape(pressureRoom));
+  const decks = [...carrierDecks.filter(deck => deck.z >= start).reverse(), { z:end }];
+  for (const { id, z, height } of decks) {
+    const deck = new Mesh(z === start ? slab(engineeringFloor(pressureRoom)) : standardSlab, material('steel'));
     deck.position.z = z - .24;
     g.add(deck);
     if (z === end) continue;
-    const height = decks[i+1]-z-.24;
-    for (const lift of flankLifts) flankLanding(g,lift,z,height+.24);
+    for (const lift of flankLifts) flankLanding(g,lift,z,height);
     const boarding = marineHallDecks.includes(z);
-    cornice(g,z+height,boarding);
+    cornice(g,z+height-.24,boarding);
+    // The engineering catwalk and enclosed D09 passages have their own markings.
+    if (z !== start && z !== layout.bridgeDeck) deckLanes(g,id,z,boarding);
     // The D09 and D13 markings belong to the CIC and Marine prep sections.
     if (z === marineHallDecks[0]) boardingChevrons(g,z);
     for (const side of sides) {
@@ -363,18 +341,9 @@ function pressureHull(g) {
         block(g, 'black', x, 14.46, level, 1.12, .08, .48);
         for (let row = -2; row <= 2; row++) face(g,'edge',x,14.405,level+row*.088,1.06,.043,Math.PI/4);
       }
-      liftLanding(g,side,z,height);
-      // The engineering catwalk and enclosed D09 passages have their own markings.
-      if (z === start || z === layout.bridgeDeck) continue;
-      for (const direction of sides) {
-        const limit = boarding && direction < 0 ? halfHeight : 14.56;
-        face(g, 'oxide', side * 1.45, direction * (2 + limit) / 2, z + .009, .098, limit - 2);
-        face(g, 'edge', side * 10.85, direction * 1.6, z + .009, 17.66, .086);
-      }
     }
   }
-  block(g, 'slate', 0, 0, end - .12, 4, 4, .24);
-  aftHull(g, { liftLanding, flankLanding });
+  aftHull(g, flankLanding);
   pressureSeals(g, pressureRoom);
 }
 
