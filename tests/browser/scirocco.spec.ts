@@ -235,7 +235,27 @@ test('open an old central lift bookmark at Port and cross the infirmary on foot 
   await expect(aboard('deck')).toHaveValue('8');
   await expect(lifts.getByRole('button', { name: 'Freight lift' })).toHaveAttribute('aria-pressed', 'true');
 
+  await test.step('Inspect life support and walk through the reserve gas doorway to Freight', async () => {
+    await expect(aboard('title')).toHaveText('D08 Life support');
+    await expect(aboard('plan')).toHaveAttribute('href', cutaway + 'plan/D08');
+    await expect(aboard('pressure')).toHaveText('100.0%');
+    await visitStations('Crossing', 'Air', 'Controls', 'Samples', 'Filters', 'Service', 'Supplies', 'Water', 'Reserve');
+    await expect(lifts.locator('[aria-pressed=true]')).toHaveCount(0);
+    await expect(aboard('up')).not.toHaveAttribute('aria-keyshortcuts', 'PageUp');
+
+    // Back diagonally through the hatch at a crouch so the lift prompt
+    // stays in reach even on slow software WebGL frames.
+    await canvas.press('x');
+    await expect(contact).toContainText('Eye 1.13 m');
+    await Promise.all([page.keyboard.down('s'), page.keyboard.down('d')]);
+    await expect(aboard('hint')).toContainText('Freight lift');
+    await Promise.all([page.keyboard.up('s'), page.keyboard.up('d')]);
+    await expect(contact).toContainText('On deck · 0.00 m/s');
+    await expect(aboard('up')).toHaveAttribute('aria-keyshortcuts', 'PageUp');
+  });
+
   await canvas.press('PageUp');
+  await expect(aboard('deck')).toHaveValue('7');
   await visitStations('Crossing');
   await expect(lifts.locator('[aria-pressed=true]')).toHaveCount(0);
   await canvas.press('PageDown');

@@ -96,10 +96,15 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Sterile supply', x:0, y:-8.65, yaw:-Math.PI/2, pitch:-.055 },
   ],
   D08: [
-    { name:'Air', x:6.21, y:2.56, yaw:1.29, pitch:-.025 },
-    { name:'Water', x:11.68, y:-2.51, yaw:-1.92, pitch:-.03 },
+    { name:'Air', x:7.85, y:2.56, yaw:1.62, pitch:-.025 },
+    { name:'Water', x:10.9, y:-2.51, yaw:-1.84, pitch:-.03 },
     { name:'Controls', x:4.37, y:4.12, yaw:1.67, pitch:-.08 },
-    { name:'Reserve', x:7.1, y:-.24, yaw:.59, pitch:-.04 },
+    { name:'Reserve', x:16.68, y:2.4, yaw:1, pitch:-.04 },
+    { name:'Crossing', x:-7.85, y:0, yaw:0, pitch:-.065 },
+    { name:'Samples', x:-4.17, y:4.66, yaw:-1.67, pitch:-.22 },
+    { name:'Service', x:0, y:-1.68, yaw:-Math.PI/2, pitch:.02 },
+    { name:'Supplies', x:2.63, y:-4.9, yaw:-2.53, pitch:-.26 },
+    { name:'Filters', x:-5.02, y:7.79, yaw:1.78, pitch:-.055 },
   ],
   D09: [
     { name:'Command', x:0, y:3.72, yaw:Math.PI/2, pitch:.07 },

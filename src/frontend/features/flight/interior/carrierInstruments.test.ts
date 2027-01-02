@@ -1,5 +1,5 @@
 import { missionTime } from '../missionTime';
-import { Box3, type InstancedMesh, LineSegments, Matrix4, type Mesh, type MeshBasicMaterial, type PlaneGeometry, Vector3 } from 'three';
+import { Box3, type InstancedMesh, LineSegments, Matrix4, type Mesh, type MeshBasicMaterial, type PlaneGeometry, Raycaster, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { damagePresets } from '../../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
@@ -8,8 +8,10 @@ import { tankLines } from '../../../../../backend/shipyard/Martian/assault-carri
 import { J2000_JD } from '../../../../constants';
 import { MarsFlight } from '../marsFlight';
 import { scirocco } from '../vehicles';
+import { boardingDeck } from './carrierDeck';
 import { bridgeDisplays, flightDeckDisplays } from './carrierInstruments';
 import { manifoldDisplays } from './carrierManifold';
+import { cabinLoads, carrierMarkings } from './carrierMarkings';
 import { engineeringProjectors } from './carrierProjectors';
 import { speed } from './glassPrimitives';
 
@@ -93,6 +95,33 @@ function instruments(mu?: number) {
     dispose() { bridge.dispose(); deck.dispose(); },
   };
 }
+
+it('matches both D08 process boards to their own racks and the same shipwide design load', () => {
+  vi.stubGlobal('document', { createElement: () => new RecordingCanvas() });
+  const deck = boardingDeck(8);
+  const load = cabinLoads(scirocco.crew.complement + (scirocco.marines ?? 0));
+  const markings = carrierMarkings(load);
+  markings.show(deck,true,false);
+  markings.root.updateMatrixWorld();
+  for (const [side,train] of [[1,'A'],[-1,'B']] as const) {
+    const eye = new Vector3(side*4.14,4.12,deck.z+1.613);
+    const [hit] = new Raycaster(eye,new Vector3(0,1,0)).intersectObject(markings.root);
+    expect(hit.point.y).toBeCloseTo(6.102,3);
+    // Both faces share a two-row texture. Read the tile hit by this ray.
+    const face = hit.object as Mesh<PlaneGeometry,MeshBasicMaterial>;
+    const atlas = face.material.map!.image as RecordingCanvas;
+    const boards = atlas.text.split('D08 ').slice(1);
+    expect(boards).toHaveLength(2);
+    const text = boards[Math.floor((1-hit.uv!.y)*2)];
+    expect(text).toContain('TRAIN '+train);
+    for (const [i,name] of ['RETURN','CO₂ BEDS','TRACE FILTERS','DISTILLER','RECOVERY','O₂ CELL'].entries()) {
+      expect(text).toContain(train+(i+1)+' '+name);
+    }
+    expect(text).toMatch(/SHIP DESIGN LOAD 550 PEOPLE\s+\/\s+24 h/);
+    expect(text).toContain('O₂ DEMAND 462.0 kg CO₂ REMOVAL 550 kg');
+  }
+  markings.dispose();
+});
 
 it('shows contact delay and the integrity and pressure of D08–D10 at the D09 support desks', () => {
   const { flight,update,screens,dispose } = instruments();

@@ -1,6 +1,7 @@
 import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
 } from 'three';
+import { lifeMarkings } from './lifeMarkings';
 import { marineMarkings } from './marineMarkings';
 import { icuBeds, medicalMarkings } from './medicalMarkings';
 import { chariotIndex, type CarrierDeck } from './carrierDeck';
@@ -25,13 +26,12 @@ const aftBanks:Record<string,string[]> = {
 };
 
 // Dorsal (+Y) and ventral (-Y) destinations at the cross passage.
-// D07 uses the room headers in medicalMarkings. D09 has its own hatches.
+// D07 and D08 use room headers. D09 has its own hatches.
 const branches:Record<string,string[]> = {
   D01:['RECEIVERS','TRACKING'],
   D02:['SIMULATORS','BRIEFING'],
   D05:['CALLS / LIBRARY','GAMES / CINEMA'],
   D06:['MESS TABLES','GALLEY'],
-  D08:['AIR TREATMENT','WATER RECOVERY'],
   D10:['DRILL COURTS','RUN / STRENGTH'],
   D11:['BUNKS A / B','BUNKS C / D'],
   D12:['BUNKS A / B','BUNKS C / D'],
@@ -152,35 +152,6 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     p.font = 'bold 32px monospace';
     p.fillText('POSITION  +  VELOCITY     →     D09 CIC',512,299);
   }
-  function processPanel(s:number,line:string,z:number) {
-    const p = face(s*4.14,6.102,z+1.613,2.38,.813,0);
-    p.fillStyle = '#163b40';
-    p.fillRect(0,0,1024,67);
-    p.fillStyle = '#acf2d9';
-    p.font = 'bold 33px monospace';
-    p.fillText('ECLSS   /   TRAIN  ' + line,25,36);
-    p.fillText('NOMINAL   ·   ' + load.people + '  ABOARD',519,36,472);
-    p.font = '24px monospace';
-    for (const [row,steps] of [
-      ['RETURN','SEPARATOR','CO₂ BEDS','SUPPLY'],
-      ['RECOVERY','FILTERS','POTABLE','O₂ CELL'],
-    ].entries()) {
-      const y = 128+row*92;
-      p.fillStyle = row ? '#60b5ef' : '#60d8ba';
-      p.fillRect(96,y-3,810,6);
-      steps.forEach((step,i) => {
-        const x = 27+i*255;
-        p.fillRect(x,y-29,202,58);
-        p.fillStyle = '#0c1921';
-        p.fillRect(x+3,y-26,196,52);
-        p.fillStyle = row ? '#60b5ef' : '#60d8ba';
-        p.fillText(step,x+28,y+2);
-      });
-    }
-    p.font = 'bold 26px monospace';
-    p.fillStyle = '#d0e9ed';
-    p.fillText('SHIP TOTAL / DAY    O₂  ' + load.oxygenKg.toFixed(1) + ' kg     CO₂  ' + load.carbonKg + ' kg',28,305);
-  }
   // One canvas spans the three bezels over each squad workbench.
   // The berth numbers match the cabin doors across the table.
   function musterBoard(deck:CarrierDeck,side:number,faceSign:number,zone:string) {
@@ -230,7 +201,8 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     const quarters = deck.name === 'Crew quarters' || deck.name === 'Watch quarters';
     const banks = aftBanks[deck.id];
     const berth = chariotIndex(deck);
-    instruments = deck.id==='D07' || deck.id==='D19' ? medicalMarkings(deck) : marineMarkings(deck,berth,docked);
+    instruments = deck.id==='D07' || deck.id==='D19' ? medicalMarkings(deck)
+      : deck.id==='D08' ? lifeMarkings(deck.z,load) : marineMarkings(deck,berth,docked);
     root.add(instruments.screens);
     if (berth >= 0) {
       const number = '0' + (berth+1);
@@ -319,18 +291,6 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
             label('AID STATION','D19',-3.128,3.61,deck.z+2.746,1.86,.31,inward,teal,Math.PI/2,512);
             label('AID STATION   /   C01–06','D19',-16.028,4.39,deck.z+3.216,2.4,.35,inward,teal,Math.PI/2,512);
           }
-          break;
-        case 'D08':
-          label('AIR RETURN',line+'1',s*4.28,9.105,deck.z+3.04,3.47,.26,0,teal);
-          label('CO₂   SCRUBBERS',line+'2',s*8.68,9.105,deck.z+3.04,4.28,.26,0,teal);
-          label('TRACE FILTERS',line+'3',s*13.48,9.105,deck.z+3.04,4.28,.26,0,teal);
-          label('DISTILLATION',line+'4',s*4.28,-9.105,deck.z+3.04,3.47,.26,back,'#f6ae4d');
-          label('WATER RECOVERY',line+'5',s*8.68,-9.105,deck.z+3.04,4.28,.26,back,blue);
-          label('O₂   ELECTROLYSIS',line+'6',s*13.48,-9.105,deck.z+3.04,4.28,.26,back,blue);
-          label('BACKUP AIR',line+'7',s*12.85,2.055,deck.z+2.91,5.42,.26,0,teal);
-          label('GREYWATER',line+'8',s*5.87,-2.055,deck.z+2.91,4.7,.26,back,'#f6ae4d');
-          label('PUMPS',line+'9',s*14.55,-2.055,deck.z+2.91,2.09,.26,back,blue);
-          processPanel(s,line,deck.z);
           break;
         case 'D11':
         case 'D12':

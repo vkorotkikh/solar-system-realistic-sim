@@ -1,9 +1,8 @@
-import { Mesh, PlaneGeometry } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { icuStations, medicalFrames } from '../../../../../backend/shipyard/Martian/assault-carrier/medical.mjs';
 import { medicalDoors } from '../../../../../backend/shipyard/Martian/assault-carrier/seals.mjs';
 import type { CarrierDeck } from './carrierDeck';
-import { display, instrumentMounts } from './carrierInstruments';
+import { instrumentMounts } from './carrierInstruments';
+import { atlas, liftTurns, signAtlas, title, turns, withSigns, type Sign } from './signAtlas';
 import { amber, bar, dark, grid, ice, label, line, mint, type Pen } from './glassPrimitives';
 
 const sides = [-1,1];
@@ -70,50 +69,10 @@ function monitor(p:Pen,area:string) {
   }
 }
 
-type Plate = { x:number; y:number; z:number; yaw:number; w:number; h:number };
-
-// Each set of fixed signs shares one texture and draw call.
-function atlas<T extends Plate>(plates:T[],cols:number,width:number,height:number,paint:(p:Pen,plate:T)=>void) {
-  const rows = Math.ceil(plates.length/cols);
-  const {pen:p,material} = display(cols*width,rows*height);
-  bar(p,0,0,p.canvas.width,p.canvas.height,dark);
-  const faces = plates.map((plate,i) => {
-    const col = i%cols, row = Math.floor(i/cols);
-    p.save();
-    p.translate(col*width,row*height);
-    paint(p,plate);
-    p.restore();
-    const face = new PlaneGeometry(plate.w,plate.h);
-    const uv = face.attributes.uv;
-    for (let j=0;j<uv.count;j++) {
-      uv.setXY(j,(col+uv.getX(j))/cols,1-(row+1-uv.getY(j))/rows);
-    }
-    return face.rotateX(Math.PI/2).rotateZ(plate.yaw).translate(plate.x,plate.y,plate.z);
-  });
-  return new Mesh(mergeGeometries(faces),material);
-}
-
 // The fixed shutter covers name the rooms. Each face of a transverse
 // frame points to the next two doors in the direction of travel.
 function infirmarySigns(z:number) {
-  type Sign = Plate & { draw:(p:Pen)=>void };
   const signs:Sign[] = [];
-  const title = (code:string,name:string,ink:string) => (p:Pen) => {
-    bar(p,8,8,92,64,ink);
-    p.textAlign = 'center';
-    label(p,code,54,54,39,dark,82);
-    p.textAlign = 'left';
-    label(p,name,121,55,43,undefined,437);
-  };
-  const turns = (left:string,right:string,leftInk:string,rightInk:string) => (p:Pen) => {
-    for (const s of sides) {
-      const u = 288+s*270, ink = s<0 ? leftInk : rightInk;
-      for (const v of [19,61]) line(p,u,40,u-s*21,v,ink,8);
-      p.textAlign = s<0 ? 'left' : 'right';
-      label(p,s<0 ? left : right,u-s*38,54,40,undefined,216);
-    }
-    bar(p,286,13,4,54,grid);
-  };
   const rooms = medicalDoors.map(({x}) => {
     const inner = Math.abs(x)<medicalFrames[1];
     const bank = x>0 ? '01' : '02', waiting = (x>0 ? 'A' : 'B')+(inner ? '1' : '2');
@@ -128,9 +87,8 @@ function infirmarySigns(z:number) {
   });
   const towardPort = [...rooms].reverse();
   for (const s of sides) {
-    // On leaving the ward or treatment rooms the lifts swap sides.
     signs.push({x:0,y:s*1.164,z:z+2.55,w:1.74,h:.16,yaw:s>0 ? Math.PI : 0,
-      draw:s>0 ? turns('FREIGHT LIFT','PORT LIFT',amber,mint) : turns('PORT LIFT','FREIGHT LIFT',mint,amber)});
+      draw:liftTurns(s)});
     for (const offset of medicalFrames) for (const face of sides) {
       const x = s*offset;
       const room = face<0 ? rooms.find(r=>r.x>x) : towardPort.find(r=>r.x<x);
@@ -140,7 +98,7 @@ function infirmarySigns(z:number) {
       signs.push({x:x+face*.103,y:0,z:z+2.87,w:1.67,h:.235,yaw:face*Math.PI/2,draw});
     }
   }
-  return atlas(signs,3,576,80,(p,sign)=>sign.draw(p));
+  return signAtlas(signs);
 }
 
 function footboards({id,z}:CarrierDeck) {
@@ -162,7 +120,8 @@ function footboards({id,z}:CarrierDeck) {
 }
 
 export function medicalMarkings(deck:CarrierDeck) {
-  const {mount,screens,dispose} = instrumentMounts();
+  const instruments = instrumentMounts();
+  const {mount} = instruments;
   const {z} = deck;
   if (deck.id==='D19') {
     const aid = aidBeds.map(({x}) => ({x,y:7.194,z:z+1.762}));
@@ -175,13 +134,5 @@ export function medicalMarkings(deck:CarrierDeck) {
   }
   const signs = [footboards(deck)];
   if (deck.id==='D07') signs.push(infirmarySigns(z));
-  screens.add(...signs);
-  return {screens,dispose() {
-    dispose();
-    for (const sign of signs) {
-      sign.geometry.dispose();
-      sign.material.map!.dispose();
-      sign.material.dispose();
-    }
-  }};
+  return withSigns(signs,instruments);
 }
