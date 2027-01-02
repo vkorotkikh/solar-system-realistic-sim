@@ -119,10 +119,18 @@ function approach(deck:typeof carrierDecks[number], start:typeof liftStops[numbe
 }
 
 it.each([8,10,12,14,16,18])('keeps the ventral pressure wall closed on adjacent deck %i', number => {
-  const { crew } = approach(boardingDeck(number),port,false);
+  const deck = boardingDeck(number);
+  const { crew } = approach(deck,port,false);
   crew.step(7,ventral,coast);
-  expect(crew.position.y).toBeCloseTo(-14.57+.25);
+  // D08 ends at the spill kit. Check the pressure shell separately so
+  // the cases cannot mask a missing wall behind them.
+  const stop = number === 8 ? -14.25 : -14.57;
+  expect(crew.position.y).toBeCloseTo(stop+.25);
   expect(crew.velocity.y).toBeCloseTo(0);
+  const shell = root.getObjectByName('Pressure decks and lift')!;
+  shell.updateWorldMatrix(true,true);
+  const probe = new Raycaster(new Vector3(0,-14,deck.z+crew.eyeHeight),ventral);
+  expect(probe.intersectObject(shell)[0]?.point.y).toBeCloseTo(-14.57);
 });
 
 it('opens a real shaft to the covered landing, holds the gloves on a rung and reseals after reset', () => {

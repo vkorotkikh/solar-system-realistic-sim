@@ -90,7 +90,7 @@ function waterTests(trim) {
 }
 
 // Recess two hose reels and sealed absorbent packs into a common rack
-// at the wet end of the service aisle. The frame sets the collision face.
+// at the wet end of the service aisle. The cases stop a walking crew member.
 function spillKit(g) {
   function box(name,x,y,z,w,d,h,trim=false) {
     const part = block(g,'steel',x,y,layout.lifeSupportDeck+z,w,d,h);
@@ -106,7 +106,7 @@ function spillKit(g) {
   for (const s of sides) {
     const x = s*.51;
     box('edge',s*1.055,-14.385,1.21,.05,.29,2.22);
-    box('reject',x,-14.34,.573,.974,.18,.823,true);
+    box('reject',x,-14.34,.573,.974,.18,.823);
     box('slate',x,-14.247,.586,.36,.006,.102,true);
     box('edge',x,-14.238,.598,.305,.012,.036,true);
     for (const t of sides) box('steel',x+t*.36,-14.241,.924,.09,.018,.132,true);
