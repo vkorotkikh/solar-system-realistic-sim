@@ -119,7 +119,7 @@ export function integrateAtmosphereReference(origin: V3, direction: V3, maxDista
     const lengths = solarOpticalLengths(table, h, sunMu);
     const visible = sunVisible(p, sun);
     const extinction = ATMOSPHERE.rayleighScatteringPerKm.map(beta => beta * dr + ATMOSPHERE.mieExtinctionPerKm * dm);
-    const source = ATMOSPHERE.rayleighScatteringPerKm.map((beta, j) => visible ?
+    const source = ATMOSPHERE.rayleighScatteringPerKm.map(beta => visible ?
       Math.exp(-beta * lengths[0] - ATMOSPHERE.mieExtinctionPerKm * lengths[1]) *
       (beta * dr * pr + ATMOSPHERE.mieScatteringPerKm * dm * pm) : 0);
     const part = homogeneousSegment(extinction, source, dt);

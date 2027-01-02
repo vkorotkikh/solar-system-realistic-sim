@@ -1,7 +1,6 @@
 import {
   BufferGeometry,
   Group,
-  LineBasicMaterial,
   Mesh,
   PerspectiveCamera,
   Sprite,

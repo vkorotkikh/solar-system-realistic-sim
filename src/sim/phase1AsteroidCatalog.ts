@@ -229,7 +229,7 @@ function clampRange(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function buildOrbitSeed(aAu: number, i: number, taxonomy: AsteroidTaxonomy, anomalyDeg: number): number {
+function buildOrbitSeed(aAu: number, i: number, anomalyDeg: number): number {
   return (Math.trunc(aAu * 100_000) ^ (i * 97) ^ (Math.trunc(anomalyDeg * 100))) >>> 0;
 }
 
@@ -255,7 +255,7 @@ function safePeriodDays(value: number, fallbackAu: number): number {
 function toAsteroidDef(record: PackedAsteroidRecord, index: number): AsteroidDef {
   const aAu = safePositiveOrbitNumber(record.aAu, 2.8);
   const taxonomy = taxonomyFromIndex(record.taxonomyIndex);
-  const taxonomySeed = buildOrbitSeed(aAu, index, taxonomy, record.meanAnomalyDeg);
+  const taxonomySeed = buildOrbitSeed(aAu, index, record.meanAnomalyDeg);
   const safeE = clampRange(record.e, 0, 1);
   const safeDiameter = safePositiveOrbitNumber(record.diameterKm, 1.0);
   // ACBF zero is the missing-albedo sentinel. Appearance is carried by color,

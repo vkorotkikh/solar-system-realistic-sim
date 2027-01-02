@@ -184,6 +184,8 @@ test('invalid metadata does not erase reconnect backoff', () => withClient((clie
   socket().onclose!(); clock.advance(600); socket().onopen!();
   socket().message({ type: 'connected', protocol_version: 1 });
   socket().message({ ...state(), position_units: 'km' });
+  assert.ok(client.lastError, 'the invalid frame must report a protocol error');
+  assert.equal(client.latestState, null);
   socket().onclose!();
   clock.advance(1199);
   assert.equal(Socket.instances.length, 2, 'invalid frame cannot reset second reconnect delay to600ms');
