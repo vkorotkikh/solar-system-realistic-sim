@@ -30,8 +30,8 @@ function blocksPassage({ id, z }, { min, max }) {
       (min.x < 1.2 && max.x > -1.2 && min.y < 1.25 && max.y > -3.43);
   }
   // The infirmary has 1.736 m portals between the two-metre passage sections.
-  const x = id === 'D07' ? .96 : id === 'D19' ? 1.6 : 1.2;
-  const y = id === 'D07' ? .85 : id === 'D19' ? 1.6 : 1.25;
+  const x = id === 'D07' ? .96 : id === 'D08' ? 1.16 : id === 'D19' ? 1.6 : 1.2;
+  const y = id === 'D07' ? .85 : id === 'D08' ? 1.14 : id === 'D19' ? 1.6 : 1.25;
   return (min.y < y && max.y > -y) ||
     (min.x < x && max.x > -x && min.y < 5 && max.y > (id === 'D20' ? -3.5 : -5));
 }
@@ -160,14 +160,14 @@ test('the pressure hull has continuous slabs and no central lift hardware on all
   // sleeve left anywhere in the old opening also has vertical faces.
   const center = new Box3(new Vector3(-2, -2, carrierDecks.at(-1).z - .24), new Vector3(2, 2, 172));
   const triangle = new Triangle();
+  const crossings = [[layout.infirmaryDeck,1.08], [layout.lifeSupportDeck,1.25]];
   for (const { points, box } of faces(hull)) {
     if (box.max.z === box.min.z || !center.intersectsBox(box)) continue;
-    // The two new clinical shutters cross this footprint. Only the thin
-    // sill and the retracted cassette belong inside it, never a jamb.
-    const h = box.min.z-layout.infirmaryDeck;
-    if (h >= 0 && box.max.z <= layout.infirmaryDeck+2.66 &&
-        (h >= 2.42 || box.max.z <= layout.infirmaryDeck+.011) &&
-        points.every(p => Math.abs(Math.abs(p.y)-1.08) < .13)) continue;
+    // Only a flush sill or a retracted cassette can cross the former
+    // opening on D07 and D08. Vertical shaft hardware remains forbidden.
+    if (crossings.some(([floor,cut]) => box.min.z >= floor && box.max.z <= floor+2.66 &&
+        (box.min.z >= floor+2.42 || box.max.z <= floor+.011) &&
+        points.every(p => Math.abs(Math.abs(p.y)-cut) < .13))) continue;
     assert.ok(!center.intersectsTriangle(triangle.set(...points)), 'shaft hardware at ' + box.min.toArray());
   }
 });

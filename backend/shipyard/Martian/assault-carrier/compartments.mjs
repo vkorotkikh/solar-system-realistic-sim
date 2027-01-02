@@ -25,7 +25,7 @@ const plans = {
   D05:['x',3,'Games and calls','Cross passage','Cinema and books'],
   D06:['y',2.5,'Galleys','Cross passage','Mess tables'],
   D07:['y',1.08,'Surgery / recovery','Stretcher route','Intensive care'],
-  D08:['y',2.3,'Water recovery','Cross passage','Air treatment'],
+  D08:['y',1.25,'Water recovery','Cross passage','Air treatment'],
   D09:['x',[-5.14,7.85],'Flight control','Armored CIC','Damage control'],
   D10:['y',2.5,'Presses','Cross passage','Drill courts'],
   D11:marines, D12:marines,

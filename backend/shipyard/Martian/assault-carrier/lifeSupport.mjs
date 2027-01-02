@@ -2,22 +2,19 @@ import { CurvePath, LineCurve3, Mesh, PlaneGeometry, QuadraticBezierCurve3, Toru
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { angle } from './section.mjs';
+import { supportPaint as paint } from './lifeFinishes.mjs';
+import { lifePartitions } from './lifePartitions.mjs';
+import { lifeStations } from './lifeStations.mjs';
+import { lifeSpine } from './lifeSpine.mjs';
+import { lifeLockers } from './lifeLockers.mjs';
 import layout from './layout.json' with { type: 'json' };
 
-// D08. Mirrored machinery trains on opposite sides of the aisle. Local +Y is
-// the air side, -Y is the wet side. Leave both cross aisles open.
+export { supportPaint } from './lifeFinishes.mjs';
+
+// D08 has port and starboard machinery trains. Local +Y is the air
+// treatment side and -Y is the wet side of the pressure passage.
 const floor = layout.lifeSupportDeck;
 const casework = new RoundedBoxGeometry(1,1,1,1,.068);
-const finishes = { air:0x167f7f, water:0x2372b0, ceramic:0xbbccd1, reject:0xcf872b };
-for (const [name,rgb] of Object.entries(finishes)) {
-  const paint = material('plate').clone();
-  paint.name = 'ECLSS ' + name;
-  paint.color.setHex(rgb);
-  paint.roughness = .45;
-  finishes[name] = paint;
-}
-const paint = name => finishes[name] ?? material(name);
-export { paint as supportPaint };
 
 // Fold a single sheet across the face of each removable prefilter.
 // Split the normals at the folds so the pleats stay visible from the aisle.
@@ -35,14 +32,14 @@ function pleatedSheet() {
 }
 const filterMedia = pleatedSheet();
 
-// Long runs use one segment between elbows. Give each bend four segments
+// Long runs use one segment between elbows. Give each bend three segments
 // regardless of pipe length so tight corners stay on their supports.
 class PipePath extends CurvePath {
   cuts = [0];
   add(curve) {
     super.add(curve);
     const start = this.cuts.at(-1), length = curve.getLength();
-    const n = curve.isLineCurve3 ? 1 : 4;
+    const n = curve.isLineCurve3 ? 1 : 3;
     for (let i=1;i<=n;i++) this.cuts.push(start+length*i/n);
   }
   getUtoTmapping(u) {
@@ -347,7 +344,8 @@ function train(g,s) {
   function cylinder(name,x,y,z,r,h,axis='z',end=r) {
     // Use fewer facets on small unions and valve stems than on vessels.
     const radius = Math.max(r,end);
-    const part = drum(g,'steel',s*x,y,floor+z,r,h,radius<.1?8:radius<.33?16:24,end);
+    const segments = radius <= .14 ? 8 : radius <= .33 ? 12 : radius <= .55 ? 16 : 24;
+    const part = drum(g,'steel',s*x,y,floor+z,r,h,segments,end);
     part.material = paint(name);
     if (axis === 'y') part.rotation.x = -Math.PI/2;
     if (axis === 'x') part.rotation.y = s*Math.PI/2;
@@ -464,7 +462,7 @@ function train(g,s) {
     tank(x,airY,.833,'air');
     pipe('steel',.098,[x,airY,.51],[x,8.87,.51],[x,8.87,2.58],[x,airY,2.58]);
     for (const z of [.91,2.21]) cylinder('slate',x,8.87,z,.142,.13);
-    const wheel = new Mesh(new TorusGeometry(.206,.021,8,28),material('oxide'));
+    const wheel = new Mesh(new TorusGeometry(.206,.021,6,24),material('oxide'));
     wheel.position.set(s*x,8.726,floor+1.21);
     wheel.rotation.x = Math.PI/2;
     g.add(wheel);
@@ -708,4 +706,8 @@ function train(g,s) {
 
 export function lifeSupport(g) {
   for (const side of [-1,1]) train(g,side);
+  lifePartitions(g);
+  lifeSpine(g);
+  lifeStations(g);
+  lifeLockers(g);
 }

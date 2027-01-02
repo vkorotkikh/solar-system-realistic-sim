@@ -265,7 +265,7 @@ function ventralWall(g, start, end) {
 function deckLanes(g, id, z, boarding) {
   const { axis, cuts } = sectorPlans[id];
   const stores = id === 'D19', infirmary = id === 'D07';
-  const y = infirmary ? .724 : stores ? 1.6 : 1.25;
+  const y = infirmary ? .724 : id === 'D08' ? .97 : stores ? 1.6 : 1.25;
   const guide = .098, edge = .086;
   function spans(along, sign, start, end) {
     if (stores && along === 'y' && sign < 0) return [[start,6.29],[9.71,end]];
@@ -276,7 +276,7 @@ function deckLanes(g, id, z, boarding) {
   for (const side of sides) for (const direction of sides) {
     // The orange guides continue through each boarding gate at x = ±1.45.
     const hall = boarding && direction < 0;
-    const x = hall ? 1.45-guide/2 : infirmary ? .77 : stores ? 1.6 : 1.2;
+    const x = hall ? 1.45-guide/2 : infirmary ? .77 : id === 'D08' ? .95 : stores ? 1.6 : 1.2;
     const limit = stores && side > 0 ? 16.16 : halfWidth-.42;
     for (const [a,b] of spans('x',side,x+guide,limit)) {
       face(g,'edge',side*(a+b)/2,direction*(y+edge/2),z+.009,b-a,edge);

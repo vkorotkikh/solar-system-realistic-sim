@@ -5,6 +5,7 @@ import { pressureZones, sectorPlans } from './compartments.mjs';
 import { createDamage } from './damage.mjs';
 import { carrierDecks, deckSection, flankLifts } from './deckTour.mjs';
 import { addInterior, pressureRoom } from './interior.mjs';
+import { lifeSupport } from './lifeSupport.mjs';
 import { infirmary } from './medical.mjs';
 import { createSealOverlay, pressureSeals } from './seals.mjs';
 
@@ -39,17 +40,23 @@ test('only the port and freight shafts have collars at each pressure zone break'
   }
 });
 
-const infirmaryOpenings = [[-14.82,-13.18],[-7.42,-5.78],[-1.02,1.02],[5.78,7.42],[13.18,14.82]];
+function openingsAt(id,cut) {
+  if (id === 'D07') return [[-14.82,-13.18],[-7.42,-5.78],[-1.02,1.02],[5.78,7.42],[13.18,14.82]];
+  const [a,b] = cut > 0 ? [6.75,8.95] : [9.8,12];
+  return [[-17.72,-15.96],[-b,-a],[-1.17,1.17],[a,b],[15.96,17.72]];
+}
 
 test('open sector shutters clear the full cross passage and stretcher lanes', () => {
   const {hull} = fixture();
   for (const {id,z} of carrierDecks) {
     const {axis,cuts} = sectorPlans[id];
     const half = id === 'D19' ? 1.6 : axis === 'x' ? 1.25 : 1.2;
-    // The protected bridge passage runs between the CIC and Marine hall.
-    const path = id === 'D07' ? infirmaryOpenings.flatMap(([a,b]) => [a+.01,(a+b)/2,b-.01]) :
-      id === 'D09' ? [-4.55,-3.43,-2.22] : [-half,0,half];
-    for (const cut of cuts) for (const along of path) {
+    function path(cut) {
+      if (id === 'D07' || id === 'D08') return openingsAt(id,cut).flatMap(([a,b]) => [a+.01,(a+b)/2,b-.01]);
+      // The protected bridge passage runs between the CIC and Marine hall.
+      return id === 'D09' ? [-4.55,-3.43,-2.22] : [-half,0,half];
+    }
+    for (const cut of cuts) for (const along of path(cut)) {
       const origin = new Vector3(axis === 'x' ? cut : along, axis === 'y' ? cut : along,z+1.5);
       const probe = sign => new Raycaster(origin,new Vector3(0,0,sign)).intersectObject(hull)[0];
       assert.ok(Math.abs(probe(-1).point.z-z-.01) < 1e-5,id+' flush sill');
@@ -59,24 +66,47 @@ test('open sector shutters clear the full cross passage and stretcher lanes', ()
   }
 });
 
-test('D07 has five physical openings in each glazed pressure wall and a solid header above each', () => {
-  const {hull} = fixture();
-  infirmary(hull);
-  const {z} = carrierDecks.find(deck => deck.id === 'D07');
-  // Use the same solids as Walk, including the safety glass at eye level.
-  const solids = hull.children.filter(mesh => !mesh.userData.walkSurface);
-  assert.equal(solids.filter(mesh => mesh.material.name === 'Infirmary safety glass').length,16);
-  const walls = solids.map(mesh => new Box3().setFromObject(mesh,true)).sort((a,b) => a.min.x-b.min.x);
-  for (const y of [-1.08,1.08]) for (const h of [.35,1.12,1.65,2.3,2.55,3.62]) {
-    const openings = [];
-    let edge = -19.38;
-    for (const {min,max} of walls) {
-      if (min.y > y || max.y < y || min.z > z+h || max.z < z+h) continue;
-      if (min.x > edge+.0001) openings.push([edge,min.x].map(x => +x.toFixed(3)));
-      edge = Math.max(edge,max.x);
+for (const [id,fit,cut] of [['D07',infirmary,1.08],['D08',lifeSupport,1.25]]) {
+  test(id+' has five physical openings in each glazed pressure wall and a solid header above each', () => {
+    const {hull} = fixture();
+    fit(hull);
+    const {z} = carrierDecks.find(deck => deck.id === id);
+    // Use the same solids as Walk, including the safety glass at eye level.
+    const solids = hull.children.filter(mesh => !mesh.userData.walkSurface);
+    if (id === 'D07') assert.equal(solids.filter(mesh => mesh.material.name === 'Infirmary safety glass').length,16);
+    const walls = solids.map(mesh => new Box3().setFromObject(mesh,true)).sort((a,b) => a.min.x-b.min.x);
+    for (const y of [-cut,cut]) for (const h of [.35,1.12,1.65,2.3,2.55,3.62]) {
+      const openings = [];
+      let edge = -19.38;
+      for (const {min,max} of walls) {
+        if (min.y > y || max.y < y || min.z > z+h || max.z < z+h) continue;
+        if (min.x > edge+.0001) openings.push([edge,min.x].map(x => +x.toFixed(3)));
+        edge = Math.max(edge,max.x);
+      }
+      assert.ok(edge >= 19.38);
+      assert.deepEqual(openings,h < 2.424 ? openingsAt(id,y) : [],'wall at '+[y,h]);
     }
-    assert.ok(edge >= 19.38);
-    assert.deepEqual(openings,h < 2.424 ? infirmaryOpenings : [],'wall at '+[y,h]);
+  });
+}
+
+test('D08 isolation closes all five shutters on each affected wall', () => {
+  const {decks} = fixture(), seals = createSealOverlay(decks), model = createDamage();
+  const view = decks.getObjectByName('Pressure zones');
+  const {z} = carrierDecks.find(deck => deck.id === 'D08');
+  for (const [room,cuts] of [[1,[-1.25]],[2,[-1.25,1.25]],[3,[1.25]]]) {
+    model.isolation.setSealed('D08-'+room,true);
+    seals.show('D08',model);
+    const doors = view.children.filter(m => m.visible && m.isMesh && !m.isInstancedMesh && m.rotation.x);
+    assert.equal(doors.length,cuts.length*5);
+    for (const cut of cuts) {
+      const spans = doors.filter(d => d.position.y === cut).map(({position,scale}) => {
+        assert.equal(scale.y,2.65);
+        assert.equal(position.z,z+2.65/2);
+        return [position.x-scale.x/2,position.x+scale.x/2].map(x => +x.toFixed(3));
+      });
+      assert.deepEqual(spans,openingsAt('D08',cut));
+    }
+    model.reset();
   }
 });
 
@@ -88,7 +118,7 @@ test('deck fittings leave every pressure shutter free to close', () => {
   decks.updateMatrixWorld(true);
   const view = decks.getObjectByName('Pressure zones');
   const doors = view.children.filter(m => m.visible && m.isMesh && !m.isInstancedMesh && m.rotation.x);
-  assert.equal(doors.length,117);
+  assert.equal(doors.length,125);
   // Fit the narrowest 40 mm sill channel. Allow the jambs to touch, and
   // check the sweep between the raised floor markings and the cassette.
   const leaf = new Box3(new Vector3(-.5,-.5,-.02),new Vector3(.5,.5,.02));

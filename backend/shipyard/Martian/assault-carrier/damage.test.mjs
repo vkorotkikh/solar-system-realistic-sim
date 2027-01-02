@@ -59,8 +59,9 @@ test('oblique, axial and low energy paths respect compartment order and the stop
   const damage = createDamage(yard);
   const oblique = damage.impact(rail(2));
   assert.deepEqual(ids(oblique),['D10','D09','D08']);
+  // Enters D08 at y = -2.10 m, already inside water recovery.
   assert.deepEqual(oblique.affected.map(c => c.sectorIds),[
-    ['D10-3','D10-2'], ['D09-3','D09-2','D09-1'], ['D08-2','D08-1'],
+    ['D10-3','D10-2'], ['D09-3','D09-2','D09-1'], ['D08-1'],
   ]);
   for (const hit of oblique.affected) {
     const {stationM,height} = carrierDecks.find(c => c.id === hit.id);
@@ -85,6 +86,13 @@ test('oblique, axial and low energy paths respect compartment order and the stop
     const next = i ? 'D25' : 'reactor2';
     assert.equal(damage.compartments.find(c => c.id === next).health,1);
   }
+});
+
+test('an oblique hit entering D08 through the lift passage continues into water recovery', () => {
+  const shot = rail(2), [x,y,z] = shot.origin;
+  // Moving the same path 1 m toward the spine puts its D08 entry at y = -1.10 m.
+  const hit = createDamage(yard).impact({...shot,origin:[x,y+1,z]});
+  assert.deepEqual(hit.affected.find(c => c.id === 'D08').sectorIds,['D08-2','D08-1']);
 });
 
 test('a rail grazing the upper pressure bevel misses cabins outside the actual pressure shell', () => {

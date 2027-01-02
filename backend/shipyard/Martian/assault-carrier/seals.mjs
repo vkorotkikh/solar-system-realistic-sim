@@ -12,8 +12,20 @@ import { marineHall } from './marineHallLayout.mjs';
 
 const slab = .24, aftHatch = 4.14;
 const infirmary = carrierDecks.find(deck => deck.id === 'D07');
-const medicalHead = 2.65;
+const cassetteHead = 2.65;
+const flushCassette = deck => deck === infirmary || deck.id === 'D08';
 export const medicalDoors = [-14,-6.6,0,6.6,14].map(x => ({x,half:x === 0 ? 1.02 : .82}));
+
+// The inner doors serve different aisles on either side of the crossing.
+// Share their positions with the glazed walls and the destination signs.
+export function lifeDoors(cut) {
+  const inner = cut > 0 ? 7.85 : 10.9;
+  return [
+    {x:-16.84,half:.88}, {x:-inner,half:1.1}, {x:0,half:1.17},
+    {x:inner,half:1.1}, {x:16.84,half:.88},
+  ];
+}
+
 const zoneIndex = deck => pressureZones.findIndex(zone => zone.decks.includes(deck.id));
 const zoneEnd = deck => pressureZones[zoneIndex(deck)].decks.at(-1) === deck.id;
 
@@ -44,7 +56,7 @@ function passages(deck, cut) {
     case 'D05': return cut < 0 ? [[-14.27,11.4]] : [[-2.38,13.5]];
     case 'D06': return [...center(3.2), ...wings(16.38,19.38)];
     case 'D07': return medicalDoors.map(({x,half}) => [x-half,x+half]);
-    case 'D08': return center(3.18);
+    case 'D08': return lifeDoors(cut).map(({x,half}) => [x-half,x+half]);
     case 'D09': {
       const passage = [-4.58,-2.19];
       return cut < 0 ? [passage,[5.46,6.94]] : [passage];
@@ -80,7 +92,7 @@ function aftReturns(g,deck,y) {
   }
 }
 
-const shutterHead = deck => deck === infirmary ? medicalHead : deck.id === 'D09' ? 2.68 : deck.height-slab;
+const shutterHead = deck => flushCassette(deck) ? cassetteHead : deck.id === 'D09' ? 2.68 : deck.height-slab;
 
 // The infirmary carries these walls with its furnishings so Walk samples
 // the individual panels before batching, and plan views retain every jamb.
@@ -101,7 +113,7 @@ export function medicalBulkheads(g, finish, frames) {
   ];
   for (const y of sectorPlans.D07.cuts) {
     for (const [a,b] of passages(infirmary,y)) {
-      block(g,'cream',(a+b)/2,y,infirmary.z+(medicalHead+top)/2,b-a,.12,top-medicalHead);
+      block(g,'cream',(a+b)/2,y,infirmary.z+(cassetteHead+top)/2,b-a,.12,top-cassetteHead);
     }
     for (const hand of [-1,1]) {
       const front = Math.sign(y);
@@ -116,8 +128,8 @@ export function medicalBulkheads(g, finish, frames) {
         panel(color,a,b,lo,hi,.06+base+depth/2,depth).userData.walkSurface = true;
       }
       function jamb(a,b) {
-        panel('steel',a,b,0,medicalHead,0,.156);
-        panel('cream',a,b,medicalHead,top);
+        panel('steel',a,b,0,cassetteHead,0,.156);
+        panel('cream',a,b,cassetteHead,top);
         trim('black',a+.016,b-.016,.16,2.38,.018);
         trim('edge',a+.04,b-.04,.32,1.02,.024);
         trim('sea',a+.021,b-.021,1.06,1.18,.024);
@@ -202,12 +214,14 @@ function shutter(g, deck, axis, cut, a, b) {
     rail('black',center,0,.008,hi-lo,tread*.45,.004);
     for (const s of [-1,1]) rail('oxide',center,s*tread*.38,.008,hi-lo,tread*.15,.004);
   }
-  if (deck === infirmary) {
+  if (flushCassette(deck)) {
     // Flush cassette with a recessed underside track and a dark destination
-    // panel on the passage side. The backing face sits at |y| = .985 m.
+    // panel on the passage side, 95 mm forward of the shutter centreline.
     const front = -Math.sign(cut);
     rail('steel',mid,0,head-.1,span,.16,.2);
     rail('black',mid,front*.0875,head-.1,1.56,.015,.19);
+    // The inner face of each D08 centre door points back to the lifts.
+    if (deck.id === 'D08' && mid === 0) rail('black',mid,-front*.0875,head-.1,1.56,.015,.19);
     rail('black',mid,0,head-.213,span,.076,.026);
     for (const side of [-1,1]) {
       rail('edge',mid,side*.059,head-.209,span,.042,.018);
