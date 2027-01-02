@@ -6,8 +6,8 @@ import { slab, type CarrierDeck } from './carrierDeck';
 
 // Lift-out diffusers sit in the four-metre service grid painted by
 // overheadMap. One set of rails serves every standard-height Marine deck.
-// The centre bay stays open over the lift, with solid corner returns
-// stopping short of the two chamfers in the pressure shell.
+// The rails span the crossing and stop short of the two chamfers in
+// the pressure shell.
 export function marineOverhead() {
   const root = new Group();
   const parts: InstancedMesh<BufferGeometry, MeshStandardMaterial>[] = [];
@@ -38,27 +38,28 @@ export function marineOverhead() {
           plate(y%4 ? alloy : oxide,x,y,-.154,.21,.07,.014);
         }
       }
-      // Split the combs at the centreline and leave the lift landing clear.
-      for (let y=-12; y<=12; y+=4) {
-        const edge = y===12 ? 16.8 : 18;
-        const start = y===0 ? 2.4 : 0;
-        const centre = side*(edge+start)/2;
-        plate(anodized,centre,y,-.036,edge-start,.216,.048);
-        for (const t of [-1,1]) plate(steel,centre,y+t*.092,-.061,edge-start,.025,.049);
-      }
       for (const offset of [2,6,10,14]) {
         for (let y=-10; y<=10; y+=4) {
-          if (offset===2 && Math.abs(y)===2) continue;
           const x = side*offset;
+          // Divide the centre rails at the D10 shutter cassettes, which
+          // straddle the diffusers at |y| = 2.5 m.
+          const runs = Math.abs(y)===2 ? [[1.26,2.16],[3.24,1.16]] : [[Math.abs(y),3.64]];
           for (const t of [-1,1]) {
-            plate(anodized,x+.25*t,y,-.052,.069,3.64,.08);
-            plate(alloy,x+.217*t,y,-.091,.016,3.58,.021);
+            for (const [at,length] of runs) {
+              plate(anodized,x+.25*t,Math.sign(y)*at,-.052,.069,length,.08);
+              plate(alloy,x+.217*t,Math.sign(y)*at,-.091,.016,length-.06,.021);
+            }
             plate(steel,x,y+t*1.748,-.071,.602,.121,.116);
             plate(rubber,x,y+t*1.748,-.134,.302,.084,.012);
             plate(oxide,x+side*.096,y+t*1.748,-.143,.067,.054,.01);
           }
         }
       }
+    }
+    for (let y=-12; y<=12; y+=4) {
+      const span = y===12 ? 33.6 : 36;
+      plate(anodized,0,y,-.036,span,.216,.048);
+      for (const t of [-1,1]) plate(steel,0,y+t*.092,-.061,span,.025,.049);
     }
     const color = new Color();
     function install(geometry:BufferGeometry, fittings:Part[]) {

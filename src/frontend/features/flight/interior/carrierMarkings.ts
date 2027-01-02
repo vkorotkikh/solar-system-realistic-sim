@@ -1,6 +1,5 @@
 import {
-  CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
-  Shape, ShapeGeometry, SRGBColorSpace, Vector2,
+  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import { marineMarkings } from './marineMarkings';
 import { icuBeds, medicalMarkings } from './medicalMarkings';
@@ -25,28 +24,29 @@ const aftBanks:Record<string,string[]> = {
   D25:['SEALED RETURNS','DECONTAMINATION'],
 };
 
-// Trace the four turns around the shaft. Leave breaks at the lift
-// thresholds and keep the stripes inside the equipment plinths.
-function aftLanes() {
-  const { spanX, spanY, armX } = layout.aftRoom;
-  const x = spanX-.42, y = spanY-.36, turn = armX-.4;
-  const stripe = [
-    [x,1.48],[turn,1.48],[turn,4.48],[turn-.32,4.8],[1.48,4.8],[1.48,y],
-    [1.57,y],[1.57,4.89],[turn-.28,4.89],[turn+.09,4.52],[turn+.09,1.57],[x,1.57],
-  ];
-  const shapes = [];
-  for (const s of [-1,1]) for (const f of [-1,1]) {
-    shapes.push(new Shape(stripe.map(([u,v]) => new Vector2(s*u,f*v))));
-  }
-  const lanes = new Mesh(new ShapeGeometry(shapes), new MeshStandardMaterial({color:0xe38548}));
-  lanes.receiveShadow = true;
-  return lanes;
-}
+// Dorsal (+Y) and ventral (-Y) destinations at the cross passage.
+// D07 uses the room headers in medicalMarkings. D09 has its own hatches.
+const branches:Record<string,string[]> = {
+  D01:['RECEIVERS','TRACKING'],
+  D02:['SIMULATORS','BRIEFING'],
+  D05:['CALLS / LIBRARY','GAMES / CINEMA'],
+  D06:['MESS TABLES','GALLEY'],
+  D08:['AIR TREATMENT','WATER RECOVERY'],
+  D10:['DRILL COURTS','RUN / STRENGTH'],
+  D11:['BUNKS A / B','BUNKS C / D'],
+  D12:['BUNKS A / B','BUNKS C / D'],
+  D13:['GOLIATH SHOP','CHARIOT 02'],
+  D17:['CABINS A / B','CHARIOT 01'],
+  D19:['AID STATION','PALLET TRANSFER'],
+  D20:['CONTROL','MACHINERY'],
+  ...aftBanks,
+};
+const liftNames = flankLifts.map(lift => lift.name.toUpperCase()+' LIFT');
+const liftColors = ['#6adeca','#f6ae4d'];
 
 export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
   const root = new Group();
   const plane = new PlaneGeometry();
-  const lanes = aftLanes();
   const materials: MeshBasicMaterial[] = [];
   let instruments: ReturnType<typeof marineMarkings> | undefined;
   function clear() {
@@ -61,14 +61,14 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
   }
 
   // Decals face -Y before rotation about the ship's thrust axis.
-  function face(x:number,y:number,z:number,w:number,h:number,angle:number,pitch=Math.PI/2,pixels=1024) {
+  function face(x:number,y:number,z:number,w:number,h:number,angle:number,pitch=Math.PI/2,pixels=1024,stencil=false) {
     const paper = document.createElement('canvas');
     paper.width = pixels;
     paper.height = Math.round(pixels*h/w);
     const map = new CanvasTexture(paper);
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 8;
-    const material = new MeshBasicMaterial({ map });
+    const material = new MeshBasicMaterial({ map, transparent:stencil, depthWrite:!stencil });
     materials.push(material);
     const mesh = new Mesh(plane,material);
     mesh.scale.set(w,h,1);
@@ -77,10 +77,33 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     mesh.rotateX(pitch);
     root.add(mesh);
     const p = paper.getContext('2d')!;
-    p.fillStyle = '#0c1921';
-    p.fillRect(0,0,paper.width,paper.height);
+    if (!stencil) {
+      p.fillStyle = '#0c1921';
+      p.fillRect(0,0,paper.width,paper.height);
+    }
     p.textBaseline = 'middle';
     return p;
+  }
+  // Stretch the paint along the direction of travel to keep it readable
+  // at a shallow viewing angle. Reverse the turns for the return journey.
+  function turns(deck:CarrierDeck,x:number,y:number,angle:number,side:number,rooms?:string[]) {
+    // The bridge between the D20 wells has closer edge strips.
+    const width = deck.id==='D20' && y<0 ? 1.72 : 2.1;
+    const p = face(x,y,deck.z+.009,width,width/2,angle,0,512,true);
+    p.font = 'bold 130px sans-serif';
+    for (const dir of [-1,1]) {
+      const i = dir===side ? 0 : 1;
+      const u = 256+dir*236, v = 128+dir*62;
+      p.strokeStyle = p.fillStyle = rooms ? '#dce7ed' : liftColors[i];
+      p.lineWidth = 20;
+      p.beginPath();
+      p.moveTo(u-dir*46,v-46);
+      p.lineTo(u,v);
+      p.lineTo(u-dir*46,v+46);
+      p.stroke();
+      p.textAlign = dir<0 ? 'left' : 'right';
+      p.fillText((rooms ?? liftNames)[i],u-dir*82,v+6,389);
+    }
   }
   function label(text:string,code:string,x:number,y:number,z:number,w:number,h:number,angle=0,accent='#e26737',pitch=Math.PI/2,pixels=1024) {
     const p = face(x,y,z,w,h,angle,pitch,pixels);
@@ -222,15 +245,14 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
         label(task,s<0 ? 'A' : 'B',s*11.1,-24.54,deck.z+2.97,6.04,.46,back,blue);
       }
     }
-    if (banks) {
-      lanes.position.z = deck.z+.009;
-      root.add(lanes);
-    }
-
+    const rooms = branches[deck.id] ?? (quarters ? ['CABINS A / B','CABINS C / D'] : undefined);
     for (const {side:s,name} of flankLifts) {
       const inward = -s*Math.PI/2;
-      label('CENTRAL LIFT    /    '+deck.name.toUpperCase(),deck.id,0,s*1.991,deck.z+2.918,2.18,.31,s>0 ? back : 0);
-      label(name.toUpperCase()+' LIFT    /    '+(s<0?'CREW':'STARBOARD'),deck.id,s*19.526,0,deck.z+2.745,1.96,.25,inward,s<0?teal:'#f6ae4d');
+      label(name.toUpperCase()+' LIFT    /    '+(s<0?'CREW':'STARBOARD'),deck.id,s*19.526,0,deck.z+2.745,1.96,.25,inward,liftColors[s<0?0:1]);
+      if (rooms) {
+        turns(deck,0,s*1.58,s>0 ? back : 0,s);
+        turns(deck,s*4.9,0,-inward,s,rooms);
+      }
       const line = s>0 ? 'A' : 'B';
       if (banks) {
         label(banks[0],line,s*2.165,8.9,deck.z+2.87,3.32,.28,inward,teal);
@@ -272,8 +294,12 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           label('GALLEY     /     MESS   •   3   SITTINGS',bank,s*9.4,-9.975,deck.z+2.7,11.44,.36,back);
           break;
         case 'D07': {
+          if (s>0) {
+            label('STERILE SUPPLY',deck.id,0,-7.084,deck.z+3.04,2.12,.228,back,teal,Math.PI/2,512);
+            label('STEAM STERILIZERS',deck.id,0,-11.954,deck.z+2.83,2.08,.204,back,teal,Math.PI/2,512);
+          }
           const beds = icuBeds.filter(b => b.x*s>0);
-          label('INTENSIVE CARE    /    '+line+'01–'+line+beds.length,'ICU',s*9.6,2.913,deck.z+2.76,4.48,.37,0,teal);
+          label('BEDS   '+line+'01–'+line+beds.length,'ICU',s*2.976,8.55,deck.z+2.87,1.86,.208,inward,teal,Math.PI/2,512);
           for (const bed of beds) if (bed.isolated) {
             label('ISOLATION',bed.id,bed.x,7.122,deck.z+2.703,1.96,.281,back,'#f6ae4d',Math.PI/2,512);
           }
@@ -284,7 +310,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           label('OPERATING ROOM',bank,s*12.54,-6.487,deck.z+3.04,2.4,.375,back,teal,Math.PI/2,512);
           label('SCRUB',bank,s*15.66,-6.487,deck.z+2.18,.89,.205,back,teal,Math.PI/2,384);
           label('TRIAGE',bank,s*5.73,-3.067,deck.z+3.15,3,.26,back,teal);
-          label('PATHOLOGY',bank,s*15.66,-3.067,deck.z+3.15,3,.26,back,teal);
+          label('PATHOLOGY',bank,s*15.66,-2.847,deck.z+3.15,3,.26,back,teal);
           break;
         }
         case 'D19':
@@ -352,6 +378,8 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           label(reserve,deck.id,s*12.8,-4.648,deck.z+2.533,2.04,.202,back,s>0 ? teal : blue);
           label('D08–D10   /   '+reserve,deck.id,s*12.8,-10.355,deck.z+2.87,3.32,.28,back,s>0 ? teal : blue);
           if (s>0) {
+            turns(deck,0,-3.43,0,-1);
+            label('WATCH LOCKERS',deck.id,0,1.37,deck.z+2.434,2.18,.138,0,teal);
             label('FLIGHT CONTROL','PRT',-9.23,-.812,deck.z+2.533,1.93,.202,0,teal);
             label('COMBAT INFORMATION','CIC',6.52,-2.084,deck.z+2.533,2.04,.202,0,teal);
             label('COMMS   /   DAMAGE CONTROL','STB',10.4,-2.122,deck.z+2.533,2.04,.202,0,blue);
@@ -371,6 +399,6 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     }
   }
   return { root, show, dispose() {
-    clear(); plane.dispose(); lanes.geometry.dispose(); lanes.material.dispose();
+    clear(); plane.dispose();
   } };
 }

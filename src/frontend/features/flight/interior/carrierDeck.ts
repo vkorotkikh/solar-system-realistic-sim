@@ -35,18 +35,16 @@ type Station = { name:string; x:number; y:number; z?:number; yaw:number; pitch:n
 
 // A numbered station belongs to one room. A lift keeps the same landing
 // across deck changes, facing its closed doors inside the pressure hull.
-export const liftStops = [
-  { name:'Central', side:0, width:2.56, x:0, y:-4.35, yaw:Math.PI/2, pitch:.22 },
-  ...flankLifts.map(lift => ({ ...lift, x:lift.side*17, y:0, yaw:lift.side < 0 ? Math.PI : 0, pitch:.11 })),
-].sort((a,b) => a.side-b.side);
+export const liftStops = flankLifts.map(lift => ({
+  ...lift, x:lift.side*17, y:0, yaw:lift.side < 0 ? Math.PI : 0, pitch:.11,
+}));
 export type WalkStart = number | typeof liftStops[number];
 
 export function nearbyLift(crew:Crew, yaw:number) {
   if (crew.position.z > crew.eyeHeight + .4) return;
   const { x,y } = crew.position;
-  return liftStops.find(lift => lift.side
-    ? lift.side*x >= Math.abs(lift.x) && Math.abs(y) <= lift.width/2 && lift.side*Math.cos(yaw) > .5
-    : Math.abs(x) <= lift.width/2 && Math.abs(y) <= Math.abs(lift.y) && Math.sign(y)*Math.sin(yaw) < -.5);
+  return liftStops.find(lift =>
+    lift.side*x >= Math.abs(lift.x) && Math.abs(y) <= lift.width/2 && lift.side*Math.cos(yaw) > .5);
 }
 
 const marineStations: Station[] = [
@@ -55,7 +53,7 @@ const marineStations: Station[] = [
 ];
 function quarters(pitch:number): Station[] {
   return [
-    { name:'Quarters', x:4.44, y:6.4, yaw:-.89, pitch },
+    { name:'Quarters', x:4.66, y:6.4, yaw:-.89, pitch },
     { name:'Passage', x:1.08, y:8.1, yaw:0, pitch:.02 },
     { name:'Laundry', x:16.82, y:8.12, yaw:-.93, pitch:-.05 },
     { name:'Utilities', x:-.65, y:11.95, yaw:0, pitch:.07 },
@@ -92,6 +90,10 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Ward', x:4.97, y:10.1, yaw:-1.28, pitch:-.025 },
     { name:'ICU', x:-8.98, y:7.84, yaw:2.05, pitch:-.17 },
     { name:'Recovery', x:-6.35, y:-5.48, yaw:-Math.PI/2, pitch:-.12 },
+    { name:'Crossing', x:-7.4, y:0, yaw:0, pitch:-.065 },
+    { name:'Triage', x:-6.6, y:-1.58, yaw:-1.22, pitch:-.185 },
+    { name:'Waiting', x:14, y:1.65, yaw:2.63, pitch:-.32 },
+    { name:'Sterile supply', x:0, y:-8.65, yaw:-Math.PI/2, pitch:-.055 },
   ],
   D08: [
     { name:'Air', x:6.21, y:2.56, yaw:1.29, pitch:-.025 },
@@ -106,7 +108,7 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Capsule', x:6.52, y:5.86, yaw:3.06, pitch:.015 },
     { name:'Flight', x:flightOrigin.x+2.7, y:flightOrigin.y, yaw:1.78, pitch:.075 },
     { name:'Helm', x:flightOrigin.x, y:flightOrigin.y+7.48, yaw:2.13, pitch:-.065 },
-    { name:'Director', x:flightOrigin.x-1.42, y:flightOrigin.y+3.65, yaw:1.12, pitch:-.045 },
+    { name:'Director', x:flightOrigin.x-1.35, y:flightOrigin.y+3.95, yaw:1.12, pitch:-.045 },
     { name:'Navigator', x:.36, y:11.03, z:watchPlatform.height, yaw:.9, pitch:-.305 },
     { name:'Comms', x:supportScreens[0].x, y:5.86, yaw:Math.PI/2, pitch:.04 },
     { name:'Response', x:14, y:supportScreens[1].y, yaw:0, pitch:.05 },
@@ -144,9 +146,10 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Projectors', x:-1.33, y:6.1, yaw:2.19, pitch:-.068 },
     { name:'Seats', x:5.26, y:6.62, yaw:2.11, pitch:-.29 },
     { name:'Catwalk', x:7.86, y:5.92, yaw:-.27, pitch:-.39 },
-    { name:'Backup', x:9.84, y:5.36, yaw:1.56, pitch:.048 },
+    { name:'Backup', x:9.84, y:5.46, yaw:1.56, pitch:.048 },
     { name:'Machinery', x:.61, y:-5.96, yaw:-.58, pitch:-.73 },
     { name:'Switchyard', x:1.78, y:-2.8, yaw:-Math.PI/2, pitch:-1.01 },
+    { name:'Service', x:1.33, y:-.63, yaw:.92, pitch:-.12 },
   ],
   D21: serviceStations('Plates','Shoring'),
   D22: serviceStations('Cartridges','Filters'),
@@ -204,10 +207,7 @@ const aftWalls: Obstacle[] = aftRoom.map((a,i) => {
 export function carrierInterior() {
   const obstacles = new Map<CarrierDeck, Obstacle[]>();
   for (const deck of carrierDecks) {
-    // Keep the lift shaft closed to pedestrians, even between car stops.
-    const solids = [{ x:0, y:0, hx:2, hy:2, angle:0 }];
-    if (isAftDeck(deck)) solids.push(...aftWalls);
-    obstacles.set(deck, solids);
+    obstacles.set(deck, isAftDeck(deck) ? [...aftWalls] : []);
   }
   const flightScreens: Vector3[] = [];
   const racks = new Map<number, Group>();

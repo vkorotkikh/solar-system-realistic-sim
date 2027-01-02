@@ -93,7 +93,7 @@
 #aboard-air b {color:#eff8fc;font-variant-numeric:tabular-nums}
 #aboard-air small {color:var(--muted)}
 #aboard-stations:not([hidden]) {display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
-#aboard-lifts:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px}
+#aboard-lifts:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:7px}
 #aboard-lifts button, #aboard-stations button {
   flex:1 0 72px;padding:8px 5px;font:600 12px var(--type);cursor:pointer;
   color:#bfdae4;border:1px solid #37515e;background:#101e29;border-radius:5px;

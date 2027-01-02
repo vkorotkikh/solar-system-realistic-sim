@@ -13,7 +13,7 @@ import { GOLIATH, SuitPhysics } from './suitPhysics';
 
 const { root, cabin, enter, ladder } = carrierInterior();
 const berths = [17,13,9].map(boardingDeck);
-const central = liftStops.find(lift => !lift.side)!;
+const [port,freight] = liftStops;
 const ventral = new Vector3(0,-1,0);
 const coast = () => new Vector3();
 const thrust = () => new Vector3(0,0,-3.73);
@@ -86,17 +86,41 @@ it('carries the modeled deck level through each pressure wall to the horizontal 
   const { hingeY, rampDoorY, aftDoorY, aisleY, backY } = cabinLayout;
   for (const deck of berths) {
     const fittings = root.children.flatMap(g => g.children.filter(part => part.userData.deck === deck.id));
-    checkClearance([shell,halls,...fittings],deck.z,central.y,dockY);
-    checkFloor(shell,deck.z,[central.y,-14.5,-14.73,innerY+.01]);
+    checkClearance([shell,halls,...fittings],deck.z,0,dockY);
+    checkFloor(shell,deck.z,[0,-2,-4.35,-14.5,-14.73,innerY+.01]);
     checkFloor(halls,deck.z,[innerY-.01,-20,-24.99,-25.01,dockY+.01]);
   }
   checkClearance([cabin],0,dockY,backY);
   checkFloor(cabin,0,[dockY-.01,(dockY+hingeY)/2,hingeY+.01,hingeY-.01,rampDoorY,-34,aftDoorY,aisleY,backY+.5]);
 });
 
+function approach(deck:typeof carrierDecks[number], start:typeof liftStops[number], armored:boolean) {
+  const { crew } = enter(deck,start);
+  const load = armored ? thrust : coast;
+  if (armored) crew.wear(new SuitPhysics(),load);
+
+  function go(x:number,y:number) {
+    const target = new Vector3(x,y,crew.eyeHeight);
+    for (let i=0; i<260 && crew.position.distanceTo(target)>.04; i++) {
+      crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
+      expect(crew.grounded).toBe(true);
+      expect(crew.position.z).toBe(crew.eyeHeight);
+    }
+    expect(crew.position.distanceTo(target),'from '+crew.position.toArray()+' to '+[x,y]).toBeLessThan(.05);
+  }
+
+  // D09's armored corridors turn into the boarding aisle below the CIC.
+  if (deck.id === 'D09') {
+    go(start.x,-3.43);
+    go(0,-3.43);
+  }
+  go(0,0);
+  return { crew,go,load };
+}
+
 it.each([8,10,12,14,16,18])('keeps the ventral pressure wall closed on adjacent deck %i', number => {
-  const { crew } = enter(boardingDeck(number),central);
-  crew.step(6,ventral,coast);
+  const { crew } = approach(boardingDeck(number),port,false);
+  crew.step(7,ventral,coast);
   expect(crew.position.y).toBeCloseTo(-14.57+.25);
   expect(crew.velocity.y).toBeCloseTo(0);
 });
@@ -222,21 +246,9 @@ describe.each(berths)('$id embarkation', deck => {
     if (armored) expect(crew.suit?.fuelKg).toBe(GOLIATH.fuelKg);
   });
 
-  it.each([false,true])('walks from the lift into the cabin and back on one level with armor %s', armored => {
-    const { crew } = enter(deck,central);
-    const load = armored ? thrust : coast;
-    if (armored) crew.wear(new SuitPhysics(),load);
-
-    function go(x:number,y:number) {
-      const target = new Vector3(x,y,crew.eyeHeight);
-      for (let i=0; i<260 && crew.position.distanceTo(target)>.04; i++) {
-        crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
-        expect(crew.grounded).toBe(true);
-        expect(crew.position.z).toBe(crew.eyeHeight);
-      }
-      expect(crew.position.distanceTo(target),'from '+crew.position.toArray()+' to '+[x,y]).toBeLessThan(.05);
-    }
-
+  it.each([false,true])('walks from one lift through the cabin and back to the opposite lift with armor %s', armored => {
+    const [start,end] = armored ? [freight,port] : [port,freight];
+    const { crew,go,load } = approach(deck,start,armored);
     go(0,-20);
     // Both locker banks are reachable across the full hall, past the hoist lids.
     for (const side of [-1,1]) {
@@ -251,8 +263,13 @@ describe.each(berths)('$id embarkation', deck => {
     expect(crew.position.y).toBeLessThan(cabinLayout.backY+1);
     expect(crew.position.y).toBeGreaterThan(cabinLayout.backY-1);
     expect(crew.velocity.y).toBeCloseTo(0);
-    go(0,central.y+.2);
-    expect(nearbyLift(crew,central.yaw)).toBe(central);
+    go(0,0);
+    if (deck.id === 'D09') {
+      go(0,-3.43);
+      go(end.x,-3.43);
+    }
+    go(end.x+end.side*.3,0);
+    expect(nearbyLift(crew,end.yaw)).toBe(end);
     if (armored) expect(crew.suit?.fuelKg).toBe(GOLIATH.fuelKg);
   });
 
@@ -284,7 +301,7 @@ describe.each(berths)('$id embarkation', deck => {
 
   it.each([false,true])('redirects cabin starts and seals the gate when the craft leaves with armor %s', armored => {
     expect(resolveStation(deck,chariot,false)).toBe(hall);
-    expect(resolveStation(deck,central,false)).toBe(central);
+    for (const lift of liftStops) expect(resolveStation(deck,lift,false)).toBe(lift);
     const { crew } = enter(deck,chariot,true,false);
     expect(crew.position).toEqual(enter(deck,hall).crew.position);
     if (armored) crew.wear(new SuitPhysics(),coast);

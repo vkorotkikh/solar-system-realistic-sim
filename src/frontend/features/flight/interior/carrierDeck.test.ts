@@ -12,9 +12,11 @@ import { SuitCamera } from './suitCamera';
 const { enter, flightScreens, racks, root } = carrierInterior();
 const coast = () => new Vector3();
 const aftDecks = carrierDecks.slice(20);
+const [port,freight] = liftStops;
 
-function fromLift(deck:typeof carrierDecks[number], armored:boolean) {
-  const { crew } = enter(deck,liftStops.find(lift => !lift.side)!);
+function fromLift(deck:typeof carrierDecks[number], armored:boolean, lift = port) {
+  const { crew,yaw } = enter(deck,lift);
+  expect(nearbyLift(crew,yaw)).toBe(lift);
   const load = armored ? () => new Vector3(0,0,-3.73) : coast;
   if (armored) crew.wear(new SuitPhysics(),load);
   function go(x:number, y:number) {
@@ -25,7 +27,7 @@ function fromLift(deck:typeof carrierDecks[number], armored:boolean) {
     }
     expect(crew.position.distanceTo(target),deck.id+' at '+[x,y]+' in '+(armored?'armor':'boots')).toBeLessThan(.06);
   }
-  return { crew, go };
+  return { crew, go, load };
 }
 
 function fromWatch(turn = 0) {
@@ -42,7 +44,10 @@ function stairEye(y:number) {
 describe('Scirocco boarding', () => {
   it('uses the shipyard deck numbers and sends invalid requests to the bridge', () => {
     expect(carrierDecks).toHaveLength(25);
-    expect(liftStops.map(stop => stop.name)).toEqual(['Port','Central','Freight']);
+    expect(liftStops).toMatchObject([
+      { name:'Port', side:-1, width:2 },
+      { name:'Freight', side:1, width:3 },
+    ]);
     expect(boardingDeck(1).name).toBe('Avionics');
     expect(boardingDeck(2).name).toBe('Briefing');
     expect(boardingDeck(9).name).toBe('Bridge / CIC');
@@ -93,17 +98,8 @@ describe('Scirocco boarding', () => {
     }
   });
 
-  it('walks in armor from the D01 lift to tracking and diagnostics, stopping at the racks', () => {
-    const { crew } = enter(boardingDeck(1));
-    const load = () => new Vector3(0,0,-3.73);
-    crew.wear(new SuitPhysics(),load);
-    function go(x:number,y:number) {
-      const target = new Vector3(x,y,crew.eyeHeight);
-      for (let i=0; i<90 && crew.position.distanceTo(target)>.05; i++) {
-        crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
-      }
-      expect(crew.position.distanceTo(target),'D01 at '+[x,y]).toBeLessThan(.06);
-    }
+  it('walks in armor from Port to D01 tracking and diagnostics, stopping at the racks', () => {
+    const { crew,go,load } = fromLift(boardingDeck(1),true);
     for (const {x,y} of walkStations.D01!.slice(1)) {
       go(x,0);
       go(x,y);
@@ -186,7 +182,7 @@ describe('Scirocco boarding', () => {
     for (const lift of liftStops) {
       const { crew,yaw } = enter(deck,lift);
       const { x,y } = crew.position;
-      expect([x,y]).toEqual(lift.side ? [lift.side*17,0] : [0,-4.35]);
+      expect([x,y]).toEqual([lift.side*17,0]);
       expect(nearbyLift(crew,yaw)).toBe(lift);
       expect(nearbyLift(crew,yaw+Math.PI)).toBeUndefined();
       crew.wear(new SuitPhysics(),coast);
@@ -195,15 +191,36 @@ describe('Scirocco boarding', () => {
       expect(crew.grounded).toBe(true);
       const forward = new Vector3(Math.cos(yaw),Math.sin(yaw),0);
       crew.step(.4,forward,coast);
-      const advance = lift.side ? lift.side*(crew.position.x-x) : crew.position.y-y;
-      expect(advance).toBeGreaterThan(.27);
+      expect(lift.side*(crew.position.x-x)).toBeGreaterThan(.27);
     }
   });
 
-  it('keeps the crew inside the pressure hull and clear of the lift', () => {
+  it.each(carrierDecks)('connects Port and Freight through the center of $id in boots and armor', deck => {
+    for (const armored of [false,true]) {
+      const [start,end] = armored ? [freight,port] : [port,freight];
+      const { crew,go } = fromLift(deck,armored,start);
+      // The protected D09 passage turns around the CIC and bridge walls.
+      if (deck.id === 'D09') {
+        go(start.x,-3.43);
+        go(0,-3.43);
+      }
+      go(0,0);
+      go(0,-4.35);
+      expect(nearbyLift(crew,Math.PI/2)).toBeUndefined();
+      go(0,0);
+      if (deck.id === 'D09') {
+        go(0,-3.43);
+        go(end.x,-3.43);
+      }
+      go(end.x+end.side*.3,0);
+      expect(nearbyLift(crew,end.yaw)).toBe(end);
+    }
+  });
+
+  it('crosses the former shaft and stops at the closed freight door and pressure hull', () => {
     const { crew } = enter(boardingDeck(1));
     crew.step(2,new Vector3(-1,0,0),coast);
-    expect(crew.position.x).toBeCloseTo(2.25);
+    expect(crew.position.x).toBeLessThan(-1.5);
     crew.step(10,new Vector3(1,0,0),coast);
     expect(crew.position.x).toBeCloseTo(19.3895); // Closed freight door in front of the shell.
     crew.position.set(15,13,1.65);
@@ -291,23 +308,22 @@ describe('Scirocco boarding', () => {
     expect(crew.velocity.x).toBeCloseTo(0);
   });
 
-  it.each([false,true])('walks from the lift through both enclosed CIC entrances and the separate bridge with armor %s', armored => {
-    const { go } = fromLift(boardingDeck(9),armored);
+  it.each([false,true])('walks from Freight through both enclosed CIC entrances and the separate bridge with armor %s', armored => {
+    const { go } = fromLift(boardingDeck(9),armored,freight);
     const route = [
-      [0,-3.43],[-17,-3.43],[-17,0],[-17,-3.43], // Port crew lift
-      [17,-3.43],[17,0],[17,-3.43], // Starboard freight lift
+      [freight.x,-3.43],
       [6.52,-3.43],[6.52,6.2],[0,6.42], // Starboard corridor and CIC
       [-6.91,6.2],[-6.91,.4],[-9.23,.4], // Port collar and bridge aisle
-      [-9.23,-3.43],[0,-3.43],[0,-10.65], // Lift lobby to Chariot 03 approach
+      [-9.23,-3.43],[0,-3.43],[0,-10.65], // Protected passage to Chariot 03
     ];
     for (const [x,y] of route) go(x,y);
   });
 
   it.each([false,true])('visits D09 communications, damage control and both local reserves with armor %s', armored => {
-    const { go } = fromLift(boardingDeck(9),armored);
+    const { crew,go } = fromLift(boardingDeck(9),armored);
     const stop = (name:string) => walkStations.D09.find(s => s.name === name)!;
     const comms = stop('Comms'), response = stop('Response');
-    go(0,-3.43);
+    go(port.x,-3.43);
     go(comms.x,-3.43);
     go(comms.x,comms.y);
     go(comms.x,response.y);
@@ -319,43 +335,32 @@ describe('Scirocco boarding', () => {
       go(x,y);
       go(x,-3.43);
     }
-    go(0,-3.43);
+    go(port.x,-3.43);
+    go(port.x-.3,0);
+    expect(nearbyLift(crew,port.yaw)).toBe(port);
   });
 
-  it.each([boardingDeck(20), ...aftDecks])('connects all three lifts and service stops on $id in boots and armor', deck => {
+  it.each([boardingDeck(20), ...aftDecks])('visits the service stops between Port and Freight on $id in boots and armor', deck => {
     for (const armored of [false,true]) {
       const { crew,go } = fromLift(deck,armored);
       const stops = walkStations[deck.id];
-      const engineering = deck.id === 'D20';
-      const lobby = engineering ? -2.8 : -3.43;
-      if (engineering) {
-        const {x,y} = stops.find(s => s.name === 'Switchyard')!;
-        go(0,lobby);
-        go(x,y);
+      go(0,0);
+      if (deck.id === 'D20') {
+        const control = stops.find(s => s.name === 'Control')!;
+        const yard = stops.find(s => s.name === 'Switchyard')!;
+        const service = stops.find(s => s.name === 'Service')!;
+        go(control.x,control.y);
+        go(0,yard.y);
+        go(yard.x,yard.y);
+        go(service.x,service.y);
       } else {
         const [dorsal,ventral] = stops;
         go(ventral.x,ventral.y);
-        go(0,lobby);
-        go(3.5,lobby);
-        go(3.5,-lobby);
-        go(0,-lobby);
         go(dorsal.x,dorsal.y);
-        go(0,-lobby);
-        go(3.5,-lobby);
-        go(3.5,lobby);
       }
-      go(0,lobby);
-      for (const lift of liftStops.filter(lift => lift.side)) {
-        const turn = lift.side * 3.5;
-        go(turn,lobby);
-        go(turn,0);
-        go(lift.x + lift.side*.3,0);
-        expect(nearbyLift(crew,lift.yaw)).toBe(lift);
-        go(turn,0);
-        go(turn,lobby);
-        go(0,lobby);
-        expect(nearbyLift(crew,Math.PI/2)?.name).toBe('Central');
-      }
+      go(0,0);
+      go(freight.x+.3,0);
+      expect(nearbyLift(crew,freight.yaw)).toBe(freight);
     }
   });
 
@@ -608,7 +613,7 @@ describe('Goliath boarding', () => {
     }
   });
 
-  it('walks in armor from the D13 racks past the lift to prep, testing and Chariot 02 boarding', () => {
+  it('walks in armor from the D13 racks across the passage to prep, testing and Chariot 02 boarding', () => {
     const stations = walkStations.D13!;
     const prep = stations.find(s => s.name === 'Prep')!;
     const bench = stations.find(s => s.name === 'Test bench')!;
@@ -636,8 +641,14 @@ describe('Goliath boarding', () => {
       const stations = walkStations[deck.id] ?? [{name:deck.name}];
       for (const [i, station] of stations.entries()) {
         const { crew } = enter(deck,i);
-        crew.wear(suit,coast);
+        // The suit resolves shoulder overlap immediately, before the first step.
         const start = crew.position.clone();
+        const feet = start.z - crew.eyeHeight;
+        crew.wear(suit,coast);
+        start.z = feet + crew.eyeHeight;
+        if (crew.position.distanceTo(start) > .001) {
+          problems.push([deck.id,station.name,'displaced on wear',start.toArray(),crew.position.toArray()]);
+        }
         crew.step(.2,new Vector3(),coast);
         expect(crew.suit).toBe(suit);
         if (!crew.grounded || crew.position.distanceTo(start) > .01) {

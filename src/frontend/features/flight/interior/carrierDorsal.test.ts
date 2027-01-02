@@ -1,18 +1,18 @@
 import { Group, Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { deckSection, stackIndex } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
-import { boardingDeck, carrierInterior, liftStops, walkStations } from './carrierDeck';
+import { boardingDeck, carrierInterior, liftStops, nearbyLift, walkStations } from './carrierDeck';
 import { SuitPhysics } from './suitPhysics';
 
 const { enter, root } = carrierInterior();
-const central = liftStops.find(s => !s.side)!;
+const [port,freight] = liftStops;
 
-it.each([14,15,18,19])('can walk from the central lift to the dorsal bench on D%i', number => {
+describe.each([14,15,18,19])('D%i dorsal passage', number => {
   const deck = boardingDeck(number);
   const stop = walkStations[deck.id].find(s => s.name === 'Spine')!;
-  expect(stop.y).toBeGreaterThan(26.25);
-  for (const armored of [false,true]) {
-    const { crew } = enter(deck,central);
+  it.each([false,true])('walks from Port to the dorsal bench and back to Freight with armor %s', armored => {
+    expect(stop.y).toBeGreaterThan(26.25);
+    const { crew } = enter(deck,port);
     const field = () => new Vector3(0,0,armored ? -3.73 : 0);
     if (armored) crew.wear(new SuitPhysics(),field);
     function go(x:number,y:number) {
@@ -24,11 +24,7 @@ it.each([14,15,18,19])('can walk from the central lift to the dorsal bench on D%
       const description = deck.id + ' at ' + [x,y] + (armored ? ' in armor' : ' in boots');
       expect(crew.position.distanceTo(target),description).toBeLessThan(.035);
     }
-    // Follow the narrow return around the starboard side of the shaft.
-    go(0,-3);
-    go(2.52,-3);
-    go(2.52,3);
-    go(0,3);
+    go(0,0);
     go(stop.x,stop.y);
     go(0,30.4);
     crew.step(2,new Vector3(0,1,0),field);
@@ -38,7 +34,11 @@ it.each([14,15,18,19])('can walk from the central lift to the dorsal bench on D%
     crew.step(2,new Vector3(-1,0,0),field);
     expect(crew.position.x).toBeLessThan(-.7);
     expect(crew.position.x).toBeGreaterThan(-1.5);
-  }
+    go(0,20);
+    go(0,0);
+    go(freight.x+.3,0);
+    expect(nearbyLift(crew,freight.yaw)).toBe(freight);
+  });
 });
 
 it.each([16,17])('retains the closed dorsal pressure wall on D%i', number => {

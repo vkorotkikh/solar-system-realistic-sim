@@ -11,25 +11,25 @@ const reconDeckOccupants = layout.marines - (layout.troopDecks.length - 1) * lay
 const aftNotes = [
   'The dorsal racks hold hull patches. Shoring jacks on the opposite side brace damaged compartments. A separate roof isolates the stores from the machinery under D20.',
   'Water cartridges occupy the dorsal racks and spare air filters fill the ventral racks. The freight lift delivers both to the life support plant on D08.',
-  'Transfer breakers switch between the two reactor feeds. Disconnects across the lift let the crew isolate individual feeders for repair.',
-  'The dorsal test stands let the crew check pumps before returning them to service. Spare impellers are stowed across the lift.',
+  'Transfer breakers switch between the two reactor feeds. Disconnects across the passage let the crew isolate individual feeders for repair.',
+  'The dorsal test stands let the crew check pumps before returning them to service. Spare impellers are stowed across the passage.',
   'Sealed bins hold returned equipment. Crews wash down tools at the decontamination sinks before sending them back through the freight lift.',
 ];
 
 // Number the walking surfaces from bow to stern. The forward cap at 172 m
-// is the avionics ceiling. The in-flight lift uses this directory too.
+// is the avionics ceiling. The in-flight lifts use this directory too.
 const levels = [
   { name: 'Avionics', stations: [165], note: 'Receivers filter signals from the bow sensors. Tracking computers combine successive returns into contact positions and velocities for the D09 CIC. Each bank has its own diagnostics panel.' },
   { name: 'Briefing', stations: [layout.briefingDeck], note: 'Two briefing rooms face tactical displays. Pilots and loadmasters train together in the paired simulators.' },
   { name: 'Crew quarters', stations: layout.crewDecks, note: 'Each of the 24 twin cabins has a desk, lockers and a private washroom. Four-point harnesses secure both sleepers during burns.' },
   { name: 'R&R lounge', stations: [layout.loungeDeck], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
   { name: 'Chow hall', stations: [layout.messDeck], note: `Two serving lines feed 240 people per sitting. Three sittings serve all ${layout.crew + layout.marines} aboard.` },
-  { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'The 30 ICU beds include four isolation bays. Across the passage, triage leads to one scanner, two operating rooms and six long-term recovery beds.' },
+  { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Four waiting rooms face triage and pathology. Turn toward intensive care for 30 beds or toward sterile supply for surgery, imaging and six recovery beds.' },
   { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two treatment lines filter air and recover water. Local reserves on D09 back up D08–D10. The crew keeps replacement cartridges and filters on D22.' },
   { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'Flight control sits to port of the armored CIC. Communications and damage control occupy the starboard side. Air and water reserves for D08–D10 flank the route to Chariot 03’s embarkation hall.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have harness clips for free fall. Six flywheel presses face two drill courts. Boarding drills use a separate training bay on the ventral side of the ship.' },
   { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },
-  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop is to starboard. Marine prep opens directly into Chariot 02. Take the lift to D09 for Chariot 03 or D17 for Chariot 01.` },
+  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop is to starboard. Marine prep opens directly into Chariot 02. Take either lift to D09 for Chariot 03 or D17 for Chariot 01.` },
   { name: 'Watch quarters', stations: layout.watchDecks, note: 'Each watch deck has 72 bunks in triple cabins, with privacy curtains and four-point harnesses. Board Chariot 01 through the D17 training hall.' },
   { name: 'Stores / aid station', stations: [90], note: 'A six-bed aid station beside the port cold lockers backs up D07. Twin cranes serve 48 pallets and the freight lift by the machine shop.' },
   { name: 'Engineering', stations: [86], note: 'Six stations monitor the drives, four main CO₂ tanks and four nacelle buffers. Catwalks overlook the pumps and the switchgear for the two fusion reactors.' },
@@ -50,7 +50,7 @@ export const carrierDecks = levels.map((level, index) => ({
 }));
 
 export const commandDeck = carrierDecks[carrierDecks.findIndex(deck => deck.z === layout.bridgeDeck)];
-// The two outer cars board through opposite sides of the pressure shell.
+// The two cars board through opposite sides of the pressure shell.
 export const flankLifts = [
   { name:'Port', side:-1, width:2 },
   { name:'Freight', side:1, width:3 },
@@ -91,8 +91,8 @@ export function deckSection(decks, assembly) {
   if (hall) canopies.push(...hall.children.filter(part => /Hall (overhead|lighting)$/.test(part.name)));
   const cap = decks.getObjectByName(dorsalRoof);
   if (cap) canopies.push(cap);
-  // Slice just outside the central lift, clear of the port tanks and
-  // equipment banks that would otherwise conceal the aft passages.
+  // Keep the full crossing in the cut. The port tanks and equipment
+  // banks farther out would otherwise conceal the aft passages.
   const port = -2.05, starboard = 24.05;
   const side = new Plane(new Vector3(1, 0, 0), -port + .01);
   // Highlight only the retained arms of the aft decks. The tanks in the

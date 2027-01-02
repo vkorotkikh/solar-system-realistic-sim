@@ -4,14 +4,15 @@ import { boardingDeck, carrierInterior, liftStops, nearbyLift, suitRack, walkSta
 import { SuitPhysics } from './suitPhysics';
 
 const { enter, racks } = carrierInterior();
-const central = liftStops.find(lift => !lift.side)!;
+const [port,freight] = liftStops;
 const sides = [-1,1];
 
-function fromLift(number:number, armored:boolean) {
+function fromLift(number:number, armored:boolean, start:typeof port) {
   const deck = boardingDeck(number);
-  const { crew } = enter(deck,central);
+  const { crew, yaw } = enter(deck,start);
   const field = () => new Vector3(0,0,armored ? -3.73 : 0);
   if (armored) crew.wear(new SuitPhysics(),field);
+  expect(nearbyLift(crew,yaw)).toBe(start);
 
   function go(x:number,y:number) {
     const target = new Vector3(x,y,crew.eyeHeight);
@@ -37,12 +38,13 @@ function fromLift(number:number, armored:boolean) {
   }
 
   const station = (name:string) => walkStations[deck.id].find(s => s.name === name)!;
+  go(0,0);
   return { go, sideLift, station, cabins, crew };
 }
 
 describe.each([false,true])('Marine routes with armor %s', armored => {
-  it('connects the D10 courts, presses and treadmills to all three lifts', () => {
-    const { go, sideLift, station } = fromLift(10,armored);
+  it('connects the D10 courts, presses and treadmills to both lifts', () => {
+    const { go, sideLift, station } = fromLift(10,armored,port);
     const run = station('Run'), strength = station('Strength'), drills = station('Drills');
     go(0,strength.y);
     for (const side of sides) {
@@ -60,14 +62,13 @@ describe.each([false,true])('Marine routes with armor %s', armored => {
     }
   });
 
-  it.each([11,12])('reaches every D%i cabin via the central shaft and outer passages', number => {
-    const { go, sideLift, station, cabins } = fromLift(number,armored);
+  it.each([11,12])('reaches every D%i cabin via the center aisle and outer passages', number => {
+    const { go, sideLift, station, cabins } = fromLift(number,armored,number === 11 ? port : freight);
     const passage = station('Quarters').y;
     for (const side of sides) {
-      go(side*2.53,-3.95);
       for (const face of [1,-1]) {
-        // Round the lift corner, then walk between the two squad tables.
-        go(side*2.53,face*3.95);
+        // Take the center aisle, then walk between the two squad tables.
+        go(0,face*3.95);
         go(side*9.105,face*3.95);
         go(side*9.105,face*passage);
         cabins(side,face*passage);
@@ -76,18 +77,19 @@ describe.each([false,true])('Marine routes with armor %s', armored => {
         go(side*14.9,face*3.95);
         go(side*16.7,face*2.98);
         sideLift(side);
-        go(side*2.53,0);
+        go(0,0);
       }
-      go(side*2.53,-3.95);
-      go(0,-3.95);
     }
   });
 
-  it('walks the D13 service aisle, both issue lanes and the reserve cabins', () => {
-    const { go, crew, station, cabins } = fromLift(13,armored);
+  it('walks from Freight to the D13 service aisle, both issue lanes and reserve cabins, then Port', () => {
+    const { go, crew, station, cabins, sideLift } = fromLift(13,armored,freight);
     const prep = station('Prep'), bench = station('Test bench');
-    go(3.45,-4.85);
-    go(3.45,5.95);
+    go(0,5.95);
+    for (const name of ['Armor','Goliath']) {
+      const { x,y } = station(name);
+      go(x,y);
+    }
     expect(racks.size).toBe(12);
     for (const rack of racks.values()) {
       go(rack.position.x,5.95);
@@ -109,5 +111,7 @@ describe.each([false,true])('Marine routes with armor %s', armored => {
       go(0,-8.5);
       go(0,-4.85);
     }
+    go(0,0);
+    sideLift(port.side);
   });
 });

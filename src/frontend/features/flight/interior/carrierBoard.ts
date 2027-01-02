@@ -84,7 +84,7 @@ export function openCarrierInterior(
     <div class="tank-heading"><span>Proportional feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
     <p><strong>D₂</strong> · Four orange-banded vessels hold deuterium for two fusion reactors rated at ${layout.reactors.powerW / 1e15} PW each. Flight tracks CO₂ consumption only.</p>
     <div class="tank-heading"><span>Ring integrity</span><b id="aboard-rings"></b></div>
-    <p>Orange handles below the catwalk isolate the two service buses around the lift.</p>
+    <p>Orange handles below the catwalk isolate the two service buses.</p>
     <div class="plant-links">
       <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactors ↗</a>
       <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/power">Power feeds ↗</a>
@@ -234,9 +234,9 @@ export function openCarrierInterior(
     }
     const stops = walkStations[deck.id];
     if (walk && start) {
-      // Keep old bookmarks for the central lift and the D20 inspection well.
+      // Keep old lift and D20 inspection well bookmarks working.
       let name = start.toLowerCase();
-      if (name === 'lift') name = 'central';
+      if (name === 'lift' || name === 'central') name = 'port';
       if (deck.id === 'D20' && name === 'trunk') name = 'switchyard';
       station = liftStops.find(stop => stop.name.toLowerCase() === name)
         ?? Math.max(0,stops.findIndex(stop => stop.name.toLowerCase() === name));

@@ -82,13 +82,10 @@ export function carrierScene(
   const torch = new PointLight(0xfff1df,12,10);
   // Four task lights stay in the shader when changing rooms.
   const lamps = Array.from({length:4}, () => new PointLight(0xffffff,0,8));
-  // The lift is closed at this landing. Its two doorways otherwise look
-  // straight through the clipped shaft and into the sky behind the deck.
-  const doors = new Mesh(new BoxGeometry(3.54,3.85,1), new MeshStandardMaterial({color:0x652d24}));
   const { dockHalf, dockHead, dockY, wall } = marineHall;
   const gate = new Mesh(new BoxGeometry(dockHalf*2,wall,dockHead),
     new MeshStandardMaterial({color:0x8f3e2e,metalness:.35,roughness:.58}));
-  scene.add(root, cabin, gate, markings.root, lining.root, overhead.root, doors, ambient, key, rim, torch, ...lamps);
+  scene.add(root, cabin, gate, markings.root, lining.root, overhead.root, ambient, key, rim, torch, ...lamps);
   const steady = matchMedia('(prefers-reduced-motion: reduce)');
   let stance: CarrierStance;
   let deck: CarrierDeck;
@@ -145,7 +142,7 @@ export function carrierScene(
       scene.add(armor.root);
     }
     marine.wear(suit,field);
-    // Face the lift when stepping out of a rack. At a named stop the
+    // Face the aisle exit when stepping out of a rack. At a named stop the
     // wearer keeps its heading, including the straight run into a boat.
     if (fromRack) {
       yaw = marine.position.x < 13 ? Math.PI : 0;
@@ -231,9 +228,6 @@ export function carrierScene(
     base.constant = deckCut(deck);
     // Keep the selected deck's overhead slab only in the first-person view.
     top.constant = deck.z + deck.height - (walk ? .001 : slab + .001);
-    doors.scale.z = deck.height - slab;
-    doors.position.z = deck.z + doors.scale.z/2;
-    doors.visible = walk;
     gate.visible = boarding && !docked && !stack;
     gate.position.set(0,dockY + wall/2,deck.z + dockHead/2);
     const changeRoom = previous !== deck || Boolean(crew) !== walk || cabin.visible !== (walk && docked);
@@ -392,6 +386,12 @@ export function carrierScene(
         light.color.setHex(i<2 ? 0xc9ebff : 0xff542f);
         light.intensity = i<2 ? 17 : 8;
         light.distance = i<2 ? 6.8 : 5.5;
+      } else if (Math.abs(x) < 2.08 && y < 1.5) {
+        // The radio bay faces the boarding hatch across the passage.
+        light.position.set(side*1.08,i<2 ? -3.43 : -.25,deck.z+2.54);
+        light.color.setHex(0xc9ebff);
+        light.intensity = 8;
+        light.distance = 4.5;
       } else if (y < -1.94 || (Math.abs(x) > sideLobby.inner && y < sideLobby.end)) {
         light.position.set(side*(i<2 ? 5.8 : 16.9),i<2 ? -3.43 : -1.85,deck.z+2.54);
         light.color.setHex(0xc9ebff);
@@ -584,8 +584,6 @@ export function carrierScene(
       cinema?.material.dispose();
       lining.dispose();
       overhead.dispose();
-      doors.geometry.dispose();
-      doors.material.dispose();
       gate.geometry.dispose();
       gate.material.dispose();
       ladder.dispose();

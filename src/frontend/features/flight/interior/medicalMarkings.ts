@@ -1,6 +1,7 @@
 import { Mesh, PlaneGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { icuStations } from '../../../../../backend/shipyard/Martian/assault-carrier/medical.mjs';
+import { icuStations, medicalFrames } from '../../../../../backend/shipyard/Martian/assault-carrier/medical.mjs';
+import { medicalDoors } from '../../../../../backend/shipyard/Martian/assault-carrier/seals.mjs';
 import type { CarrierDeck } from './carrierDeck';
 import { display, instrumentMounts } from './carrierInstruments';
 import { amber, bar, dark, grid, ice, label, line, mint, type Pen } from './glassPrimitives';
@@ -9,7 +10,7 @@ const sides = [-1,1];
 const number = (n:number) => String(n).padStart(2,'0');
 
 // The door, footboard and bedside display refer to the same physical bed.
-// Number outwards from the lift on each side, including the isolation bays.
+// Number outwards from the centre aisle on each side, including isolation.
 export const icuBeds = sides.flatMap(s => icuStations.filter(b => b.x*s>0).map((bed,i) => ({
   ...bed, id:(s>0?'A':'B')+number(i+1), yaw:bed.toward>0 ? Math.PI : 0,
 })));
@@ -69,7 +70,79 @@ function monitor(p:Pen,area:string) {
   }
 }
 
-// One atlas and draw call for all individual bed IDs on the active deck.
+type Plate = { x:number; y:number; z:number; yaw:number; w:number; h:number };
+
+// Each set of fixed signs shares one texture and draw call.
+function atlas<T extends Plate>(plates:T[],cols:number,width:number,height:number,paint:(p:Pen,plate:T)=>void) {
+  const rows = Math.ceil(plates.length/cols);
+  const {pen:p,material} = display(cols*width,rows*height);
+  bar(p,0,0,p.canvas.width,p.canvas.height,dark);
+  const faces = plates.map((plate,i) => {
+    const col = i%cols, row = Math.floor(i/cols);
+    p.save();
+    p.translate(col*width,row*height);
+    paint(p,plate);
+    p.restore();
+    const face = new PlaneGeometry(plate.w,plate.h);
+    const uv = face.attributes.uv;
+    for (let j=0;j<uv.count;j++) {
+      uv.setXY(j,(col+uv.getX(j))/cols,1-(row+1-uv.getY(j))/rows);
+    }
+    return face.rotateX(Math.PI/2).rotateZ(plate.yaw).translate(plate.x,plate.y,plate.z);
+  });
+  return new Mesh(mergeGeometries(faces),material);
+}
+
+// The fixed shutter covers name the rooms. Each face of a transverse
+// frame points to the next two doors in the direction of travel.
+function infirmarySigns(z:number) {
+  type Sign = Plate & { draw:(p:Pen)=>void };
+  const signs:Sign[] = [];
+  const title = (code:string,name:string,ink:string) => (p:Pen) => {
+    bar(p,8,8,92,64,ink);
+    p.textAlign = 'center';
+    label(p,code,54,54,39,dark,82);
+    p.textAlign = 'left';
+    label(p,name,121,55,43,undefined,437);
+  };
+  const turns = (left:string,right:string,leftInk:string,rightInk:string) => (p:Pen) => {
+    for (const s of sides) {
+      const u = 288+s*270, ink = s<0 ? leftInk : rightInk;
+      for (const v of [19,61]) line(p,u,40,u-s*21,v,ink,8);
+      p.textAlign = s<0 ? 'left' : 'right';
+      label(p,s<0 ? left : right,u-s*38,54,40,undefined,216);
+    }
+    bar(p,286,13,4,54,grid);
+  };
+  const rooms = medicalDoors.map(({x}) => {
+    const inner = Math.abs(x)<medicalFrames[1];
+    const bank = x>0 ? '01' : '02', waiting = (x>0 ? 'A' : 'B')+(inner ? '1' : '2');
+    const dorsal = x===0 ? 'ICU' : 'WAITING';
+    const ventral = x===0 ? 'TREATMENT' : inner ? 'TRIAGE' : 'PATHOLOGY';
+    const panel = {x,z:z+2.55,w:1.5,h:.16};
+    signs.push(
+      {...panel,y:.981,yaw:0,draw:x===0 ? title('ICU','INTENSIVE CARE',ice) : title(waiting,dorsal,ice)},
+      {...panel,y:-.981,yaw:Math.PI,draw:title(x===0 ? 'D07' : bank,ventral,mint)},
+    );
+    return {x,dorsal,ventral};
+  });
+  const towardPort = [...rooms].reverse();
+  for (const s of sides) {
+    // On leaving the ward or treatment rooms the lifts swap sides.
+    signs.push({x:0,y:s*1.164,z:z+2.55,w:1.74,h:.16,yaw:s>0 ? Math.PI : 0,
+      draw:s>0 ? turns('FREIGHT LIFT','PORT LIFT',amber,mint) : turns('PORT LIFT','FREIGHT LIFT',mint,amber)});
+    for (const offset of medicalFrames) for (const face of sides) {
+      const x = s*offset;
+      const room = face<0 ? rooms.find(r=>r.x>x) : towardPort.find(r=>r.x<x);
+      const draw = room
+        ? face<0 ? turns(room.dorsal,room.ventral,ice,mint) : turns(room.ventral,room.dorsal,mint,ice)
+        : s<0 ? title('↑','PORT LIFT',mint) : title('↑','FREIGHT LIFT',amber);
+      signs.push({x:x+face*.103,y:0,z:z+2.87,w:1.67,h:.235,yaw:face*Math.PI/2,draw});
+    }
+  }
+  return atlas(signs,3,576,80,(p,sign)=>sign.draw(p));
+}
+
 function footboards({id,z}:CarrierDeck) {
   const tags = id==='D19' ? aidBeds.map(({x,id}) => ({
     x, y:4.792, z:z+.798, yaw:0, id, w:.56, h:.12, area:'AID', ink:ice,
@@ -81,23 +154,11 @@ function footboards({id,z}:CarrierDeck) {
       x:-6.35+s*.682, y, z:z+.924, yaw, id, w:.368, h:.128, area:'REC', ink:ice,
     })),
   ];
-  const cols = 6, rows = Math.ceil(tags.length/cols);
-  const {pen:p,material} = display(cols*160,rows*48);
-  bar(p,0,0,p.canvas.width,p.canvas.height,dark);
-  const faces = tags.map(({x,y,z,yaw,id,w,h,area,ink},i) => {
-    const col = i%cols, row = Math.floor(i/cols);
-    const u = col*160, v = row*48;
-    bar(p,u+5,v+5,61,38,ink);
-    label(p,area,u+10,v+33,28,dark);
-    label(p,id,u+78,v+36,37);
-    const face = new PlaneGeometry(w,h);
-    const uv = face.attributes.uv;
-    for (let j=0;j<uv.count;j++) {
-      uv.setXY(j,(col+uv.getX(j))/cols,1-(row+1-uv.getY(j))/rows);
-    }
-    return face.rotateX(Math.PI/2).rotateZ(yaw).translate(x,y,z);
+  return atlas(tags,6,160,48,(p,{id,area,ink}) => {
+    bar(p,5,5,61,38,ink);
+    label(p,area,10,33,28,dark);
+    label(p,id,78,36,37);
   });
-  return new Mesh(mergeGeometries(faces),material);
 }
 
 export function medicalMarkings(deck:CarrierDeck) {
@@ -112,12 +173,15 @@ export function medicalMarkings(deck:CarrierDeck) {
     monitor(mount(icu,.6,.36,240),'ICU');
     monitor(mount(recovery,.615,.346,240),'RECOVERY');
   }
-  const ids = footboards(deck);
-  screens.add(ids);
+  const signs = [footboards(deck)];
+  if (deck.id==='D07') signs.push(infirmarySigns(z));
+  screens.add(...signs);
   return {screens,dispose() {
     dispose();
-    ids.geometry.dispose();
-    ids.material.map!.dispose();
-    ids.material.dispose();
+    for (const sign of signs) {
+      sign.geometry.dispose();
+      sign.material.map!.dispose();
+      sign.material.dispose();
+    }
   }};
 }
