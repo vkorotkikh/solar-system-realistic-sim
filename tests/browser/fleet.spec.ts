@@ -64,8 +64,8 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   await expect(flight('callsign')).toHaveText('ACHERON', { timeout: 40_000 });
   await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'acheron');
   await expect(flight('spec')).toContainText('455 m');
-  await expect(flight('max-burn')).toHaveText('10 g');
-  await expect(flight('acceleration')).toHaveAttribute('max', '10');
+  await expect(flight('max-burn')).toHaveText('13 g');
+  await expect(flight('acceleration')).toHaveAttribute('max', '13');
   await expect(flight('precursor')).toHaveAttribute('href', /\.html#ascraeus$/);
   await expect(flight('class')).toContainText('battlecruiser');
   await expect(flight('section')).toHaveAttribute('href', /\.html#ascraeus\/section$/);

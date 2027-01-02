@@ -17,7 +17,7 @@ it('still launches Hyperion with Kite attached by default', () => {
   expect(f.propellant).toBe(arsia.propellantKg);
 });
 
-it('turns more slowly and carries less delta-v on Acheron with the same drive plant and tanks as Pavonis', () => {
+it('turns more slowly and carries less delta-v on Acheron with six of Pavonis’s drives and the same tanks', () => {
   expect(ascraeus.lengthM).toBe(455);
   expect(pavonis.lengthM).toBe(455);
   // The refit relocates Acheron's four tanks with the corner casings.
@@ -27,9 +27,17 @@ it('turns more slowly and carries less delta-v on Acheron with the same drive pl
     ...tank, aftEndM: [...ascraeus.nozzles[i], tank.aftEndM[2]],
   })));
   expect(ascraeus.rcs).toEqual(pavonis.rcs);
-  expect(ascraeus.thrustN).toBe(pavonis.thrustN);
+  for (const rating of ['thrustN', 'reactorPowerW', 'radiatorAreaM2'] as const) {
+    expect(ascraeus[rating] / ascraeus.nozzles.length).toBeCloseTo(pavonis[rating] / pavonis.nozzles.length, 3);
+  }
   expect(ascraeus.propellantKg).toBe(pavonis.propellantKg);
-  expect(ascraeus.dryMassKg / pavonis.dryMassKg).toBeCloseTo(1.2);
+  // The outer pair weigh about 10,800 t each, in the wing plane near the stern.
+  const outerKg = ascraeus.dryMassKg - 1.2 * pavonis.dryMassKg;
+  expect(outerKg / 2e6).toBeCloseTo(10.83, 1);
+  expect(ascraeus.dryComM[2]).toBeLessThan(pavonis.dryComM[2]);
+  const added = [0, 1, 2].map(i => ascraeus.dryInertiaKgM2[i][i] - 1.2 * pavonis.dryInertiaKgM2[i][i]);
+  expect(added[1] - added[0]).toBeCloseTo(outerKg * 66 ** 2, -4);
+  expect(added[2]).toBeGreaterThan(outerKg * 66 ** 2);
   const light = new MarsFlight(J2000_JD, free, pavonis);
   const heavy = new MarsFlight(J2000_JD, free, ascraeus);
   expect(heavy.remainingDv).toBeLessThan(light.remainingDv);
@@ -40,9 +48,24 @@ it('turns more slowly and carries less delta-v on Acheron with the same drive pl
   expect(heavy.attitude.omega.length()).toBeLessThan(light.attitude.omega.length());
 });
 
+it('needs all six engines on Acheron to hold 13 g with full tanks', () => {
+  const f = new MarsFlight(J2000_JD, free, ascraeus);
+  f.steer('manual');
+  f.demand = 13;
+  expect(f.nozzleThrust).toBeLessThan(ascraeus.thrustN);
+  expect(f.nozzleThrust).toBeGreaterThan(ascraeus.thrustN * 4 / 6);
+  const fullKg = f.mass;
+  f.advance(600);
+  expect(f.velocity.x).toBeCloseTo(600 * 13 * ascraeus.standardGravity, 5);
+  expect(f.mass).toBeLessThan(fullKg);
+  expect(f.gravity).toBeCloseTo(13, 6);
+  expect(f.driveLimit).toBeNull();
+  expect(f.sustainedGravity).toBe(13);
+});
+
 describe.each([
   { vehicle: pavonis, maxG: 12 },
-  { vehicle: ascraeus, maxG: 10 },
+  { vehicle: ascraeus, maxG: 13 },
 ])('$vehicle.name in the main simulation', ({ vehicle, maxG }) => {
   const impulsePerKg = 10 * vehicle.exhaustMps;
 

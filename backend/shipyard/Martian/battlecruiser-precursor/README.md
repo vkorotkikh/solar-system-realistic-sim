@@ -214,23 +214,33 @@ The two flight pictures show the earlier hulls.
 
 ### Flight assumptions
 
-All six of Acheron's drives light up in flight. The plumes and four propellant
+All six of Acheron's drives produce thrust. The plumes and four propellant
 tanks follow the new nacelle positions. Propellant inertia uses the revised
-tank offsets. Dry mass, dry inertia, thrust and steering arms retain their
-earlier estimates. Steering exhaust comes from the 18 packs around the drives
+tank offsets. Steering arms retain their earlier estimates. Steering exhaust comes from the 18 packs around the drives
 and four on the bow.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
 CO₂ capacity by (455/563)³, with 20% less thrust and reactor power per
-tonne of dry mass. Acheron retains the same plant and tankage as Pavonis.
-Acheron's earlier armor and turrets added an estimated 20% to dry mass and inertia,
+tonne of dry mass. Acheron carries the same tankage.
+Her armor and turrets add an estimated 20% to dry mass and inertia,
 with unchanged balance.
+
+Each of Acheron's six drives matches one of Pavonis's four: 6.76 GN of thrust
+with its own share of reactor power and radiator area. Together they deliver
+40.5 GN, half as much again as Pavonis. The two outer drives add 10,834 t each,
+taken from Hyperion's engine and nacelle solids at this hull's scale. Their
+weight moves the dry center of mass 12.8 m aft and adds to the inertia in
+pitch, yaw and roll. With full tanks the drives could reach 14.8 g. The
+command limit stops at 13 g for the crew, and the radiators can hold that
+without overheating. A volume estimate put the whole revised hull roughly
+40,000 t above the old mass. The model counts only the 21,668 t of the two
+drives. With the full 40,000 t the drives would still reach 13.9 g.
 
 | Ship | Dry mass | CO₂ propellant | Crew | Command limit |
 | --- | ---: | ---: | ---: | ---: |
 | Pavonis | 142,519 t | 85,600 t | 1,224 | 12 g |
-| Acheron | 171,023 t | 85,600 t | 1,224 | 10 g |
+| Acheron | 192,690 t | 85,600 t | 1,224 | 13 g |
 
 Both ships use CO₂ collected from the Martian atmosphere as reaction mass.
 Their four tanks follow Hyperion’s design at a smaller scale. Each tank is
@@ -242,7 +252,7 @@ extracted from water. The model omits reactor fuel use.
 The fleet’s fictional [10× propellant economy](../battlecruiser-heavy-v3/README.md#propellant-use)
 applies to both the main drives and steering jets. At 0.38 g with full
 tanks and crew, the main drives draw about 2.66 kg/s on Pavonis and
-2.99 kg/s on Acheron. Power and cooling calculations use the physical
+3.24 kg/s on Acheron. Power and cooling calculations use the physical
 jet speed of 32,000 km/s.
 
 Boarding, the Kite hangar and the firing range are exclusive to Hyperion.
