@@ -19,6 +19,14 @@ const halls = [
   ['D13','Chariot 02','ready','Goliath service'],
   ['D09','Chariot 03','ready3','Rappel walls'],
 ];
+const lifts = ['Port lift','Freight lift'];
+
+// A roof or the deck behind a missing fitting can belong to the right
+// group. Verify the first visible surface against the label itself.
+function onSurface(view,title,{point}) {
+  const [,x,y,z] = landmarks[view].find(([name]) => name === title);
+  assert.ok(point.distanceTo(new Vector3(x,y,z)) < .02,view+' '+title);
+}
 
 // Keep the unbatched interior so a ray can distinguish a round from its rack.
 const decks = new Group();
@@ -106,6 +114,9 @@ function cutaway(t, w, h) {
     const rows = landmarks[view];
     assert.equal(key.hidden,!compact,view);
     assert.equal(marks.size,rows.length,view);
+    if (view.startsWith('plan/') || view === 'section/crew' || view === 'section/flanks') {
+      assert.deepEqual([...marks.keys()].filter(title => /\blift\b/i.test(title)),lifts,view);
+    }
     for (const [index,[title,x,y,z,detail,link]] of rows.entries()) {
       const label = view+' '+title;
       if (compact) {
@@ -125,7 +136,7 @@ function cutaway(t, w, h) {
       if (link) assert.equal(marks.get(title).node.href,'#'+link,label);
     }
   }
-  function hit(title,name,planes,roots = plan ? decks.children.filter(group => group.visible) : [decks,hull]) {
+  function firstHit(title,planes,roots = plan ? decks.children.filter(group => group.visible) : [decks,hull]) {
     // Geometry stays in the ship frame. The water overview rotates the
     // model into the viewer's world-space clipping planes.
     const ray = sight(title);
@@ -142,12 +153,17 @@ function cutaway(t, w, h) {
       const world = point.clone().applyQuaternion(assembly.quaternion);
       return planes.every(p => p.distanceToPoint(world) >= 0);
     });
-    let group = first?.object.parent;
+    assert.ok(first,title);
+    return first;
+  }
+  function hit(title,name,planes,roots) {
+    const first = firstHit(title,planes,roots);
+    let group = first.object.parent;
     while (group && !group.name) group = group.parent;
     assert.equal(group?.name,name,title);
     return first;
   }
-  return {labels,layer,marks,camera,draw,tip,aim,assembly,projected,hit};
+  return {labels,layer,marks,camera,draw,tip,aim,assembly,projected,hit,firstHit};
 }
 
 test('cutaway links point at visible fittings in the retained half of the hull', t => {
@@ -156,7 +172,7 @@ test('cutaway links point at visible fittings in the retained half of the hull',
   const planes = [new Plane(new Vector3(1,0,0),.001)];
   function check(title,href,name) {
     assert.equal(marks.get(title)?.node.href,href,title);
-    hit(title,name,planes);
+    return hit(title,name,planes);
   }
   projected('section',planes);
   check('Main drives','#propulsion','Drive 2');
@@ -182,7 +198,9 @@ test('cutaway links point at visible fittings in the retained half of the hull',
   check('Aft decks','#plan/D23','Aft service decks');
   check('Repair stores','#plan/D21','Aft service decks');
   check('Keel cooling','#section/cooling','Secondary cooling');
-  check('Lift shaft','#section/flanks','Pressure decks and lift');
+  const freight = check('Freight lift','#section/flanks','Pressure decks and lift');
+  onSurface('systems','Freight lift',freight);
+  assert.ok(freight.point.x > 19,'starboard landing');
   check('Reload racks','#section/ammo','Main round');
   check('Fresh water','#section/water','Freshwater reserves');
   for (const [,craft,zone] of halls) check(craft+' hall','#section/'+zone,'Chariot ready rooms');
@@ -258,12 +276,7 @@ test('transverse labels reach hardware inside the inspection slice', t => {
     projected(labels,planes);
     return (title,group) => {
       const first = hit(title,group,planes);
-      // A roof, a tank wall or the deck behind a missing fitting can
-      // belong to the right group. Verify the actual surface as well.
-      if (/^(ready|water|tanks|cooling|recon|prep|troops)/.test(zone)) {
-        const [,x,y,z] = landmarks[labels].find(([name]) => name === title);
-        assert.ok(first.point.distanceTo(new Vector3(x,y,z)) < .02,zone+' '+title);
-      }
+      if (/^(ready|water|tanks|cooling|recon|prep|troops|crew|flanks)/.test(zone)) onSurface(labels,title,first);
       return first;
     };
   }
@@ -281,6 +294,9 @@ test('transverse labels reach hardware inside the inspection slice', t => {
   tanks('Keel lines','Secondary cooling');
 
   const overhead = id => carrierDecks[id-1].stationM + carrierDecks[id-1].height - .5;
+  const crew = inspect('crew',overhead(3));
+  crew('Ration trays','Crew quarters · twin and triple cabins');
+  for (const lift of lifts) crew(lift,'Pressure decks and lift');
   const prepStation = overhead(13)-.5;
   const prep = inspect('prep',prepStation,{dir:[.07,.54,1],at:[0,-7.1,prepStation-2],w:32,h:17});
   prep('Seal test bench','Marine prep and boarding');
@@ -303,7 +319,7 @@ test('transverse labels reach hardware inside the inspection slice', t => {
     ],
     spine:[['Magazine taps','Magazine cable tap']],
     buffers:[['Reactor 1','Reactor 1']],
-    flanks:[['Hull girders','Longitudinal girders']],
+    flanks:[['Hull girders','Longitudinal girders'], ...lifts.map(title => [title,'Pressure decks and lift'])],
     cooling:[
       ['CO₂ tank','CO₂ main tanks'], ['Circulation pump','Secondary cooling'],
       ['Plate exchangers','Secondary cooling'], ['Supply header','Secondary cooling'],
@@ -332,6 +348,10 @@ test('transverse labels reach hardware inside the inspection slice', t => {
   for (const [zone,[m,,,x,y,w,h]] of Object.entries(inspectionCuts)) {
     const check = inspect(zone,m,{dir:[-.045,.065,1],at:[x,y,m-1],w,h});
     for (const [title,group] of fittings[zone] ?? []) check(title,group);
+    if (zone === 'flanks') {
+      assert.equal(marks.get('Port lift').node.href,'#plan/D03');
+      assert.equal(marks.get('Freight lift').node.href,'#plan/D19');
+    }
     const hall = halls.find(([,,cut]) => cut === zone);
     if (hall) {
       const [deck,craft] = hall;
@@ -360,7 +380,7 @@ test('zoom keeps visible leaders attached and hides offscreen targets', t => {
 
 test('each deck link opens a plan with visible labels inside its section planes', t => {
   const w = 1600, h = 800;
-  const {assembly,aim,layer,marks,projected,hit} = cutaway(t,w,h);
+  const {assembly,aim,layer,marks,projected,hit,firstHit} = cutaway(t,w,h);
   layer.value = 'decks';
   layer.onchange();
   projected('decks');
@@ -375,7 +395,7 @@ test('each deck link opens a plan with visible labels inside its section planes'
   tour.show('stack','D25');
   projected('stack',renderer.clippingPlanes);
   assert.deepEqual([...marks.values()].map(({node}) => node.href).filter(link => link?.startsWith('#plan/')),links);
-  for (const {id} of carrierDecks) {
+  for (const {id,stationM} of carrierDecks) {
     tour.show('plan',id);
     const rows = landmarks['plan/'+id];
     assert.ok(rows.length >= 5,id);
@@ -389,10 +409,23 @@ test('each deck link opens a plan with visible labels inside its section planes'
       const station = hit(training,'Chariot ready rooms',renderer.clippingPlanes);
       assert.doesNotMatch(station.object.material.name,/Hall (overhead|lighting)/,training);
     }
-    const lifts = ['Crew lift','Port lift','Freight lift'];
     for (const lift of lifts) {
-      assert.ok(marks.has(lift),id+' '+lift);
-      if (id === 'D09' || id >= 'D21') hit(lift,'Pressure decks and lift',renderer.clippingPlanes);
+      const first = hit(lift,'Pressure decks and lift',renderer.clippingPlanes);
+      onSurface('plan/'+id,lift,first);
+      const port = lift === 'Port lift';
+      assert.ok((port ? -1 : 1) * first.point.x > 20,id+' '+lift);
+      const parked = id === (port ? 'D03' : 'D19');
+      const frame = port ? 'edge' : 'oxide';
+      assert.equal(first.object.material.name,'Interior · '+(parked ? frame : 'steel'),id+' '+lift);
+    }
+    // Each deck identifies working equipment beside the crossing. A
+    // marker on a bare floor or an overhead beam does not qualify.
+    const nearby = rows.filter(([,x,y,z]) => Math.abs(x)<4 && Math.abs(y)<5 && z>stationM);
+    assert.ok(nearby.length,id+' crossing');
+    for (const [title] of nearby) {
+      const first = firstHit(title,renderer.clippingPlanes);
+      assert.ok(first.object.parent.userData.fittings,id+' '+title);
+      onSurface('plan/'+id,title,first);
     }
     if (id === 'D09') {
       hit('Command table','Command capsule and avionics',renderer.clippingPlanes);

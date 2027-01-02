@@ -132,6 +132,8 @@ const groups = [
     ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
     ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Trauma surgery',7],
     ['imaging','D07 · Imaging',7,true],['ward','D07 · Isolation bays',7,true],
+    ['crossing','D07 · Medical passage',7,true],['waiting','D07 · Waiting room',7,true],
+    ['triage','D07 · Triage room',7,true],['sterile-supply','D07 · Sterile supply',7,true],
     ['icu','D07 · Intensive care',7,true],['recovery','D07 · Long-term care',7,true],
     ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
     ['controls','D08 · Life support controls',8,true],
@@ -139,7 +141,7 @@ const groups = [
     ['drills','D10 · Drill court',10,true],['aboard-troops','D11 · Marine quarters',11],
     ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
     ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
-  ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
+  ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+encodeURIComponent(file.replaceAll('-',' ')):'')])],
   ['D09 · Bridge and flight control', [
     ['bridge','Armored capsule · Deck plan','plan/D09'],
     ['flight-control','Flight control · Cutaway','section/flight'],
@@ -168,7 +170,7 @@ const groups = [
       ['engineering','Engineering control','control'],['readouts','Plant monitor'],
       ['projectors','Drive and propellant projectors'],['seats','Five-point harnesses'],
       ['console','Fusion watch console','seats'],['catwalk','Pump access'],
-      ['backup','Emergency isolation'],['machinery','Machinery well'],['switchyard','Power switchyard']
+      ['service','Instrument service benches'],['backup','Emergency isolation'],['machinery','Machinery well'],['switchyard','Power switchyard']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=20&station='+station])
   ]],
   ['Walk · Dorsal and aft stores', [

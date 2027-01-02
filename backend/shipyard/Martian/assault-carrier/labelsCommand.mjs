@@ -29,6 +29,7 @@ export default {
     ['Receivers',-receiver.x+1.6,receiver.y+.82,avionics+2.74,'These racks filter signals from the bow sensors.'],
     ['Tracking computers',tracking.x-1.6,tracking.y-.82,avionics+2.74,'Processors combine successive returns into contact positions and velocities for the CIC.'],
     ['Diagnostics',diagnostics.x,diagnostics.y-.24,avionics+1.04,'Each bank has a test bench below its diagnostic display.'],
+    ['Spare modules',-2.6,receiver.y,avionics+1.06,'Drawers beneath the worktops hold replacement modules for the receiver and tracking racks.'],
     ['Power converters',-diagnostics.x-1.3,tracking.y-.82,avionics+2.74,'The outer cabinets house converters and their disconnect switches.'],
     ['Heat exchangers',-diagnostics.x-1.65,10.84,avionics+3.97,'The two banks have separate cooling loops with removable heat exchangers.'],
     ['Cable tray',-receiver.x,1.5,avionics+3.882,'The overhead tray links the receiver and tracking racks across the aisle.'],
@@ -42,7 +43,8 @@ export default {
     ['Data racks',14.1,1.1,bridge+3.35,'The racks switch communications between local stations and the ship’s network.'],
     ['Local air',12.8,-11.5,bridge+3.2,'Three compressed air vessels, blowers and replaceable filters back up the air supply on D08–D10.'],
     ['Local water',-12.8,-11.5,bridge+3.2,'Three local tanks supply D08–D10. Their feed crosses above the boarding passage from the starboard main beside W03.','section/water3'],
-    ['Boarding passage',-2.18,-10,bridge+3.6,'The passage between the reserve rooms connects the lift lobby to the Marine hall.'],
+    ['Watch lockers',-.964,1.83,bridge+2.829,'The watch keeps charged handsets and emergency kits opposite the route to Chariot 03.'],
+    ['Boarding passage',-2.18,-10,bridge+3.6,'The passage between the reserve rooms connects the command deck to the Marine hall.'],
     ...hallPlans.D09,
   ],
   'section/bridge': [
@@ -54,7 +56,7 @@ export default {
     ['Watch stairs',0,(watchPlatform.start+watchPlatform.top)/2,bridge+watchPlatform.height/2,
       'Twelve steps lead to the watch gallery 2.65 m above the main floor.'],
     ['Flight passage',-5.14,6.2,bridge+2.986,'The port hatch leads straight to flight control.'],
-    ['Lift passage',4.9,6.2,bridge+2.986,'The starboard passage turns toward the lift lobby.'],
+    ['Starboard passage',4.9,6.2,bridge+2.986,'Turn here for the passage between the two lifts.'],
   ],
   'section/flight': [
     flightDesk(0,'Pilot','The pilot’s stick and split throttle sit on the armrests.'),
@@ -62,7 +64,7 @@ export default {
     flightDesk(2,'Flight director','The director compares commanded and delivered acceleration.'),
     ['Navigation chart',flightOrigin.x,flightOrigin.y+13.257,bridge+3.65,'All three stations face this shared orbital display.'],
     ['CIC passage',-5.14,6.2,bridge+2.986,'This short enclosed passage links the two command rooms.'],
-    ['Lobby hatch',-9.23,-.735,bridge+3.84,'The hatch behind the navigator leads to the lift lobby.'],
+    ['Exit hatch',-9.23,-.735,bridge+3.84,'The hatch behind the navigator opens onto the route to the port lift.'],
     ['Armored CIC',-2.95,9,bridge+5.33,'The command capsule houses the watch gallery above four operations consoles.'],
   ],
 };

@@ -16,22 +16,16 @@ for (const { id, z, stationM: floor } of carrierDecks) {
     ['Laundry', 19.05, 5.72, floor + 2.8, 'Folding counters flank four sealed laundry drums on each side of the deck.'],
     ['Cabin passage', -12.7, -8.1, floor + .07, 'Benches with boot drawers face linen lockers across the passage between cabins.'],
     ['Cabin desk', 10.38, -13.31, floor + 1.01, 'A belted chair faces the desk and display beside the washroom.'],
+    ['Ration trays', -2.42, 3.05, floor + 2.65, 'Each pantry has six sliding ration trays with individual catches for free fall.'],
   ];
   labels['plan/' + id] = [
     ...rooms,
-    ['Pantry', -2.13, 4.844, floor + 1.5, 'Flasks clip under the hot and cold water taps beside the main lift.'],
+    ['Pantry', -2.1, 4.8, floor + 1.114, 'Flasks clip under the hot and cold water taps between the cabins.'],
   ];
   if (id === 'D17') {
     labels['plan/D17'].push(...hallPlans.D17);
   }
-  if (id === 'D03') {
-    labels['section/crew'] = [
-      ...rooms,
-      ['Port lift', -21.8, 1.26, floor + 3.04, 'The crew lift car is parked at D03 outside the port pressure wall.'],
-      ['Main lift', 0, 1.96, floor + 3.27, 'Doors on both sides of the 4 × 4 m shaft open onto the cabin corridors.'],
-      ['Freight lift', 23.91, 0, floor + 3.5, 'A three-metre doorway connects the starboard shaft to the cross passage.'],
-    ];
-  }
+  if (id === 'D03') labels['section/crew'] = rooms;
 }
 
 export default labels;

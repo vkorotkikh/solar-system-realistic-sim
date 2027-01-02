@@ -33,7 +33,7 @@ export default {
     feed('Starboard supply', 'reactor2-shipS', 3, 'The forward reactor supplies the starboard line under the dorsal armor.'),
     feed('Dorsal taps', 'shipP-dorsalP', -1, 'Each branch reaches a covered cable run beneath the spine magazines.', 'section/cables'),
     feed('D23 transfer', 'shipS-D23S', -1, 'A branch from each supply reaches the transfer breakers on D23.', 'plan/D23'),
-    feed('D20 switchgear', 'reactor1-shipP', -1, 'The two supplies terminate above engineering. Separate cables lead to the breakers around the central lift.', 'plan/D20'),
+    feed('D20 switchgear', 'reactor1-shipP', -1, 'The two supplies terminate above engineering. Separate cables lead to the breakers in the port and starboard inverter bays.', 'plan/D20'),
   ],
   'section/reserve': [
     ['Battery drawers', -16.10, 19.03, pack+.86, 'Six battery drawers back up the D20 pump controls. Separate packs serve D13 boarding locks, D08 life support and D01 avionics.'],

@@ -66,7 +66,7 @@ const systems = [
   ['Dorsal stores',1.98,29.2,carrierDecks[18].stationM+2.4,'Four passages on D14, D15, D18 and D19 lead into the spine. Each room holds 18 cases and a cable bench.','plan/D19'],
   ['Air risers',0,18,148,'Ducts behind the deck grilles supply fresh air and carry return air.','section/air'],
   ['Fresh water',16.08,20.6,banks[2].stationM+1,'The drinking water mains draw from four separate banks of teal cylinders.','section/water'],
-  ['Lift shaft',0,0,center(11),'The central crew lift, port crew lift and starboard freight lift serve all '+carrierDecks.length+' decks.','section/flanks'],
+  ['Freight lift',19.588,.75,center(11),'The starboard freight lift and the port crew lift serve all '+carrierDecks.length+' decks.','section/flanks'],
   ['Deck slabs',0,7,carrierDecks[6].stationM-.12,'Each floor rests on a 0.24 m slab. Extra lift seals at D07 separate the crew services and command pressure zones.','plan/D07'],
   ['Infirmary',4.53,-10.98,carrierDecks[6].stationM+1.78,'D07 has 30 ICU beds, six long-term recovery beds and two operating rooms. The aft aid station is on D19.','plan/D07'],
   ['Light reloads',0,30,188,'The aft magazine holds 30 rounds and the forward magazine holds 18.','section/spine'],
@@ -106,12 +106,21 @@ landmarks.decks = carrierDecks.map(({id,name,stationM,height,note},i) => [
 ]);
 landmarks.stack = [propellant, ...landmarks.decks];
 for (const {id,z,stationM} of carrierDecks) {
-  landmarks['plan/'+id] = [
-    ...landmarks['plan/'+id],
-    ['Crew lift',0,1.9,stationM+1.5,'The central lift opens onto both sides of the main passage.'],
-    ...flankLifts.map(({name,side,width})=>[name+' lift',side*22,width/2+.85,stationM+1.5,
-      (side<0?'The second crew lift':'The cargo lift')+' serves all '+carrierDecks.length+' decks through '+width+' m doors.'])
-  ];
+  const lifts = flankLifts.map(({name,side,width}) => {
+    // Mark the open roof frame of each parked car. At the other stops
+    // the ventral crossmember is visible just below the sill.
+    const crew = side < 0;
+    if (id === (crew ? 'D03' : 'D19')) {
+      return [name+' lift',side*21.8,width/2+.26,stationM+3.04,
+        crew ? 'The crew car has handrails on both sides and blue arrows pointing to the exit.'
+             : 'Two rows of rollers carry pallets between the freight car and the transfer table.'];
+    }
+    const role = crew ? 'The port crew lift' : 'The starboard freight lift';
+    return [name+' lift',side*21.97,-(width/2+.735),stationM-.01,
+      role+' serves all '+carrierDecks.length+' decks through '+width+' m doors.'];
+  });
+  landmarks['plan/'+id] = [...landmarks['plan/'+id], ...lifts];
+  if (id === 'D03') landmarks['section/crew'] = [...landmarks['section/crew'], ...lifts];
   if (hasDorsal(z)) landmarks['plan/'+id].push(
     ['Spine passage',0,(dorsalRoom.wallY+dorsalRoom.shoulder)/2,stationM,'This passage leads from the main deck into a pressure room between the two cable runs.'],
     ['Dorsal stores',2.58,29.24,stationM+2.9325,'Two racks each hold nine sealed cases in three tiers.','section/cables'],

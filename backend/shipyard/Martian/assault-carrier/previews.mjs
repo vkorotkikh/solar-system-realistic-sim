@@ -292,7 +292,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(163);
+  await expect(tiles).toHaveCount(168);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -302,7 +302,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('163 / 163');
+    await expect(page.locator('#caption')).toContainText('168 / 168');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -334,6 +334,8 @@ try {
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
     ['spine','&deck=19&station=spine'], ['switchyard','&deck=20&station=switchyard'],
     ['medical-plan','index.html#plan/D07'], ['icu','&deck=7&station=icu'],
+    ['waiting','&deck=7&station=waiting'], ['triage','&deck=7&station=triage'],
+    ['sterile-supply','&deck=7&station=sterile%20supply'], ['crossing','&deck=7&station=crossing'], ['service','&deck=20&station=service'],
     ['recovery','&deck=7&station=recovery'], ['aid-station','&deck=19&station=aid%20station'],
     ...[21,22,23,24,25].map(deck => ['aboard-d'+deck, '&aboard=walk&deck='+deck]),
     ['power-feeds','index.html#section/power'], ['stores-plan','index.html#plan/D19'], ['power-plan','index.html#plan/D23'],

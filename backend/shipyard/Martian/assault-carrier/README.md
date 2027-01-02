@@ -4,7 +4,7 @@ This [265 m reconstruction](#flight-model) carries 550 people, three launch-read
 one [stowed spare](index.html#section/spare) and twelve Mosquito breaching pods.
 Its 88,000 t dry mass includes all four landers.
 
-The [interior study](interior-review.md) traces 2,463 m² of new deck space,
+The [interior study](interior-review.md) traces 4,134 m² of added floor space,
 the [power budget](power-budget.md) explains the two independent feeds,
 and the [clearance study](reserve-fit.md) shows how to remove the spare in a yard.
 
@@ -112,8 +112,9 @@ The 25-deck layout and assignments below are our reconstruction.
 
 ### Twenty-five decks under thrust
 
-The bow is overhead. Central and port crew lifts and a starboard freight lift
-serve D01 through D25. In **Walk**, face the doors and use **Page Up** toward the bow
+The bow is overhead. A 2 m crew door on the port side and a 3 m freight door on the
+starboard side open to lifts outside the pressure room. Both serve D01 through D25.
+In **Walk**, select **Port lift** or **Freight lift** and use **Page Up** toward the bow
 or **Page Down** toward the stern. The deck selector also works. Transfers are
 instantaneous. Typical floor spacing is 4 m, including a 0.24 m slab. D01 and D09
 have 7 m spacing.
@@ -132,14 +133,14 @@ places flight control beside the armored combat information center (CIC) on D09,
 | D03–04 | [Crew quarters](views/quarters.jpg) house 96 people in 24 twin cabins per deck, each with a desk, lockers and a private washroom. |
 | D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
 | D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
-| D07 | The [infirmary](views/medical-plan.jpg) has 30 intensive care beds, including four isolation bays, and six long-term recovery beds. Triage serves one imaging scanner and two operating rooms. |
+| D07 | The [infirmary](views/medical-plan.jpg) has 30 intensive care beds, including four isolation bays, and six long-term recovery beds. Four waiting rooms face two intake rooms and two labs. The deck also has an imaging scanner and two operating rooms. |
 | D08 | Two [life support](views/life-support.jpg) equipment lines treat air and recover water. Twelve decks also have local backup stations. |
 | D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) behind the port bulkhead and an isolated transit passage to Chariot 03. Communications, damage control and backup air and water for D08–10 occupy 443 m² around the CIC. |
 | D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
 | D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
 | D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon), [Marine prep](index.html#section/prep) and the [embarkation hall for Chariot 02](index.html#section/ready). |
 | D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding hall on D17](index.html#section/ready1) serves Chariot 01. |
-| D19 | Two cranes and roller tracks serve [48 pallets and 108 hand cases](index.html#plan/D19). A six-bed [aid station](views/aid-station.jpg) sits on the port side between the lifts and cold lockers. |
+| D19 | Two cranes and roller tracks serve [48 pallets and 108 hand cases](index.html#plan/D19). A six-bed [aid station](views/aid-station.jpg) sits on the port side between the crew lift and cold lockers. |
 | D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
 | D21 | [Repair stores](index.html#plan/D21) carry 42 hull patches and 20 shoring jacks. |
 | D22 | [Filter stores](index.html#plan/D22) hold water cartridges and air filter drawers. |
@@ -149,7 +150,7 @@ places flight control beside the armored combat information center (CIC) on D09,
 
 [Stores on D19](index.html#plan/D19) extend into the spine, as do D14, D15 and D18.
 Each extension adds a workbench and 18 sealed cases. In the aft cross-shaped
-rooms, all three lifts continue between the four tanks and their feed pipes. D21 has 3.52 m clear
+rooms, the two lifts sit at opposite ends of the passage between the tanks. D21 has 3.52 m clear
 height. D22–25 each have 3.76 m.
 
 On D11–13 each deck has 12 four-person cabins. Every bunk has shoulder and lap belts
@@ -164,11 +165,11 @@ to the [raised watch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&
 for the helm and navigation stations 2.65 m above the main floor. The passage to port
 leads to the separate three-seat flight compartment.
 
-The two enclosed approaches form a loop. From the lift, follow the starboard
+The two enclosed approaches form a loop. From the freight landing, follow the starboard
 passage through the CIC, cross to the bridge through the port hatch and return
 through the aft bridge hatch. An isolated passage leads to the Chariot 03 hall without crossing the command capsule.
 
-Take the lift to D13 and follow the chevrons to [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=prep).
+Take either lift to D13 and follow the chevrons to [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=prep).
 Two lanes hold six kits and two Goliath service frames each, near the Chariot 02
 [boarding hatch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=boarding).
 The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two facing rows of six.
@@ -212,9 +213,9 @@ The six [long-term beds](views/recovery.jpg) occupy the old port scanner bay.
 The [starboard scanner](views/imaging.jpg) and both [operating tables](views/medical.jpg)
 remain available for procedures and are excluded from the bed count.
 
-From the central lift on [D07](index.html#plan/D07), follow the stretcher
-lane toward the dorsal side for intensive care. Cross to the ventral side
-for triage, imaging, surgery and recovery. On [D19](index.html#plan/D19),
+On [D07](index.html#plan/D07), select [Crossing](views/crossing.jpg) to look toward the freight lift.
+The passage measures 2.04 m between walls and 1.74 m at the frames. Doors lead to [waiting rooms](views/waiting.jpg), [triage](views/triage.jpg) and pathology.
+At the middle pair of doors, turn dorsal for intensive care or ventral for the operating rooms, imaging, [sterile supply](views/sterile-supply.jpg) and recovery. On [D19](index.html#plan/D19),
 choose **Aid station** in Walk to enter the backup clinic near engineering.
 It has its own gas bottles and battery reserve. The ten cold lockers now
 share one bank. Each is 1.24 m wide, down from 2.5 m.
@@ -457,7 +458,7 @@ The segmented sight flashes when damage registers. See also [motion designer Rhy
 
 ### How life support reaches the ship
 
-[D08](index.html#plan/D08) houses two sets of machinery, one on either side of the lift.
+[D08](index.html#plan/D08) houses two sets of machinery across the passage from each other.
 In **Walk**, choose **Air**, **Water** or **Controls** to inspect each stage.
 
 Select [Fresh water](index.html#section/water) to see four separate reserves
@@ -513,8 +514,8 @@ the readouts. The plant monitor includes steering consumption in total CO₂ dra
 lists the main drive alone.
 
 The [deck plan](views/engineering-plan.jpg) shows the compartment, two side doors and six open
-inspection wells. Follow either [catwalk](views/catwalk.jpg) to the pumps or turn toward the lift
-to reach the central bridge over the [machinery](views/machinery.jpg). Each pump has a local
+inspection wells. Two [service benches](views/service.jpg) flank the control room entrance. Follow either
+[catwalk](views/catwalk.jpg) to the pumps or take the center bridge over the [machinery](views/machinery.jpg). Each pump has a local
 display and a [guarded emergency isolation wheel](views/backup.jpg). The simulator draws CO₂
 automatically. The emergency wheels are visual equipment and cannot isolate a tank in flight.
 

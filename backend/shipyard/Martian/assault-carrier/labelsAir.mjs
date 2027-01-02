@@ -10,6 +10,7 @@ export default {
   'plan/D08': [
     ['Air treatment', -8.68, 10.34, floor+3.57, 'The teal banks remove CO₂ and the plates behind them recover heat from cabin air.', 'section/filters'],
     ['Sampling bench', -4.3, 2.74, floor+1.5, 'A blue pipe feeds the water analyzer beside the sample bottles.'],
+    ['Fire stations', 1.85, 1.797, floor+1.5665, 'Each of the four posts at the crossing carries two fire extinguishers.'],
     ['Water recovery', 8.67, -10.34, floor+3.57, 'Six membrane tubes filter recovered water before it reaches the tanks and oxygen generators.'],
     ['Backup blowers', 11.49, 4.84, floor+2.56, 'Two fans on each side draw air through removable filters. D09 carries extra air and water for D08–D10.', 'plan/D09'],
     ['Greywater tanks', 5.87, -5.09, floor+2.34, 'The orange lines carry greywater from the horizontal tanks to the distillers.'],

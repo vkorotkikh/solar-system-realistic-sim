@@ -6,6 +6,7 @@ import { hullScale } from './scale.mjs';
 
 const [gym, upper, lower, recon] = carrierDecks.slice(9, 13).map(deck => deck.stationM);
 const middleBoat = layout.dropshipStations[1] * hullScale;
+const rescuePacks = floor => ['Rescue packs', -2.43, 2.61, floor + 2.78, 'Straps secure the rescue packs at the end of the squad lockers beside the cross passage.'];
 
 function quarters(floor) {
   return [
@@ -13,6 +14,7 @@ function quarters(floor) {
     ['Air and water', 1.75, 11, floor + 3.47, 'Each cabinet has drinking water, two oxygen bottles and four CO₂ filters.'],
     ['Squad tables', -6.92, 5.97, floor + 1, 'Heel bars brace six Marines at each table in free fall.'],
     ['Equipment lockers', 13.54, 2.68, floor + 2.78, 'Two banks of four lockers flank each squad workbench.'],
+    rescuePacks(floor),
     ['Washrooms', -18.11, -10.9, floor + .16, 'A shower, basin and vacuum toilet share each 2 × 2 m washroom.'],
     ['Squad workbench', -9.54, -2.96, floor + 1, 'Six strapped cases sit below the three roster panels.'],
     ['Burn harnesses', 10.24, -13.65, floor + 2.14, 'Four straps meet at the orange release buckle on each bunk.'],
@@ -26,6 +28,7 @@ const bench = ['Seal test bench', 10.7, -2.348, recon + 2.264, 'The starboard ri
 export default {
   'plan/D10': [
     ['Drill courts', -10.4, 8, gym + .15, 'The rings mark two padded courts, each 10.5 metres square.'],
+    ['Mat racks', 2.12, 1.866, gym + 1.114, 'Each rack holds six rolled mats behind two retaining bars. Orange latches release the bars.'],
     ['Punching bags', 3.68, 8, gym + 2.34, 'Floor and overhead anchors hold the six bags in place during a coast.'],
     ['Strike pads', 11.97, 14.1, gym + 2.88, 'Lamps above the seven pads on each wall signal the next target.'],
     ['Harness racks', -19.16, -5.48, gym + 2.61, 'Three running harnesses hang on each side of the gym.'],
@@ -39,6 +42,7 @@ export default {
     ['Regular Marines', -10.27, 13.65, recon + 2.14, 'Twelve regular Marines share the three cabins on the port side.'],
     ['Recon cabins', 12.6, 13.65, recon + 2.14, 'Twelve Force Recon Marines bunk behind the armor shop.'],
     ['Squad tables', -6.92, 5.97, recon + 1, 'Two six-seat tables face the squad lockers and workbench.'],
+    rescuePacks(recon),
     armor, kits, bench,
     ['Goliath checks', 13.56, -4.85, recon + 3.32, 'Two service frames stand at the end of each prep lane.'],
     ['Spare berths', -10.27, -13.65, recon + 2.14, 'The six cabins beside the prep lanes provide 24 spare berths.'],
