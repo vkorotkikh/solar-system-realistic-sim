@@ -81,18 +81,55 @@ export const pavonis: FlightVehicle = {
 // Provisional estimate for Acheron's armor, batteries and reinforcement.
 // Distribute the extra dry mass like the hull, retaining its balance and
 // scaling its inertia. Four tanks follow the lowered corner nacelles.
-// The middle pair move outboard to clear the bells. Their plumes light up
-// without increasing the original thrust or changing the steering estimate.
 const heavyMassFactor = 1.2;
 const acheronCorners = [[41, 32], [-41, 32], [-41, -32], [41, -32]];
+const acheronOuter = [[66, 0], [-66, 0]];
+const acheronNozzles = [...acheronCorners, ...acheronOuter];
+// Six identical drives. Each adds the thrust, reactor power and nacelle
+// radiators of one Pavonis drive.
+const driveRatio = acheronNozzles.length / pavonis.nozzles.length;
+// The outer pair also add their own mass: Hyperion's engine and nacelle solids
+// (arsia.py, per drive) at this hull's scale. Centre ahead of the nozzle plane,
+// squared radii of gyration across and about the thrust axis.
+const outerDrive = {
+  massKg: 20_524_437 * volume,
+  zM: 78.738 * scale,
+  acrossM2: 3_213.19 * scale ** 2,
+  axialM2: 648.49 * scale ** 2,
+};
+
+function acheronStructure() {
+  const hullKg = pavonis.dryMassKg * heavyMassFactor;
+  const drivesKg = acheronOuter.length * outerDrive.massKg;
+  const dryMassKg = hullKg + drivesKg;
+  const [comX, comY, hullZ] = pavonis.dryComM;
+  const comZ = (hullKg * hullZ + drivesKg * outerDrive.zM) / dryMassKg;
+  // The mirrored pair adds no products of inertia.
+  const along = hullKg * (hullZ - comZ) ** 2 + drivesKg * (outerDrive.zM - comZ) ** 2;
+  const spanM2 = acheronOuter[0][0] ** 2;
+  const added = [
+    along + drivesKg * outerDrive.acrossM2,
+    along + drivesKg * (outerDrive.acrossM2 + spanM2),
+    drivesKg * (outerDrive.axialM2 + spanM2),
+  ];
+  return {
+    dryMassKg,
+    dryComM: [comX, comY, comZ],
+    dryInertiaKgM2: pavonis.dryInertiaKgM2.map((row, i) =>
+      row.map((moment, j) => moment * heavyMassFactor + (i === j ? added[i] : 0))),
+  };
+}
+
 export const ascraeus: FlightVehicle = {
   ...pavonis,
   id: 'ascraeus', name: 'Acheron', vehicleId: 'battlecruiser-ascraeus',
-  nozzles: [...acheronCorners, [66, 0], [-66, 0]],
+  nozzles: acheronNozzles,
   tanks: tanks.map((tank, i) => ({ ...tank, aftEndM: [...acheronCorners[i], tank.aftEndM[2]] })),
-  dryMassKg: pavonis.dryMassKg * heavyMassFactor,
-  dryInertiaKgM2: pavonis.dryInertiaKgM2.map(row => row.map(moment => moment * heavyMassFactor)),
-  maxGravityG: 10,
+  ...acheronStructure(),
+  thrustN: pavonis.thrustN * driveRatio,
+  reactorPowerW: pavonis.reactorPowerW * driveRatio,
+  radiatorAreaM2: pavonis.radiatorAreaM2 * driveRatio,
+  maxGravityG: 13, // Crew and structure. Six drives could reach about 14.8 g with full tanks.
 };
 
 // Fixed all-up estimate. Test launches leave the ship's complement aboard.
