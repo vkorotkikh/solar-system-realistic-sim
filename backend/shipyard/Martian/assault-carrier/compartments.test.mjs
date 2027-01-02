@@ -54,6 +54,20 @@ test('each pressure partition has identical edges on both sides of a grazing rai
   }
 });
 
+test('D07 confines damage along the passage between the two medical bulkheads', () => {
+  const model = createDamage(new Group());
+  const {stationM,height} = carrierDecks.find(d => d.id === 'D07');
+  close(sector(model,'D07-2').volume,39.36*2.16*height);
+  for (const [y,room] of [[-1.09,1],[-1.07,2],[0,2],[1.07,2],[1.09,3]]) {
+    const hit = model.impact({kind:'rail',origin:[-80,y,stationM+1.5],direction:[1,0,0]});
+    assert.deepEqual(hit.affected.map(c => c.sectorIds),[['D07-'+room]]);
+    model.step(15);
+    const venting = model.isolation.sectors.filter(s => s.pressure < 1);
+    assert.deepEqual(venting.map(s => s.id),['D07-'+room]);
+    model.reset();
+  }
+});
+
 test('opening flight control mixes the remaining air with only the unsealed rooms of Z3', () => {
   const model = createDamage(new Group());
   const {zones,sectors,setSealed} = model.isolation;

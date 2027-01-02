@@ -4,7 +4,7 @@ import { dorsalRoom, hasDorsal } from './dorsalLayout.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { marineHall, marineHallDecks } from './marineHallLayout.mjs';
 
-// Paired doors on the lift and service risers separate each of these groups.
+// Paired doors on both lifts and the service risers separate these groups.
 // Within a group, each sector can shut itself off from the common air supply.
 export const pressureZones = [
   ['Forward', 1, 4], ['Crew services', 5, 7], ['Command', 8, 10],
@@ -22,10 +22,10 @@ const plans = {
   D01:['y',3,'Tracking','Cross passage','Receivers'],
   D02:['y',3,'Briefing rooms','Cross passage','Simulators'],
   D03:cabins, D04:cabins,
-  D05:['x',3,'Games and calls','Lift lobby','Cinema and books'],
+  D05:['x',3,'Games and calls','Cross passage','Cinema and books'],
   D06:['y',2.5,'Galleys','Cross passage','Mess tables'],
-  D07:['y',2.5,'Surgery / recovery','Stretcher route','Intensive care'],
-  D08:['y',2.3,'Water recovery','Lift passage','Air treatment'],
+  D07:['y',1.08,'Surgery / recovery','Stretcher route','Intensive care'],
+  D08:['y',2.3,'Water recovery','Cross passage','Air treatment'],
   D09:['x',[-5.14,7.85],'Flight control','Armored CIC','Damage control'],
   D10:['y',2.5,'Presses','Cross passage','Drill courts'],
   D11:marines, D12:marines,
@@ -35,11 +35,11 @@ const plans = {
   D18:cabins,
   D19:['x',3,'Aid station / stores','Pallet transfer','Machine shop'],
   D20:['x',7.1,'Port pumps','Plant control','Starboard pumps'],
-  D21:['y',3.5,'Shoring jacks','Lift passage','Patch plates'],
-  D22:['y',3.5,'Air filters','Lift passage','Water cartridges'],
-  D23:['y',3.5,'Disconnects','Lift passage','Transfer breakers'],
-  D24:['y',3.5,'Impellers','Lift passage','Pump test stands'],
-  D25:['y',3.5,'Washdown','Lift passage','Sealed returns'],
+  D21:['y',3.5,'Shoring jacks','Cross passage','Patch plates'],
+  D22:['y',3.5,'Air filters','Cross passage','Water cartridges'],
+  D23:['y',3.5,'Disconnects','Cross passage','Transfer breakers'],
+  D24:['y',3.5,'Impellers','Cross passage','Pump test stands'],
+  D25:['y',3.5,'Washdown','Cross passage','Sealed returns'],
 };
 
 // Follow the clear space from the berth seal through the apron and hall
@@ -113,7 +113,7 @@ export function pressureDeck(deck,cabin,prism) {
   let shape;
   if (isAftDeck(deck)) {
     shape = aftDamage(stationM,stationM+height,divide);
-    // The two arms overlap only in the common lift passage.
+    // The two arms overlap only in the cross passage.
     const {armX,armY} = layout.aftRoom;
     sectors[1].volume -= 4*armX*armY*height;
   } else {

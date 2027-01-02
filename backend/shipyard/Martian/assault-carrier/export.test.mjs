@@ -16,12 +16,28 @@ import { landingCrew } from './landingCrew.mjs';
 import { capsuleScreens, capsuleSeats } from './capsuleConsoles.mjs';
 import { supportScreens } from './commandSupport.mjs';
 import { engineeringScreens, engineeringSeats } from './engineeringStations.mjs';
-import { carrierDecks, deckSection, isAftDeck, stackIndex } from './deckTour.mjs';
+import { carrierDecks, deckSection, flankLifts, isAftDeck, stackIndex } from './deckTour.mjs';
 import { dorsalRoom } from './dorsalLayout.mjs';
 import { createReactor } from './reactors.mjs';
 
+// Measure both aisles through the junction, above the D19 roller crowns.
+// The armored CIC diverts traffic to its ventral cross passage. The D20
+// passage narrows at the rails of the machinery wells.
+function blocksPassage({ id, z }, { min, max }) {
+  if (max.z <= z + .15 || min.z >= z + 2.3) return false;
+  if (id === 'D09') {
+    return (min.x < 17 && max.x > -17 && min.y < -2.43 && max.y > -4.43) ||
+      (min.x < 1.2 && max.x > -1.2 && min.y < 1.25 && max.y > -3.43);
+  }
+  // The infirmary has 1.736 m portals between the two-metre passage sections.
+  const x = id === 'D07' ? .96 : id === 'D19' ? 1.6 : 1.2;
+  const y = id === 'D07' ? .85 : id === 'D19' ? 1.6 : 1.25;
+  return (min.y < y && max.y > -y) ||
+    (min.x < x && max.x > -x && min.y < 5 && max.y > (id === 'D20' ? -3.5 : -5));
+}
+
 // Inspect individual fittings before the material batches erase their outlines.
-// A whole component must fit between the same two slabs and clear the lift.
+// A whole component must fit between the same two slabs and clear the aisles.
 const marineQuarters = 'Marine quarters and Force Recon';
 const aftFittings = 'Aft service decks';
 const dorsalFittings = 'Dorsal service rooms';
@@ -59,10 +75,9 @@ const carrier = makeScirocco(), decks = makeDecks(root => {
       }
       const { min, max } = box;
       const deck = carrierDecks.find(d => min.z >= d.z - 1e-4);
-      const inLift = min.x < 2 && max.x > -2 && min.y < 2 && max.y > -2;
       if (!deck || isAftDeck(deck) !== (name === aftFittings) ||
           (name === dorsalFittings && !dorsalDecks.includes(deck.id)) ||
-          max.z > deck.z + deck.height - .24 + 1e-4 || outside || inLift) {
+          max.z > deck.z + deck.height - .24 + 1e-4 || outside || blocksPassage(deck, box)) {
         misplaced.push(name + ' at ' + part.position.toArray());
         continue;
       }
@@ -127,6 +142,50 @@ test('the 265 m carrier weighs 88,000 tonnes dry and keeps its occupied decks at
       compare(room.getWorldScale(new Vector3()).toArray(), [1, 1, 1], id + ' fittings');
       const box = bounds(room);
       assert.ok(box.min.z >= floor - 1e-4 && box.max.z <= floor + height - .24 + 1e-4, id + ' between slabs');
+    }
+  }
+});
+
+test('the pressure hull has continuous slabs and no central lift hardware on all 25 decks', () => {
+  const hull = decks.getObjectByName('Pressure decks and lift');
+  const levels = [172, layout.aftRoom.roof, ...carrierDecks.map(deck => deck.z)];
+  for (const x of [-1.95, 0, 1.95]) for (const y of [-1.95, 0, 1.95]) {
+    const steel = ray([x, y, 173], [0, 0, -1]).intersectObject(hull)
+      .filter(hit => hit.object.material.name === 'Interior · steel');
+    for (const z of levels) for (const face of [z, z - .24]) {
+      assert.ok(steel.some(hit => Math.abs(hit.point.z - face) < 1e-4), 'missing plate at ' + [x, y, face]);
+    }
+  }
+  // Slab faces and painted lanes are horizontal. A car, guide, door or
+  // sleeve left anywhere in the old opening also has vertical faces.
+  const center = new Box3(new Vector3(-2, -2, carrierDecks.at(-1).z - .24), new Vector3(2, 2, 172));
+  const triangle = new Triangle();
+  for (const { points, box } of faces(hull)) {
+    if (box.max.z === box.min.z || !center.intersectsBox(box)) continue;
+    // The two new clinical shutters cross this footprint. Only the thin
+    // sill and the retracted cassette belong inside it, never a jamb.
+    const h = box.min.z-layout.infirmaryDeck;
+    if (h >= 0 && box.max.z <= layout.infirmaryDeck+2.66 &&
+        (h >= 2.42 || box.max.z <= layout.infirmaryDeck+.011) &&
+        points.every(p => Math.abs(Math.abs(p.y)-1.08) < .13)) continue;
+    assert.ok(!center.intersectsTriangle(triangle.set(...points)), 'shaft hardware at ' + box.min.toArray());
+  }
+});
+
+test('both perimeter shafts have guide rails and two door leaves at every landing', () => {
+  const hull = decks.getObjectByName('Pressure decks and lift');
+  assert.deepEqual(flankLifts, [{ name:'Port', side:-1, width:2 }, { name:'Freight', side:1, width:3 }]);
+  for (const { name, side, width } of flankLifts) for (const { id, z } of carrierDecks) {
+    for (const sign of [-1, 1]) {
+      const label = id + ' ' + name + ' ' + sign;
+      const [stripe, door] = ray([side * 17, sign * width / 4, z + .94], [side, 0, 0]).intersectObject(hull);
+      assert.equal(stripe?.object.material.name, side < 0 ? 'Interior · ion' : 'Interior · oxide', label);
+      assert.equal(door?.object.material.name, 'Interior · steel', label);
+      compare([side * stripe.point.x, side * door.point.x], [19.59, 19.594], label + ' door and stripe');
+      // Look above the parked cars on D03 and D19.
+      const [rail] = ray([side * 20.58, 0, z + 3.2], [0, sign, 0]).intersectObject(hull);
+      assert.equal(rail?.object.material.name, 'Interior · edge', label);
+      compare([sign * rail.point.y], [width / 2 + .41], label + ' guide');
     }
   }
 });
@@ -1290,7 +1349,7 @@ test('the D13 prep lanes stage a kit per Chariot seat and a Goliath check frame 
   }
 });
 
-test('all occupied deck fittings clear the lift, sloping shoulders and overhead slabs', () => {
+test('all occupied deck fittings clear the cross passages, sloping shoulders and overhead slabs', () => {
   assert.deepEqual(misplaced, []);
   assert.deepEqual(occupied, new Set(carrierDecks.map(d => d.id)));
 });
@@ -1408,8 +1467,8 @@ test('D20 has six clear watch stations and open wells above the machinery', () =
   const plant = decks.getObjectByName('Engineering machinery well');
   const equipment = [plant, decks.getObjectByName('CO₂ main tanks'), decks.getObjectByName('Power distribution')];
   for (const x of [-1.95,0,1.95]) for (const y of [-1.95,0,1.95]) {
-    const shaft = ray([x,y,86], [0,0,-1]);
-    assert.equal(shaft.intersectObjects(equipment).length, 0, 'central shaft at ' + [x,y]);
+    const below = ray([x,y,86], [0,0,-1]);
+    assert.equal(below.intersectObjects(equipment).length, 0, 'clearance under the D20 crossing at ' + [x,y]);
   }
   for (const sign of [-1,1]) {
     const [handle] = ray([sign*2.24,-4.46,87],[0,0,-1]).intersectObject(plant);

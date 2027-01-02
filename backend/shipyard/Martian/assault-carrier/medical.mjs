@@ -4,11 +4,14 @@ import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mj
 import { criticalCare } from './criticalCare.mjs';
 import { recoveryWard } from './recoveryWard.mjs';
 import { theatreRooms } from './theatreRooms.mjs';
+import { medicalBulkheads } from './seals.mjs';
+import { sterileSupply } from './medicalRooms.mjs';
 import layout from './layout.json' with { type: 'json' };
 
-// D07. A stretcher can leave either lift door, pass the triage islands and
-// roll straight down the open spine between the two treatment suites.
+// D07. Two short runs of rooms flank the lift passage. A stretcher can
+// turn between the paired pressure doors to reach either treatment wing.
 const deck = layout.infirmaryDeck, sides = [-1, 1];
+export const medicalFrames = [3.05, 10.45, 17.52];
 
 // Beds and life support share the headwall datum. Each rank faces the
 // stretcher lane. Widen the first two bays per bank for isolation doors.
@@ -164,8 +167,8 @@ function isolation(g, x) {
 }
 
 function ward(g, s) {
-  // The dorsal wall stops short of the chine. Keep the inboard end of
-  // the ventral wall clear of the lift corner and the pressure shutter.
+  // The dorsal wall stops short of the chine. The ventral wall backs the
+  // isolation rooms and stays inside the ward's pressure shutter.
   for (const [head, toward, start, end] of [[3.17,1,3.12,19.15], [13.67,-1,3.05,16.34]]) {
     const mid = s*(start+end)/2, width = end-start;
     box(g, 'slate', mid, head, 1.84, width, .36, 3.68);
@@ -184,7 +187,6 @@ function ward(g, s) {
   const x = s*9.6;
   box(g, 'sea', x, 2.914, 1.18, 1.18, .076, 1.11);
   badge(g, x, 2.86, 1.18, .72);
-  box(g, 'sea', x, 2.95, 2.76, 4.76, .07, .5);
 
   // Overhead stretcher rail, guide lines and a flush first-aid marker.
   box(g, 'slate', s*11.1, 8.12, 3.53, 16, 1.5, .38);
@@ -209,6 +211,132 @@ function ward(g, s) {
     detail(g, 'edge', s*18.924, 8.12+t*.139, 1.17, .06, .054, .369);
     for (const h of [1.018,1.323]) detail(g, 'steel', s*18.96, 8.12+t*.139, h, .06, .05, .041);
     detail(g, 'ion', s*18.973, y, 2.75, .034, .739, .04);
+  }
+}
+
+// Four-place seats run along the inside rear wall of each waiting room.
+function triageSeats(g, x) {
+  box(g, 'slate', x, 2.557, .197, 3.14, .462, .394);
+  shell(g, 'steel', x, 2.548, .416, 3.23, .628, .094);
+  box(g, 'edge', x, 2.79, .975, 3.22, .117, 1.088);
+  for (const s of sides) {
+    shell(g, 'enamel', x+s*1.635, 2.56, .604, .084, .604, 1.208);
+    detail(g, 'sea', x+s*1.635, 2.253, .86, .088, .021, .258);
+    detail(g, 'ion', x+s*1.635, 2.252, .272, .048, .022, .098);
+  }
+  for (const offset of [-1.2, -.4, .4, 1.2]) {
+    const u = x+offset;
+    shell(g, 'foam', u, 2.473, .522, .728, .555, .122);
+    shell(g, 'foam', u, 2.671, .95, .721, .127, .732);
+    shell(g, 'sea', u, 2.642, 1.421, .514, .182, .186);
+    for (const t of sides) {
+      detail(g, 'black', u+t*.155, 2.589, .961, .066, .034, .711).rotation.y = t*.287;
+      detail(g, 'edge', u+t*.251, 2.583, 1.294, .105, .052, .05);
+    }
+    detail(g, 'black', u, 2.577, .625, .63, .054, .078);
+    detail(g, 'amber', u, 2.534, .625, .125, .044, .097);
+  }
+}
+
+// Set the laboratory wall back 22 cm to allow a litter to pivot at each theatre.
+const triageWall = -4.45, labWall = -4.23;
+
+function reception(g, side) {
+  const divide = (offset, a, b) => {
+    const x = side*offset, y = (a+b)/2, length = b-a;
+    box(g, 'enamel', x,y,1.88,.14,length,3.76);
+    for (const t of sides) {
+      detail(g,'slate',x+t*.075,y,.11,.012,length,.22);
+      detail(g,'sea',x+t*.076,y,1.12,.014,length,.14);
+      detail(g,'edge',x+t*.077,y,2.36,.016,length,.028);
+    }
+  };
+  // Close each waiting bay and intake room against the longitudinal
+  // pressure walls. Medical staff still have a clear route behind intake.
+  for (const x of [3.05,10.45,18.87]) {
+    divide(x,1.14,2.99);
+    divide(x,x > 18 ? labWall : triageWall,-1.14);
+  }
+  for (const [a,b] of [[3.12,10.38],[10.52,18.8]]) {
+    const x = side*(a+b)/2, w = b-a;
+    const rear = a > 10 ? labWall : triageWall;
+    box(g,'enamel',x,rear,1.88,w,.12,3.76);
+    detail(g,'foam',x,rear-.067,.14,w,.018,.28);
+    detail(g,'sea',x,rear-.069,1.12,w,.018,.14);
+    detail(g,'slate',x,rear-.085,2.9,w,.06,.26);
+    detail(g,'lamp',x,rear-.118,2.83,w-.24,.009,.034);
+    for (const t of sides) {
+      detail(g,'steel',x+t*(w/2-.08),rear-.082,1.86,.08,.036,3.72);
+      detail(g,'lamp',x+t*(w/2-.24),1.1625,2.31,.048,.045,.46);
+    }
+  }
+  // Break up the long view down the passage with illuminated door
+  // frames. The two side lanes clear the full 2.24 m suit envelope.
+  for (const offset of medicalFrames) {
+    const x = side*offset;
+    box(g,'slate',x,0,3.12,.14,2.04,1.28);
+    for (const t of sides) {
+      box(g,'steel',x,t*.944,1.24,.14,.152,2.48);
+      detail(g,'steel',x+t*.084,0,2.87,.032,1.72,.27);
+      detail(g,'sea',x+t*.08,0,2.65,.022,2.02,.064);
+      detail(g,'ion',x,t*.865,2.06,.082,.009,.52);
+      for (let i=0;i<4;i++) detail(g,'black',x+t*.075,0,3.22+i*.085,.012,1.38,.046);
+    }
+    detail(g,'lamp',x,0,2.47,.086,1.55,.024);
+  }
+  // The two ICU wards have distinct entries, aligned with the bed
+  // aisles. Both independent air cabinets face the shared nursing bay.
+  divide(3.05,6.4,7.4);
+  // The service cabinet itself closes the last four metres. Carrying
+  // the jamb to the aft wall would block the innermost bedside walkway.
+  divide(3.05,9.7,9.97);
+  box(g,'slate',side*2.922,9.91,1.88,.116,.12,3.76);
+  box(g,'enamel',side*2.80,11.95,3.3525,.128,3.96,.815);
+  box(g,'slate',side*3.05,8.55,3.12,.14,2.3,1.28);
+  for (const t of sides) {
+    box(g,'steel',side*3.05,8.55+t*1.111,1.24,.14,.078,2.48);
+    detail(g,'ion',side*3.05,8.55+t*1.066,1.94,.075,.012,.86);
+  }
+  detail(g,'lamp',side*3.05,8.55,2.47,.086,1.68,.02);
+}
+
+// Each isolation partition carries three ready stretchers. Slide them
+// inboard without turning them across the transfer lane.
+function stretcherRack(g, s) {
+  const x = s*2.47, y = 4.85;
+  box(g, 'slate', s*3.061, y, 1.1, .122, 2.97, 2.2);
+  for (const t of sides) {
+    const end = y+t*1.42;
+    box(g, 'steel', s*2.43, end, 1.1, 1.14, .115, 2.2);
+    detail(g, 'sea', s*1.857, end, 1.1, .036, .119, 2.2);
+  }
+  for (const h of [.26, .96, 1.66]) {
+    box(g, 'plate', s*2.43, y, h-.041, 1.14, 2.73, .094);
+    detail(g, 'edge', s*1.856, y, h-.041, .038, 2.73, .097);
+    detail(g, 'ion', s*1.835, y, h-.044, .006, .68, .026);
+
+    // Match the 2.496 m frame and handgrips in the Marine training hall.
+    box(g, 'steel', x, y, h+.056, .882, 1.936, .1);
+    loft(g, 'cream', [[h+.106,0,0,.403,.95,.084],[h+.24,0,0,.37,.93,.071]])
+      .position.set(x,y,deck);
+    box(g, 'foam', x, y+.724, h+.291, .52, .332, .102);
+    for (const t of sides) {
+      const u = x+t*.432, v = y+t*.491;
+      drum(g,'edge',u,y,deck+h+.06,.032,2.496,8).rotation.x = Math.PI/2;
+      for (const end of sides) {
+        drum(g,'oxide',u,y+end*1.107,deck+h+.06,.044,.242,8).rotation.x = Math.PI/2;
+        detail(g, 'black', u, y+end*.953, h+.06, .104, .065, .1);
+      }
+      // Two captive bands wrap the pad. Recessed catches hold the
+      // near rail in its cradle while the ship is under thrust.
+      detail(g, 'black', x, v, h+.25, .862, .091, .02);
+      detail(g, 'edge', x, v, h+.273, .14, .108, .026);
+      detail(g, 'amber', x, v, h+.29, .08, .072, .009);
+      for (const edge of sides) detail(g, 'black', x+edge*.422, v, h+.16, .028, .091, .19);
+      detail(g, 'sea', s*1.96, v, h+.072, .125, .16, .155);
+      detail(g, 'amber', s*1.896, v, h+.096, .014, .095, .047);
+      detail(g, 'oxide', x, y, h+.242+t*.001, t > 0 ? .364 : .11, t > 0 ? .11 : .364, .004);
+    }
   }
 }
 
@@ -465,34 +593,35 @@ function treatmentWall(g, s) {
 }
 
 function intake(g, s) {
-  // Matched check-in and lab benches. Keep clear diagonal sight lines to
-  // the operating rooms and place pathology at the outboard end.
+  // Separate the counter rooms from the clinical aisle on the far side.
+  cart(g, s*2.34, -3.66);
   for (const [offset, width] of [[5.73, 5.2], [15.66, 5.56]]) {
     const x = s*offset, lab = offset > 10;
-    shell(g, 'slate', x, -3.66, .49, width, 1.29, .98);
-    shell(g, 'edge', x, -3.66, 1.01, width+.12, 1.36, .11);
+    const y = (lab ? labWall : triageWall) + .79;
+    shell(g, 'slate', x, y, .49, width, 1.29, .98);
+    shell(g, 'edge', x, y, 1.01, width+.12, 1.36, .11);
+    shell(g, 'enamel', x, y+.65, .58, width-.24, .089, .74);
+    box(g, 'sea', x, y+.71, .58, 1.18, .077, .67);
+    badge(g, x, y+.76, .58, .48);
     for (const t of sides) {
-      shell(g, 'enamel', x, -3.66+t*.65, .58, width-.24, .089, .74);
-      box(g, 'sea', x, -3.66+t*.71, .58, 1.18, .077, .67);
-      badge(g, x, -3.66+t*.76, .58, .48);
       const u = x+t*1.43;
       if (lab) {
         // Countertop analyzers with a latched specimen drawer below.
-        shell(g, 'enamel', u, -3.66, 1.49, 1.6, .89, .84);
-        box(g, 'slate', u, -3.21, 1.45, 1.25, .05, .58);
+        shell(g, 'enamel', u, y, 1.49, 1.6, .89, .84);
+        box(g, 'slate', u, y+.45, 1.45, 1.25, .05, .58);
         for (let i = 0; i < 5; i++) {
-          box(g, 'sea', u-.48+i*.24, -3.17, 1.48, .117, .04, .36);
-          box(g, 'ion', u-.48+i*.24, -3.14, 1.65, .12, .027, .065);
+          box(g, 'sea', u-.48+i*.24, y+.49, 1.48, .117, .04, .36);
+          box(g, 'ion', u-.48+i*.24, y+.52, 1.65, .12, .027, .065);
         }
       } else {
-        box(g, 'edge', u, -3.66, 1.33, .164, .17, .54);
-        scope(g, u, -3.53, 1.52, 1);
-        box(g, 'black', u, -3.99, 1.09, .82, .36, .04);
+        box(g, 'edge', u, y, 1.33, .164, .17, .54);
+        scope(g, u, y+.13, 1.52, 1);
+        box(g, 'black', u, y-.33, 1.09, .82, .36, .04);
       }
     }
-    box(g, 'slate', x, -3.66, 3.54, width, 1.4, .42);
-    box(g, 'sea', x, -3.66, 3.15, width, 1.15, .4);
-    box(g, 'lamp', x, -3.66, 2.92, width-.2, .11, .065);
+    box(g, 'slate', x, y, 3.54, width, 1.4, .42);
+    box(g, 'sea', x, y, 3.15, width, 1.15, .4);
+    box(g, 'lamp', x, y, 2.92, width-.2, .11, .065);
   }
   // Sterile consumables and suits travel clipped to the outboard bulkhead.
   for (let i = 0; i < 5; i++) {
@@ -506,6 +635,8 @@ function intake(g, s) {
 }
 
 export function infirmary(g) {
+  medicalBulkheads(g, finish, medicalFrames);
+  sterileSupply(g, finish);
   for (const s of sides) {
     // Distinguish the clean treatment zones from the two stretcher lanes.
     for (const x of [6.35, 13.55]) {
@@ -520,6 +651,10 @@ export function infirmary(g) {
       }
     }
     ward(g, s);
+    reception(g, s);
+    triageSeats(g, s*6.6);
+    triageSeats(g, s*14);
+    stretcherRack(g, s);
     intake(g, s);
     treatmentWall(g, s);
     theatre(g, s);
