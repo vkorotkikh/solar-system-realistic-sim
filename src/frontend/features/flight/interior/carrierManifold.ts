@@ -1,6 +1,7 @@
 import { Group, Mesh, PlaneGeometry } from 'three';
 import { watchBoard } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { engineeringScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/engineeringStations.mjs';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import type { MarsFlight } from '../marsFlight';
 import { bar, display, label, ring } from './carrierInstruments';
 
@@ -13,20 +14,34 @@ const power = (watts: number) => {
   return (watts / 1000**(index+2)).toFixed(2) + [' MW',' GW',' TW',' PW'][index];
 };
 const percent = (ratio: number) => (ratio*100).toFixed(1)+'%';
+const mainCount = layout.tankAxes.length;
+const tankName = (i: number) => i < mainCount ? 'T0'+(i+1) : 'N0'+(i+1-mainCount);
 export const watchNames = ['Fusion plant','Main drives','CO₂ supply','Coolant loops','Steering jets','Flight state'];
+
+export function reactorIntegrity(f: MarsFlight) {
+  return layout.reactors.stations.map((_,i) =>
+    f.damage?.compartments.find(c => c.id === 'reactor'+(i+1))?.health ?? 1);
+}
 
 function telemetry(f: MarsFlight) {
   const { vehicle, thermal, steering, nozzleThrust, driveLimit } = f;
   const plant = thermal.instruments(nozzleThrust);
   const interlock = f.impact ? 'IMPACT' : !f.propellant ? 'TANKS EMPTY' :
-    f.departingDrop !== null ? 'DROP IN PROGRESS' : f.driveLocked ? 'BAY LOCK' : null;
+    f.driveOffline ? 'DRIVE OFFLINE' : f.departingDrop !== null ? 'DROP IN PROGRESS' : f.driveLocked ? 'BAY LOCK' : null;
   const state = interlock ?? (driveLimit ? driveLimit.toUpperCase()+' LIMIT' : nozzleThrust ? 'BURN' : 'COAST');
   const sustained = interlock ? 0 : f.sustainedGravity;
-  // All four vessels feed equally in massProperties. Steering is the mean
-  // tank debit over the last flight step, separate from instantaneous main flow.
+  // Equal fill fractions in massProperties imply flow proportional to capacity.
+  // A vent loss bypasses the feed pumps.
   const fill = f.propellant / vehicle.propellantKg;
   const jetFlow = steering.tankKgS;
-  const totalFlow = f.propellantFlow + jetFlow;
+  const leak = f.leakKgS;
+  const feed = f.propellantFlow + jetFlow;
+  const feedPerKg = feed / vehicle.propellantKg;
+  const totalFlow = feed + leak;
+  const drives = f.damage?.drives ?? vehicle.nozzles.map(() => 1);
+  const tanks = vehicle.tanks.map((_,i) =>
+    f.damage?.compartments.find(c => c.id === 'tank'+(i+1))?.health ?? 1);
+  const reactors = reactorIntegrity(f);
   const thrust = nozzleThrust/vehicle.thrustN;
   const rejected = plant.radiated;
   const available = sustained.toFixed(2)+' g';
@@ -42,18 +57,19 @@ function telemetry(f: MarsFlight) {
   const heading = f.pilot?.active ? (f.pilot.mode === 'brake' ? 'AUTO TURN' : 'AUTOPILOT') : f.heading.toUpperCase();
   const values: Station[] = [
     {
-      color:amber, dial:'OUTPUT', ratio:generation, value:percent(generation),
+      color:amber, dial:'OUTPUT', ratio:generation, value:percent(generation), reactors,
       rows:[['GENERATION',power(plant.generation)],['RATED POWER',power(vehicle.reactorPowerW)],
         ['JET POWER',power(plant.jet)],['REACTOR LOOP',reactor]],
     },
     {
-      color:aqua, dial:'THRUST', ratio:thrust, value:percent(thrust),
+      color:f.driveOffline || driveLimit === 'damage' ? red : aqua, dial:'THRUST', ratio:thrust, value:percent(thrust),
       rows:[['DRIVE STATE',state],['COMBINED THRUST',main],['AXIAL LOAD',axial],['SUSTAINABLE',available]],
     },
     {
-      color:aqua, tanks:vehicle.tanks.length, fill,
-      rows:[['TOTAL INVENTORY',total],['MAIN FEED',f.propellantFlow.toFixed(3)+' kg/s'],
-        ['STEERING FEED',jetFlow.toFixed(5)+' kg/s'],['EACH TANK',(totalFlow/vehicle.tanks.length).toFixed(4)+' kg/s']],
+      color:leak ? red : aqua, tanks, fill,
+      rows:[['TOTAL INVENTORY',total],['DRIVE FEED',f.propellantFlow.toFixed(3)+' kg/s'],
+        ['STEERING FEED',jetFlow.toFixed(5)+' kg/s'],leak ? ['VENT LOSS',flowRate(leak)] :
+          ['PER NACELLE',flowRate(feedPerKg * vehicle.tanks[mainCount].capacityKg)]],
     },
     {
       color:amber, temperatures:[thermal.reactor.temperature,thermal.nozzle.temperature],
@@ -72,13 +88,13 @@ function telemetry(f: MarsFlight) {
         ['HEADING MODE',heading],['REMAINING ΔV',(f.remainingDv/1000).toFixed(1)+' km/s']],
     },
   ];
-  return { values, summary:{ fill, total, totalFlow, main, thrust, reactor, nozzle, jetForce, axial,
+  return { values, summary:{ fill, total, totalFlow, feedPerKg, leak, drives, tanks, reactors, main, thrust, reactor, nozzle, jetForce, axial,
     available, state, interlock, driveLimit, rejected, generation, steering:steering.forceN > 0 } };
 }
 
 type Station = { color: string; rows: [string,string][] } & (
-  { dial: string; ratio: number; value: string } |
-  { tanks: number; fill: number } |
+  { dial: string; ratio: number; value: string; reactors?: number[] } |
+  { tanks: number[]; fill: number } |
   { temperatures: [number,number] }
 );
 type Snapshot = ReturnType<typeof telemetry>['summary'];
@@ -101,8 +117,14 @@ function scale(p: Pen, x: number, y: number, w: number, ratio: number, ink: stri
   for (let k=1; k<20; k++) bar(p,x+w*k/20,y,3,23,dark);
 }
 
-// Bow looking aft. The radial spokes connect one fusion plant to the
-// actual nozzle axes. The outer arc tracks the fraction of rated output.
+function ringHealth(p: Pen, reactors: number[], x: number, y: number, pitch: number, font: number) {
+  reactors.forEach((health,i) => {
+    label(p,'R'+(i+1)+' '+Math.round(100*health)+'%',x+pitch*i,y,font,health < 1 ? red : amber);
+  });
+}
+
+// Bow looking aft. Each nozzle has independent feeds from both rings.
+// The outer arc tracks the combined fraction of rated output.
 function schematic(p: Pen, nozzles: number[][], t: Snapshot) {
   p.save();
   p.translate(1138,239);
@@ -120,19 +142,33 @@ function schematic(p: Pen, nozzles: number[][], t: Snapshot) {
   nozzles.forEach(([x,y],i) => {
     p.save();
     p.rotate(Math.atan2(-y,x));
-    bar(p,65,-6,21,12,amber);
+    t.reactors.forEach((health,j) => bar(p,65,j ? 3 : -8,21,5,health < 1 ? red : amber));
     p.restore();
     p.save();
     p.translate(x*factor,-y*factor);
-    ring(p,32,aqua,4);
-    ring(p,23,t.thrust ? aqua : grid,9);
-    label(p,'D'+(i+1),0,8,23);
+    const health = t.drives[i];
+    const color = health < 1 ? red : aqua;
+    ring(p,32,grid,6);
+    p.beginPath();
+    p.arc(0,0,32,-Math.PI/2,(health-.25)*2*Math.PI);
+    p.strokeStyle = color;
+    p.stroke();
+    ring(p,23,t.thrust && health ? color : grid,7);
+    label(p,'D'+(i+1),0,8,23,health < 1 ? red : white);
     p.restore();
   });
-  ring(p,66,amber,5);
-  ring(p,55,'#744231',8);
-  label(p,'FUSION',0,-7,23,amber);
-  label(p,'01',0,32,40);
+  ring(p,66,grid,5);
+  t.reactors.forEach((health,i) => {
+    p.save();
+    p.translate(i ? 31 : -31,0);
+    ring(p,26,grid,6);
+    p.beginPath();
+    p.arc(0,0,26,-Math.PI/2,(health-.25)*2*Math.PI);
+    p.strokeStyle = health < 1 ? red : amber;
+    p.stroke();
+    label(p,'R'+(i+1),0,8,23,health < 1 ? red : white);
+    p.restore();
+  });
   p.restore();
 }
 
@@ -142,23 +178,29 @@ function machinery(p: Pen, f: MarsFlight, t: Snapshot) {
   bar(p,0,0,123,58,amber);
   label(p,'D20',24,43,40,dark);
   label(p,'ENGINEERING   /   PLANT WATCH',151,41,37);
+  label(p,'RING INTEGRITY',940,40,29,muted);
+  ringHealth(p,t.reactors,1240,41,205,35);
   label(p,'MCRN   SCIROCCO',1856,41,36,aqua);
   for (const x of [476,902,1373,1799]) bar(p,x,80,3,332,grid);
 
   label(p,'CO₂ TANKS',33,111,33,aqua);
   label(p,percent(t.fill),291,111,36);
+  label(p,'MAIN   / t',33,152,26,aqua);
+  label(p,'NACELLE / t',252,152,26,green);
   f.vehicle.tanks.forEach(({capacityKg},i) => {
-    const y = 143+i*52;
-    label(p,'T0'+(i+1),33,y+21,27,muted);
-    scale(p,103,y,180,t.fill,aqua);
-    label(p,(capacityKg*t.fill/1000).toFixed(1)+' t',303,y+21,27);
+    const x = i < mainCount ? 33 : 252, y = 190 + (i % mainCount)*45;
+    const ink = t.tanks[i] < 1 ? red : i < mainCount ? aqua : green;
+    label(p,tankName(i),x,y,26,ink);
+    label(p,(capacityKg*t.fill/1000).toFixed(1),x+65,y,31);
+    bar(p,x,y+7,185,5,grid);
+    bar(p,x,y+7,185*t.fill,5,ink);
   });
   label(p,'TOTAL',33,395,28,muted);
   label(p,t.total,171,396,42,white,270);
 
   field(p,514,110,'MAIN THRUST',t.main);
   scale(p,514,182,354,t.thrust,aqua);
-  field(p,514,249,'CO₂ DRAW',flowRate(t.totalFlow),aqua);
+  field(p,514,249,'TOTAL CO₂ DRAW',flowRate(t.totalFlow),t.leak ? red : aqua);
   field(p,514,353,'SUSTAINABLE',t.available);
   schematic(p,f.vehicle.nozzles,t);
   field(p,1410,110,'REACTOR LOOP',t.reactor,amber);
@@ -170,9 +212,9 @@ function machinery(p: Pen, f: MarsFlight, t: Snapshot) {
   field(p,1839,353,'DRIVE STATE',t.state,status);
 
   bar(p,0,433,2275,67,'#163345');
-  bar(p,26,453,25,25,green);
-  label(p,'AUTOMATIC FEED',71,478,34,green);
-  label(p,'1 REACTOR   /   4 DRIVES',882,478,34);
+  bar(p,26,453,25,25,t.leak ? red : green);
+  label(p,t.leak ? 'VENT LOSS  '+flowRate(t.leak) : 'AUTOMATIC FEED',71,478,34,t.leak ? red : green);
+  label(p,'2 REACTORS   /   4 DRIVES',882,478,34);
   label(p,'MANUAL VALVES   /   EMERGENCY ONLY',1543,477,33,amber);
 }
 
@@ -188,21 +230,24 @@ function station(p: Pen, number: number, data: Station) {
   p.translate(191,247);
   p.textAlign = 'center';
   if ('tanks' in data) {
-    label(p,percent(data.fill)+'   FULL',0,-102,32,aqua);
-    for (let i=0; i<data.tanks; i++) {
-      const x = 76*(i-(data.tanks-1)/2);
+    label(p,percent(data.fill)+'   FULL',0,-132,32,aqua);
+    for (let i=0; i<data.tanks.length; i++) {
+      const x = 76*(i%mainCount-(mainCount-1)/2);
+      const main = i < mainCount, y = main ? -109 : 34;
+      const w = main ? 48 : 34, h = main ? 92 : 78;
+      const ink = data.tanks[i] < 1 ? red : main ? aqua : green;
       p.save();
       p.beginPath();
-      p.roundRect(x-24,-76,48,192,20);
+      p.roundRect(x-w/2,y,w,h,14);
       p.strokeStyle = muted;
       p.lineWidth = 5;
       p.stroke();
       p.clip();
-      bar(p,x-24,-76,48,192,grid);
-      bar(p,x-24,116,48,-192*data.fill,aqua);
-      for (let j=1; j<8; j++) bar(p,x-24,116-24*j,12,3,dark);
+      bar(p,x-w/2,y,w,h,grid);
+      bar(p,x-w/2,y+h,w,-h*data.fill,ink);
+      for (let j=1; j<4; j++) bar(p,x-w/2,y+h*j/4,10,3,dark);
       p.restore();
-      label(p,'T0'+(i+1),x,155,25);
+      label(p,tankName(i),x,y+h+32,25,ink);
     }
   } else if ('temperatures' in data) {
     // Coolant redline in kelvin, as used by DriveThermal.
@@ -215,7 +260,7 @@ function station(p: Pen, number: number, data: Station) {
         bar(p,x-43,92-j*9,86,7,j<Math.round(20*temperature/redline) ? color : grid);
       }
       bar(p,x-48,-91,96,4,red);
-      label(p,i ? 'NOZZLE' : 'CORE',x,146,28,color);
+      label(p,i ? 'NOZZLE' : 'RINGS',x,146,28,color);
     });
   } else {
     ring(p,116,grid,3);
@@ -227,7 +272,8 @@ function station(p: Pen, number: number, data: Station) {
     }
     label(p,data.dial,0,-17,25,muted);
     label(p,data.value,0,34,44,color,209);
-    label(p,'MCRN',0,149,26,muted);
+    if (data.reactors) ringHealth(p,data.reactors,-82,149,164,26);
+    else label(p,'MCRN',0,149,26,muted);
   }
   p.restore();
   rows.forEach(([title,reading],i) => {
@@ -243,13 +289,13 @@ function flowRate(kg: number) {
   return kg >= 1 ? kg.toFixed(2)+' kg/s' : (kg*1000).toFixed(2)+' g/s';
 }
 
-function skid(p: Pen, tank: number, capacity: number, fill: number, flow: number) {
+function skid(p: Pen, tank: number, capacity: number, fill: number, flow: number, health: number) {
   background(p);
   bar(p,0,0,765,80,'#173649');
   bar(p,0,0,160,80,aqua);
   label(p,'T0'+tank,24,61,59,dark);
   label(p,'CO₂ FEED',189,56,45);
-  label(p,'REMOTE',554,56,44,aqua);
+  label(p,health < 1 ? 'DAMAGED' : 'REMOTE',554,56,44,health < 1 ? red : aqua,194);
   label(p,'TANK MASS',30,140,30,muted);
   label(p,(capacity*fill/1000).toFixed(2)+' t',28,207,61,white,344);
   label(p,'FLOW',419,140,30,muted);
@@ -270,7 +316,7 @@ export function manifoldDisplays(flight: MarsFlight) {
     mesh.rotateX(Math.PI/2);
     mesh.position.set(x,y,z);
     screens.add(mesh);
-    // Only upload changes. A moving ship needn't refresh ten static panels.
+    // Only upload changes. A moving ship needn't refresh static panels.
     let previous = '';
     function refresh(data: unknown, draw: (p: Pen) => void) {
       const key = JSON.stringify(data);
@@ -288,9 +334,9 @@ export function manifoldDisplays(flight: MarsFlight) {
   }
   const wall = board(watchBoard,2275);
   const consoles = engineeringScreens.map(location => board(location,800));
-  // Use the same tank order as the mass model and the physical skid placards.
-  const skids = flight.vehicle.tanks.map(({aftEndM:[x,y]}) => board({
-    x:9*Math.sign(x),y:7.34*Math.sign(y),z:88.31,width:1.53,height:.81,yaw:y>0 ? 0 : Math.PI,
+  // Only the main bank has local skids on D20.
+  const skids = layout.pumpAxes.map(([x,y]) => board({
+    x,y:y-.66*Math.sign(y),z:88.31,width:1.53,height:.81,yaw:y>0 ? 0 : Math.PI,
   },765));
 
   let next = 0;
@@ -301,9 +347,11 @@ export function manifoldDisplays(flight: MarsFlight) {
     const {values,summary} = telemetry(flight);
     wall.refresh(summary,p => machinery(p,flight,summary));
     consoles.forEach((screen,i) => screen.refresh(values[i],p => station(p,i+1,values[i])));
-    const {fill,totalFlow} = summary;
-    skids.forEach((screen,i) => screen.refresh([fill,totalFlow],p =>
-      skid(p,i+1,flight.vehicle.tanks[i].capacityKg,fill,totalFlow/skids.length)));
+    const {fill,feedPerKg,tanks} = summary;
+    skids.forEach((screen,i) => screen.refresh([fill,feedPerKg,tanks[i]],p => {
+      const capacity = flight.vehicle.tanks[i].capacityKg;
+      skid(p,i+1,capacity,fill,capacity*feedPerKg,tanks[i]);
+    }));
   }
   function dispose() {
     for (const screen of [wall,...consoles,...skids]) screen.dispose();

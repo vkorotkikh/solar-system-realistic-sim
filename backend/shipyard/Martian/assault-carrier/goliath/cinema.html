@@ -20,19 +20,33 @@ a:hover,button:hover,button[aria-pressed=true]{color:var(--accent);border-color:
 #seek{flex:1;min-width:40px;accent-color:var(--accent);cursor:pointer}
 #play{min-width:86px}
 time{color:#f3f7fa}output{width:11em}
-@media(max-width:670px){:root{font-size:13px}output{position:absolute;bottom:64px}header,footer{padding:14px 12px;gap:8px}h1{font-size:1.08rem}small{font-size:.68rem}button,a{padding:8px}#play{min-width:62px}#wear{margin:0}header nav{display:grid;gap:5px;text-align:center}}
+#reels{display:flex;gap:1rem;margin-top:9px}
+#reels a{font-size:.88rem;padding:2px 0 5px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent}
+#reels a[aria-current=true]{color:var(--accent);border-color:currentColor}
+#chapter{font:600 .84rem ui-monospace,monospace;color:var(--accent);background:#09141d;border:1px solid #a1acb166;border-radius:5px;padding:10px;cursor:pointer}
+#reading{position:absolute;bottom:72px;color:#e2eef5;font:600 .8rem ui-monospace,monospace;letter-spacing:.06em;text-shadow:0 1px 4px #000}
+@media(max-width:1200px) and (min-height:511px){header{align-items:flex-start}header>nav{display:grid;grid-template-columns:repeat(2,auto);gap:5px;text-align:center}}
+@media(max-width:900px){:root{font-size:13px}output{position:absolute;bottom:64px}header,footer{padding:14px 12px;gap:8px}h1{font-size:1.08rem}small{font-size:.68rem}button,a{padding:8px}#play{min-width:62px}#wear{margin:0}header nav{display:grid;gap:5px;text-align:center}}
 @media(max-height:510px){header,footer{padding:5px 12px}small,output{display:none}header nav{display:flex}button,a{padding:6px 9px}}
+@media(max-width:360px){header{align-items:flex-start}header nav a{font-size:.85rem;padding:6px}}
+@media(max-width:900px){#reading{bottom:60px}#chapter{padding:8px 4px}header{align-items:flex-start}header>nav{grid-template-columns:repeat(2,auto)}}
+@media(max-width:440px){header>nav{grid-template-columns:1fr}#chapter{position:absolute;bottom:54px}#reading{bottom:65px;left:110px;font-size:.74rem;letter-spacing:0}}
+@media(max-height:510px){#reading{bottom:49px}#reels{margin-top:3px}}
 </style>
 </head>
 <body>
 <canvas id="film" aria-label="Goliath Mk II powered armor in the Scirocco equipment bay"></canvas>
 <header>
-  <div><small>MMC &nbsp; / &nbsp; Force Recon</small><h1>Goliath Mk II</h1></div>
-  <nav><a href="index.html#section/recon">Scirocco</a><a id="wear" href="/?flight=scirocco&amp;aboard=walk&amp;deck=13&amp;station=goliath">Wear on D13 ↗</a></nav>
+  <div><small>MMC &nbsp; / &nbsp; Force Recon</small><h1>Goliath Mk II</h1>
+    <nav id="reels" aria-label="Film"><a id="inspection" href="#film">Inspection</a><a id="motion" href="#motion">Motion study</a></nav>
+  </div>
+  <nav><a href="index.html#section/recon">Scirocco</a> <a id="markup" href="goliath-review.html">Mark up</a> <a href="goliath-range.html">Firing range</a><a id="wear" href="/?flight=scirocco&amp;aboard=walk&amp;deck=13&amp;station=goliath">Wear on D13 ↗</a></nav>
 </header>
 <footer>
   <button id="play">Play</button>
   <output id="shot"></output>
+  <select id="chapter" aria-label="Motion study chapter" hidden></select>
+  <span id="reading" hidden></span>
   <input id="seek" type="range" min="0" step=".001" value="0" aria-label="Playback position in seconds">
   <time id="time">00:00</time>
   <button id="inspect" aria-pressed="false">Orbit</button>

@@ -34,6 +34,12 @@ function launchers(g) {
     for (let i = -2; i <= 2; i++) block(rack, 'steel', s * 2.409, .84 + i * .182, 0, .05, .108, 1.09);
   }
   for (const x of [-1.46, 0, 1.46]) {
+    // Separate access covers on the inclined transom under the three lids.
+    loft(rack, 'steel', [
+      [-1.056,x,.463,.578,.316,.068],[-.977,x,.463,.644,.375,.098],
+    ]);
+    block(rack, 'black', x, .501, -1.062, .876, .198, .031);
+    block(rack, 'plate', x, .529, -1.088, .719, .078, .029);
     const pair = station(rack, 'Twin canister', x, 1.87, 0);
     loft(pair, 'steel', [
       [-.736,0,.133,.696,.165,.106],[.736,0,.133,.696,.165,.106],
@@ -111,6 +117,16 @@ function access(g) {
     cheek.rotation.z = s * Math.atan2(1.01, 1.34);
     block(cheek, 'black', 0, 0, 0, .036, .971, 6.66);
     for (const z of [-2.2,0,2.2]) block(cheek, 'slate', s * .021, 0, z, .039, .89, 2.165);
+    // A tapered sill joins the narrow cockpit wall to the flat shoulder.
+    loft(g, 'slate', [
+      [3.18,s*2.989,1.642,.116,.117,.046],[3.64,s*3.037,1.784,.219,.271,.105],
+      [8.639,s*3.037,1.784,.219,.271,.105],[9.261,s*2.989,1.642,.116,.117,.046],
+    ]);
+    for (const z of [-2.2,0,2.2]) {
+      block(cheek,'steel',s*.061,-.248,z,.054,.219,1.73);
+      block(cheek,'black',s*.09,-.237,z,.018,.081,1.583);
+      block(cheek,'plate',s*.094,.108,z-.838,.123,.521,.098);
+    }
     for (const z of [10.066, 11.532]) {
       const box = station(g, 'Side equipment locker', s * 2.499, 3.145, z);
       block(box, 'slate', 0, 0, 0, 1.113, 1.776, 1.405);
@@ -126,6 +142,22 @@ function access(g) {
     }
   }
 
+  // Lift-bay inspection covers sit below the folded whip. The recessed
+  // louvres face away from the spine, between the existing armor seams.
+  for (const s of sides) for (const z of [5.83,16.17]) {
+    const x = s*5.843;
+    loft(g,'black',[
+      [1.539,x,-z,1.028,.777,.162],[1.571,x,-z,.99,.741,.147],
+    ]).rotation.x = -Math.PI/2;
+    loft(g,'steel',[
+      [1.566,x,-z,.946,.698,.133],[1.618,x,-z,.883,.641,.114],
+    ]).rotation.x = -Math.PI/2;
+    block(g,'black',x,1.623,z,1.259,.02,.926);
+    for (let i=-2;i<=2;i++) {
+      block(g,'slate',x+i*.236,1.666,z,.183,.077,.833,s*.34);
+    }
+    block(g,'plate',x+s*.764,1.621,z,.087,.029,.792);
+  }
   const cap = station(g, 'Dorsal coupling', 0, 3.99, 9.895);
   bearing(cap, 'black', 0, .027, 0, .743, .083);
   bearing(cap, 'steel', 0, .111, 0, .63, .099, .508);
@@ -225,7 +257,101 @@ function grenadeLauncher(g) {
   for (const s of sides) drum(head,s<0?'ion':'edge',-.427+s*.069,.261,.281,.05,.023,12);
 }
 
+// The side hatch is canted in both elevations. Work in the door's frame,
+// with +Z pointing outboard, so the pulls and locks sit flush on either bank.
+export function hatchFittings(face, side) {
+  const door = station(face, 'Side hatch fittings', 0, -.644, 0);
+  door.rotation.y = side * Math.PI/2;
+  // A pair of dogged panels under the hinge. Leave the upper warning
+  // strips and the two existing lower locks exposed.
+  for (const s of sides) {
+    const x = s*.575;
+    loft(door,'slate',[
+      [.165,x,0,.554,.893,.143],[.207,x,0,.512,.856,.121],
+    ]);
+    block(door,'black',s*.281,0,.211,.238,.632,.026);
+    for (const t of sides) {
+      block(door,'steel',s*.281,t*.209,.256,.16,.082,.097);
+      block(door,'oxide',s*.833,t*.639,.211,.273,.042,.015);
+    }
+    block(door,'edge',s*.281,0,.292,.069,.439,.069);
+
+    const lock = s*2.268;
+    block(door,'black',lock,-.167,.144,.49,.389,.039);
+    drum(door,'steel',lock,-.167,.165,.171,.052,8);
+    drum(door,'edge',lock,-.167,.195,.103,.023,6);
+    block(door,'black',lock,-.167,.21,.134,.032,.013,s*.54);
+    block(door,'steel',s*1.507,-.083,.155,.126,1.455,.044);
+    // The lower kick plate is polished where boots find the step.
+    block(door,'black',s*.782,-1.706,.147,1.454,.263,.046);
+    block(door,'steel',s*.782,-1.791,.195,1.368,.082,.128);
+    block(door,'edge',s*.735,-1.756,.255,.983,.024,.027);
+  }
+}
+
+// The four heat shields swing down with their hinges. Shallow pressed
+// ribs and a sacrificial shoe stay within the outline of each moving leaf.
+export function shieldFittings(panel, reach) {
+  const shoe = -reach+.424;
+  block(panel,'black',0,shoe,.091,2.317,.214,.019);
+  block(panel,'plate',0,shoe,.109,2.194,.119,.04);
+  block(panel,'edge',-.168,shoe-.043,.126,1.403,.026,.013);
+  for (const s of sides) {
+    const x = s*.729;
+    loft(panel,'slate',[
+      [.083,x,-1.835,.673,1.247,.222],[.134,x,-1.835,.597,1.162,.165],
+    ]);
+    loft(panel,'steel',[
+      [.132,x,-1.835,.565,1.13,.154],[.176,x,-1.835,.509,1.074,.121],
+    ]);
+    block(panel,'plate',x,-1.838,.182,.138,1.788,.039);
+    // Shield lock and a short witness mark, aligned when latched.
+    block(panel,'black',s*1.608,-.742,.1,.393,.432,.037);
+    drum(panel,'plate',s*1.608,-.742,.12,.137,.056,8);
+    block(panel,'oxide',s*1.608,-.742,.151,.286,.041,.012);
+    block(panel,'slate',s*1.616,-2.11,.1,.138,1.702,.038);
+    block(panel,'steel',s*1.615,-2.11,.128,.069,1.595,.036);
+    block(panel,'edge',s*1.614,-2.631,.149,.056,.29,.013);
+    block(panel,'plate',s*1.332,-.138,.071,.205,.291,.143);
+  }
+}
+
+// Follow the inward rake of the armor under the landing lights. The two
+// longitudinal runners flank the ramp, outside the docking seal at X=2.25.
+function bowFittings(g, s) {
+  const lights = station(g, 'Landing light surround', s*3.53, .18, 21.86);
+  loft(lights,'slate',[
+    [.024,0,0,.633,.398,.106],[.092,0,0,.584,.351,.087],
+  ]);
+  for (const t of sides) {
+    drum(lights,'plate',t*.236,0,.1,.235,.037,12);
+    block(lights,'edge',t*.52,0,.107,.032,.254,.045);
+  }
+  block(lights,'black',0,-.67,.044,1.173,.363,.027);
+  const cooler = station(g, 'Bow cooler', s*4.626, .039, 21.86);
+  block(cooler,'black',0,0,.045,.612,.904,.051);
+  for (let i=-2;i<=2;i++) {
+    block(cooler,'plate',0,i*.163,.069,.531,.104,.087).rotation.x = -.421;
+  }
+  const guard = station(g, 'Ramp guard', s*2.32, -.85, 21.86);
+  guard.rotation.x = Math.atan2(2.18, 2.45);
+  loft(guard,'steel',[
+    [-.008,s*.636,-1.64,.588,1.508,.148],[.051,s*.636,-1.64,.531,1.421,.118],
+  ]);
+  block(guard,'black',s*.638,-1.63,.062,.836,2.55,.037);
+  block(guard,'slate',s*.638,-1.384,.099,.731,1.926,.063);
+  for (const t of sides) {
+    block(guard,'oxide',s*.638+t*.178,-2.619,.091,.34,.093,.038,t*.53);
+    block(guard,'steel',s*.638+t*.266,-1.326,.139,.062,1.173,.044);
+  }
+  // A diagonal return ties the vertical jamb into the wider upper facet.
+  block(guard,'steel',s*1.872,-1.15,.033,.44,1.92,.098,-s*.395);
+  block(guard,'slate',s*1.872,-1.15,.092,.31,1.764,.047,-s*.395);
+  block(guard,'oxide',s*1.976,-.897,.116,.237,.109,.019,-s*.395);
+}
+
 export function addSkiffFittings(g, open = false) {
+  for (const s of sides) bowFittings(g, s);
   grenadeLauncher(g);
   launchers(g);
   array(g, open);

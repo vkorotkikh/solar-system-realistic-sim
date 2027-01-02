@@ -10,27 +10,30 @@ const forearm = [
   [1400,327, -28,74,79], [1445,323, -23,75,80], [1480,320, -21,77,80],
 ];
 
+// Widen the armor 10% about each station center. The turned edges return
+// to the original profile where they meet the liner and wrist cuff.
 function surface(profile, exponent) {
-  return (angle,z,h=0) => {
+  return (angle,z,h=0,scale=1.1) => {
     let i=1;
     while (i<profile.length-1 && z>profile[i][0]) i++;
     const a=profile[i-1], b=profile[i], t=(z-a[0])/(b[0]-a[0]);
     const at = j => a[j]+(b[j]-a[j])*t;
     const u=Math.sin(angle*Math.PI/180), v=-Math.cos(angle*Math.PI/180);
-    const r=(Math.abs(u)**exponent+Math.abs(v)**exponent)**(-1/exponent);
+    const r=scale*(Math.abs(u)**exponent+Math.abs(v)**exponent)**(-1/exponent);
     return [at(1)+(at(3)*r+h)*u,at(2)+(at(4)*r+h)*v,z];
   };
 }
 
 // The right bracer wraps an additional swept, hollow fairing. Its aft edge
-// continues above the elbow cutout, with a pair of sockets under the heel.
-const fairing = surface([
-  [1080,335,-41,42,55], [1170,340, -16,60,80], [1260,335,27,63,89],
-  [1350,337, 69,59,88], [1430,348,111,50,81],
-],2.85);
+// continues above the elbow cutout. The heel wraps the rotary gun bearing.
+const fairingProfile = [
+  [1122,360, 15,52,56], [1170,352, 35,58,68], [1260,343,58,64,87],
+  [1350,341, 83,61,85], [1430,348,111,50,81],
+];
 
 export function gauntlet(g,s,hero) {
   const right = s < 0;
+  const fairing = surface(fairingProfile,2.85);
   const shell=surface(forearm.map(([z,x,...section]) => {
     const taper=right ? 0 : 6*Math.min(1,Math.max(0,(1260-z)/70));
     return [z,x-taper,...section];
@@ -72,14 +75,14 @@ export function gauntlet(g,s,hero) {
       ...rows.at(-1).slice(0,n).reverse(),...rows.slice(1,-1).reverse().map(r=>r[0]),rows[0][0]];
     const edge=perimeter(shape);
     if (!hero) {
-      skin(lip,[edge.map(([a,z,h])=>map(a,z,h-11)),face(edge)]);
+      skin(lip,[edge.map(([a,z,h])=>map(a,z,h-11,1)),face(edge)]);
       return;
     }
     const bevel=perimeter(shape.map((row,j) => row.map(([a,z,h],i) =>
       [a+(i===0 ? -1.35 : i===n ? 1.35 : 0),z+(j===0 ? -1.35 : j===shape.length-1 ? 1.35 : 0),h])));
-    const fold = depth => bevel.map(([a,z,h])=>map(a,z,h-depth));
+    const fold = (depth,scale) => bevel.map(([a,z,h])=>map(a,z,h-depth,scale));
     skin(lip,[fold(1.4),face(edge)]);
-    skin('rubber',[fold(12),fold(1.4)]);
+    skin('rubber',[fold(12,1),fold(1.4)]);
   }
 
   loft(g,'weave',[
@@ -108,8 +111,8 @@ export function gauntlet(g,s,hero) {
     ],24);
   }
 
-  // The inner surface stops above the wrist crease. The long outside plate
-  // hooks over the back of the glove and climbs around the exposed elbow.
+  // The lip sweeps back over the thumb and little finger. Leave the wrist
+  // crease free so the moving knuckle plates can tuck under the bracer.
   plate('shadow',shell,[
     [1157,-133, -4,-4,10,0], [1230,-135,1,-4], [1295,-138,-9,-4],
     [1334,-140,-36,-4], [1401,-138,-41,-4], [1438,-134,-37,-5,-26,0],
@@ -117,22 +120,22 @@ export function gauntlet(g,s,hero) {
 
   if (right) {
     plate('plate',shell,[
-      [1133,-11,118,0,38,-14], [1192,-14,118], [1250,-15,120],
+      [1142,-11,118,0,29,-9,-4], [1192,-14,118], [1250,-15,120],
       [1296,-20,120], [1334,-36,124], [1400,-41,132],
       [1450,-36,139,1,-8,-45,32], [1470,-28,130,0,-18,-48,39],
     ],hero ? 21 : 5,'copper');
     plate('shadow',shell,[
-      [1124,26,113,3,10,-9], [1159,14,115,4], [1184,9,115,4],
+      [1142,26,113,3,12,-10,-5], [1169,14,115,4], [1184,9,115,4],
       [1210,14,116,4], [1255,13,116,4], [1283,24,113,3,0,20],
     ],hero ? 14 : 4,'edge');
   } else {
     plate('plate',shell,[
-      [1125,25,151,0,19,-8], [1158,1,154], [1225,1,152],
+      [1144,25,151,0,10,3,-9], [1163,1,154], [1225,1,152],
       [1296,-9,149], [1312,-16,147], [1334,-36,143], [1400,-41,139],
       [1447,-36,135,1,-19,-35,24], [1462,-19,118,0,-14,-34,23],
     ],hero ? 23 : 6,'edge');
     plate('shadow',shell,[
-      [1127,154,218,-3,-10,26], [1227,154,221,-3], [1300,151,225,-3],
+      [1147,154,218,-3,0,6], [1227,154,221,-3], [1300,151,225,-3],
       [1340,145,225,-3], [1406,138,222,-3,-10,-19],
     ],hero ? 11 : 3);
   }
@@ -166,14 +169,16 @@ export function gauntlet(g,s,hero) {
     const n = hero ? 32 : 10;
     const loop = (z,slope,h) => Array.from({length:n+1},(_,i) =>
       fairing(360*i/n,z-slope*Math.cos(2*Math.PI*i/n),h));
-    const top=loop(1383,44,0), base=loop(1098,-10,0);
-    const split=loop(1176,-4,1), heel=loop(1172,-4,3);
-    skin('plate',[base,loop(1104,-10,2),heel]);
-    skin('rubber',[heel,loop(1174,-4,-1),split]);
+    const start = fairingProfile[0][0];
+    const top=loop(1383,44,0), base=loop(start,-20,0);
+    const split=loop(1177,-4,1), heel=loop(1170,-4,3), gasket=loop(1175,-4,2.2);
+    skin('plate',[base,loop(start+6,-20,2),heel]);
+    skin('oxide',[heel,gasket]);
+    skin('rubber',[gasket,loop(1176,-4,-2),split]);
     skin('plate',[split,loop(1260,0,0),loop(1378,44,1),top]);
-    const upper=loop(1376,44,-6), lower=loop(1105,-10,-5);
+    const upper=loop(1376,44,-6), lower=loop(start+7,-20,-5);
     skin('shadow',[top,loop(1383,44,-3),upper]);
-    skin('shadow',[lower,loop(1098,-10,-2),base]);
+    skin('shadow',[lower,loop(start,-20,-2),base]);
     for (const [row,rev] of [[upper,false],[lower,true]]) {
       const half=n/2;
       const cap=[row.slice(1,half),row.slice(half+1,n).reverse()];
@@ -182,6 +187,21 @@ export function gauntlet(g,s,hero) {
       cap[1].push(row[half]);
       skin('rubber',rev ? cap.reverse() : cap);
     }
+    // Turn the rear of the cuff into the fairing above the wrist hinge.
+    // Follow both tapers so the joint stays sealed on the narrow glove end.
+    function saddle(u,z,h,scale) {
+      // Return only a shallow lip inside the panel at the glove.
+      if (scale===1) h += 8;
+      const a = shell(105,z,h-3), b = fairing(68,z,h);
+      const t = u/100;
+      return [a[0]+(b[0]-a[0])*t+23*t*(1-t),a[1]+(b[1]-a[1])*t,z];
+    }
+    plate('plate',saddle,[
+      [1107,22,61,-2,15,-2], [1110,15,76,0,15,-1], [1118,4,96,1,11,-2],
+      [1130,0,100,2], [1153,0,100,2], [1174,0,100,3], [1200,0,100,2],
+      [1230,0,100,2], [1276,0,91,0], [1302,7,75,-2], [1348,34,54,-4],
+    ],hero ? 10 : 3,'edge');
+
     // Box-section plunger and collar are visible above the raked cap.
     function plunger(finish,stations) {
       loft(g,finish,stations.map(([z,x,y,r,d]) => [z*.001,r*.001,d*.001,s*x*.001,y*.001,.48]),
@@ -196,32 +216,26 @@ export function gauntlet(g,s,hero) {
         rod(g,'steel',world([x,78,1362]),world([x,97,1403]),.0045,10);
         rod(g,'shadow',world([x,93,1395]),world([x,98,1405]),.0065,10);
       }
-    }
-    for (const x of [324,350]) {
-      const tube=(f,a,b,r) => rod(g,f,world([x,-20+.48*(a-1100),a]),world([x,-20+.48*(b-1100),b]),r*.001,hero ? 16 : 6);
-      tube('shadow',1115,1068,12);
-      if (hero) {
-        tube('edge',1079,1067,12.4);
-        tube('rubber',1070,1066,9.8);
-        tube('steel',1103,1098,12.6);
-      }
-    }
-
-    if (hero) {
-      recess(fairing,95,1267,19,78,.4);
+      recess(saddle,50,1142,40,29,2.2,'shadow','plate');
       recess(fairing,169,1253,17,67,.8,'shadow');
-      // The undersides of the louvers remain dark in grazing light.
-      for (let i=0;i<8;i++) {
-        const z=1239+i*8;
-        skin('shadow',[[89,z,1],[89,z+2,2.5],[89,z+3.5,1]].map(([a,b,h]) =>
-          [fairing(a,b,h),fairing(101,b,h)]));
-      }
       for (const a of [57,135]) fastener(fairing,a,1188,1,2.6);
       recess(shell,74,1357,15,31,0,'shadow');
       // Triangular socket at the tip of the wrist deflector.
       plate('rubber',shell,[[1250,33,41,5],[1270,22,52,5.5]],5,'plate');
       fastener(shell,37,1264,5.5,4);
-      for (const a of [31,88]) fastener(shell,a,1146,4,2.5);
+      for (const a of [31,88]) fastener(shell,a,1164,4,2.5);
+    }
+
+    // Keep the five cooling slots and twin lamps readable on the
+    // lighter Chariot and rack suits without modelling every recess.
+    for (const a of [95,111,127,143,159]) {
+      if (hero) recess(fairing,a,1146,12,27,2,'edge');
+      else plate('rubber',fairing,[[1135,a-4,a+4,2],[1157,a-4,a+4,2]],1,'edge');
+    }
+    for (const a of [95,133]) {
+      if (hero) recess(fairing,a,1267,15,74,.7,'shadow');
+      plate('light',fairing,[[1238,a-1,a+1,1.8],[1240,a-2,a+2,1.8],
+        [1267,a-2,a+2,1.8],[1294,a-2,a+2,1.8],[1296,a-1,a+1,1.8]],hero ? 3 : 1);
     }
   } else if (hero) {
     // Anti-slip cleats span the recessed attachment track on the rear.

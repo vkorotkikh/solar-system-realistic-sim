@@ -1,50 +1,24 @@
-import { CylinderGeometry, Group, MathUtils, Mesh, Vector3 } from 'three';
+import { CylinderGeometry, Group, MathUtils, Mesh, Object3D, Vector3 } from 'three';
 import { createPlumeMaterial } from '../../../../../src/frontend/features/flight/driveGlare.ts';
 import { batch } from '../../battlecruiser-precursor/model.mjs';
+import { aimWeapon } from './aim.mjs';
+import { maxTilt } from './lean.mjs';
 import { arm } from './arms.mjs';
+import { balance, swingArm } from './balance.mjs';
+import { addCannon, cannonTip } from './cannon.mjs';
 import { helmet } from './helmet.mjs';
 import { leg } from './legs.mjs';
+import { outboardJets, sternJet } from './manifold.mjs';
+import { addPod, podTip } from './missilePod.mjs';
+import { attachRifle, makeRifle } from './rifle.mjs';
+import { ankleX, ankleZ, gait, hipX, hipZ, kneeOffset, kneeZ, step, strideLength } from './step.mjs';
 import { torso } from './torso.mjs';
+import { addVest } from './vest.mjs';
 
-// One cycle has two steps. During an open-deck walk each planted boot
-// travels 76 cm backwards at full stride, matching the operator's speed.
-export const strideLength = 1.52;
-const hipZ = 1.135, kneeZ = .725, ankleZ = .157, kneeOffset = .024;
-const hipX = .128, ankleX = .178;
-const thighLength = Math.hypot(hipZ-kneeZ,kneeOffset);
-const shinLength = Math.hypot(kneeZ-ankleZ,kneeOffset);
-const restThigh = Math.atan2(-kneeOffset,hipZ-kneeZ);
-const restShin = Math.atan2(kneeOffset,kneeZ-ankleZ);
+export { strideLength };
+export { crouchDrop } from './step.mjs';
 
-function step({side,thigh,shin,boot}, phase, stride, contact, drop, stepOffset) {
-  // Center stance at phase .5. With less room for a full swing, jog:
-  // shorten the planted interval and keep the same speed over the deck.
-  const u = (phase + 1.5 + .5*contact) % 2;
-  const swing = u > contact;
-  const t = swing ? (u-contact)/(2-contact) : u/contact;
-  let travel = 2*t-1;
-  if (swing) {
-    // Match the velocity of the deck at toe-off and heel strike. Dampen
-    // the tangent between them to keep the foot inside the available arc.
-    const slope = 2*(2-contact)/contact;
-    const blend = t*(1-t);
-    travel = 1-2*t*t*(3-2*t) + slope*blend*(1-2*t)/(1+4*(slope-2)*blend);
-  }
-  const lift = swing ? stride * Math.sin(Math.PI*t)**2 : 0;
-  // Solve in the sagittal plane. The knee sits forward of the hip-to-ankle
-  // line, even at rest. Undo both rotations at the ankle to plant a flat sole.
-  const z = hipZ - ankleZ - drop - .13*lift;
-  const limit = Math.sqrt((thighLength+shinLength)**2-z*z);
-  const target = strideLength/4 * stride * contact * travel + side*stepOffset;
-  const y = MathUtils.clamp(target,-limit,limit);
-  const bend = Math.acos(Math.min(1,(y*y+z*z-thighLength**2-shinLength**2)/(2*thighLength*shinLength)));
-  const hip = Math.atan2(y,z) - Math.atan2(shinLength*Math.sin(bend),thighLength+shinLength*Math.cos(bend));
-  thigh.rotation.x = hip-restThigh;
-  shin.rotation.x = bend+restThigh-restShin;
-  boot.rotation.x = restShin-hip-bend + .27*lift*Math.cos(Math.PI*t);
-}
-
-export function createGoliath({detail='hero'}={}) {
+export function createGoliath({detail='hero',field=false}={}) {
   const root = new Group();
   root.name = 'Goliath Mk II';
   const joints = new Map();
@@ -55,9 +29,12 @@ export function createGoliath({detail='hero'}={}) {
     return g;
   }
 
+  const lateral = new Vector3(0,1,0);
   const chest = joint(root,'Torso',0,0,hipZ);
   const head = joint(chest,'Helmet',0,0,1.94);
-  torso(chest,detail);
+  const live = field && detail === 'hero';
+  const flex = torso(chest,detail,joint,hipZ);
+  addPod(chest,detail,live ? joint(chest,'Pod round',...podTip) : chest);
   helmet(head,detail);
   const limbs = [-1,1].map(side => {
     const label = side > 0 ? 'Left ' : 'Right ';
@@ -68,6 +45,7 @@ export function createGoliath({detail='hero'}={}) {
     const shin = joint(thigh,label+'knee',side*.156,-kneeOffset,kneeZ);
     const boot = joint(shin,label+'ankle',side*ankleX,0,ankleZ);
     arm(upper,forearm,hand,side,detail);
+    if (side < 0) addCannon(forearm,detail,live ? joint(forearm,'Wrist rotor',...cannonTip) : forearm);
     leg(thigh,shin,boot,side,detail);
     return {side,upper,forearm,hand,thigh,shin,boot};
   });
@@ -90,13 +68,35 @@ export function createGoliath({detail='hero'}={}) {
     parent.add(group);
   }
 
-  // The plume starts at the throat, along the local -Z axis. Aim each
-  // at its angled outlet so it follows the armor as the limb rotates.
+  const vest = addVest(chest,detail,live,resources);
+  // Both positions share rifle buffers. The cradle also has private parts.
+  const rifle = live ? makeRifle() : null;
+  if (rifle) {
+    rifle.visible = false;
+    const cradle = attachRifle(chest,rifle);
+    for (const group of [rifle,cradle]) group.traverse(part => {
+      if (part.isMesh) resources.add(part.geometry).add(part.material);
+    });
+  }
+
   const jets = [];
-  if (detail === 'hero') {
+  const plume = detail === 'hero' ? createPlumeMaterial() : null;
+  if (plume) {
+    // Muzzle origins share the sculpt's rest coordinates. Attach them
+    // after batching, with local -Y pointing along each barrel.
+    function muzzle(group,name,tip,axis) {
+      const mount = new Object3D();
+      mount.name = name;
+      mount.position.fromArray(tip).sub(joints.get(group).origin);
+      mount.quaternion.setFromUnitVectors(new Vector3(0,-1,0),axis.normalize());
+      group.add(mount);
+    }
+    const right = limbs[0];
+    muzzle(right.forearm,'Wrist muzzle',cannonTip,right.hand.position.clone());
+    muzzle(chest,'Missile muzzle',podTip,new Vector3(0,0,1));
+
+    // Aim each plume's local -Z axis out of its angled throat.
     const stream = new CylinderGeometry(1,1.85,1,20,1,true).translate(0,-.5,0).rotateX(Math.PI/2);
-    const plume = createPlumeMaterial();
-    plume.uniforms.power.value = 1;
     resources.add(stream).add(plume);
     function jet(group,x,y,z,r,axis) {
       const mesh = new Mesh(stream,plume);
@@ -108,71 +108,83 @@ export function createGoliath({detail='hero'}={}) {
       jets.push(mesh);
       group.add(mesh);
     }
+    for (const {position,radius,axis} of [sternJet,...outboardJets]) {
+      jet(chest,...position,radius,new Vector3(...axis));
+    }
     for (const {side,shin} of limbs) {
-      jet(chest,side*.176,.152,1.235,.018,new Vector3(side*.24,.4,-.884534));
       jet(shin,side*.286,.031,.36,.011,new Vector3(side*.29,.03,-.9566));
     }
   }
 
-  function pose({time=0,gaitPhase=0,stride=0,stepOffset=0,clearance=Infinity,ready=0,display=false,
-    airborne=false,boost=false,headYaw=0,headPitch=0}={}) {
-    const walk = airborne ? 0 : MathUtils.clamp(stride,0,1);
+  function pose({time=0,gaitPhase=0,stride=0,travelAngle=0,stepOffset=0,clearance=Infinity,
+    ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,thrust=Number(boost),
+    verticalSpeed=0,brace=0,landing=0,rebound=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0,
+    rifleSpares,rifleSlot,crouch=0,peek=0,sprint=0,slide=0}={}) {
+    crouch = MathUtils.clamp(crouch,0,1);
+    peek = Number.isFinite(peek) ? MathUtils.clamp(peek,-1,1) : 0;
+    airBlend = MathUtils.clamp(airBlend,0,1);
+    slide = Number.isFinite(slide) ? MathUtils.clamp(slide,0,1)*(1-airBlend) : 0;
+    crouch = Math.max(crouch,slide);
+    thrust = MathUtils.clamp(thrust,0,1);
+    brace = MathUtils.clamp(brace,0,1);
+    landing = MathUtils.clamp(landing,0,1)*(1-airBlend);
+    rebound = MathUtils.clamp(rebound,0,1)*(1-airBlend);
+    kick = MathUtils.clamp(kick,0,1);
+    // Beyond a jog the boots spend less of the cycle on deck. Scale
+    // ground travel separately so the arms and knees keep their limits.
+    const walk = (1-airBlend)*(1-slide)*MathUtils.clamp(stride,0,1);
+    const extension = MathUtils.clamp(stride,1,1.65);
     const phase = MathUtils.euclideanModulo(gaitPhase/Math.PI,2);
     const swing = walk*Math.cos(gaitPhase);
-    // Leave space for the flared toe boxes when close to a wall.
     const room = MathUtils.smoothstep(clearance,.475,.8);
-    const reach = .14 + .24*room;
-    const contact = reach / Math.max(reach,walk*strideLength/4);
-    const relaxed = airborne ? 0 : MathUtils.clamp(ready,0,1);
-    const drop = .009*relaxed + .006*walk + .029*walk*walk + .066*swing*swing*contact*contact;
-    // Keep the planted ankle at the same X as the hips rise and fall.
-    // The cinematic walk starts and finishes on the same pair of tracks.
-    const offset = ankleX-hipX;
-    const track = offset + (display ? .024 : .049*relaxed-.049*Math.min(1,walk*2.5));
-    const legHeight = hipZ-ankleZ-drop;
-    const height = Math.sqrt(legHeight*legHeight + offset*offset - track*track);
-    const cant = Math.atan2(track,height) - Math.atan2(offset,legHeight);
+    // The outstretched gloves sweep a wider arc than the boots.
+    const armRoom = MathUtils.smoothstep(clearance,.475,1.03);
+    const relaxed = (1-airBlend)*MathUtils.lerp(MathUtils.clamp(ready,0,1),1,slide);
     const breath = Math.sin(1.58*time) + .14*Math.sin(3.16*time);
-    const lean = .006*breath + .061*walk + .012*relaxed + (airborne && boost ? .09 : 0);
-    const roll = .025*walk*Math.sin(gaitPhase);
-    chest.position.z = ankleZ+height;
-    chest.rotation.set(lean,roll,.07*swing,'ZXY');
-    // The crown is 47 mm ahead of the neck axis. Retract into the collar
-    // while looking up to keep the top inside the operator's headroom.
-    const yaw = MathUtils.clamp(headYaw-chest.rotation.z,-.7,.7);
+    const aiming = live && weapon === 'rifle';
+    const motion = {walk,extension,slide,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,crouch,
+      peek,stowed:live && !aiming,wristGun:live && weapon === 'wrist',
+      rise:MathUtils.smoothstep(verticalSpeed,0,3),fall:MathUtils.smoothstep(-verticalSpeed,0,3),landing,kick};
+    const {lean:incline,roll,twist,sway,setback} = balance(motion);
+    // Brace back on the trailing knee, letting the front boot lead.
+    const lean = incline-.19*room*slide;
+    const {contact,height,track} = gait(motion,lean,roll);
+    chest.position.set(sway,setback,ankleZ+height);
+    // Bring the support shoulder forward while keeping the visor on target.
+    const torsoYaw = aiming ? .5*twist-.6 : twist;
+    chest.rotation.set(lean,roll,torsoYaw,'ZXY');
+    // A lateral bend starts at the pelvis and carries both shoulders.
+    // The helmet counter-rolls so the horizon stays nearly level.
+    const bend = -maxTilt*peek;
+    if (bend) chest.rotateOnWorldAxis(lateral,bend);
+    flex?.();
+    // The crown is 47 mm ahead of the neck axis. Use the headroom gained
+    // by bending the knees before retracting the helmet into the collar.
+    // Otherwise recoil drives the chin into the ring when looking down.
+    const yaw = MathUtils.clamp(headYaw-torsoYaw,-.7,.7);
     const tilt = lean*Math.cos(yaw)+roll*Math.sin(yaw);
     const nod = MathUtils.clamp(-tilt-headPitch,-.28,.16-.22*Math.abs(yaw));
-    head.position.z = 1.94-hipZ+.047*Math.min(0,Math.sin(nod+tilt));
+    const headroom = Math.max(0,hipZ-chest.position.z);
+    head.position.z = 1.94-hipZ+Math.min(0,headroom+.047*Math.sin(nod+tilt));
     head.rotation.set(nod,0,yaw,'ZXY');
+    if (bend) head.rotateY(-bend*.85);
     for (const limb of limbs) {
-      const {side,upper,forearm,hand,thigh,shin,boot} = limb;
-      thigh.position.z = chest.position.z;
-      thigh.rotation.order = 'YXZ';
-      thigh.rotation.y = -side*cant;
-      boot.rotation.y = side*cant;
-      if (airborne) {
-        // Bring the legs up while drifting. Extend into a narrower stance
-        // under thrust, with the arms aft to clear the jets.
-        thigh.rotation.x = (boost ? -.22 : -.42) + side*.09;
-        shin.rotation.x = boost ? .39 : .72;
-        boot.rotation.x = boost ? -.18 : -.26;
-        upper.rotation.set(boost ? .26 : .045,-side*.017,0);
-        forearm.rotation.set(boost ? -.17 : -.15,side*(boost ? 0 : .04),0);
-        hand.rotation.x = -.05;
-      } else {
-        step(limb,(phase+(side > 0 ? 0 : 1))%2,walk,contact,drop,stepOffset);
-        // Fold the lead arm inward a little while the opposite hand
-        // passes just outside the raised thigh guard.
-        const armSwing = side*swing, across = Math.max(0,-armSwing);
-        upper.rotation.set(.14*armSwing+.121*walk+.061*relaxed-.007*breath,
-          -side*(.022*walk+(display ? .155 : .035)*relaxed),0);
-        forearm.rotation.set(-.08*relaxed-.084*walk+.024*armSwing,side*.07*across,0);
-        hand.rotation.x = -.06*armSwing;
-      }
+      const {side,thigh} = limb;
+      thigh.position.set(side*hipX+sway,setback,chest.position.z);
+      const legPhase = (phase + (side > 0 ? 0 : 1)) % 2;
+      step(limb,legPhase,contact,track,stepOffset,motion);
+      swingArm(limb,motion);
     }
+    vest?.(rifleSpares,reload,rifleSlot);
+    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,sprint,slide,
+      reload:MathUtils.clamp(reload,0,1),rifleSlot});
+    // Keep even a small braking burn visible. The jets respond immediately,
+    // while the limbs follow the slower thrust blend.
+    const power = Math.sqrt(MathUtils.clamp(Number(boost),0,1));
+    if (plume) plume.uniforms.power.value = power;
     for (const mesh of jets) {
-      mesh.visible = boost;
-      mesh.scale.z = boost ? mesh.scale.x*(12 + Math.sin(time*43)) : 0;
+      mesh.visible = power > 0;
+      mesh.scale.z = power*mesh.scale.x*(12 + Math.sin(time*43));
     }
   }
 

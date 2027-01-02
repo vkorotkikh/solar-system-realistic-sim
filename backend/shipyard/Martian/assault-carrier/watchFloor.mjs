@@ -1,5 +1,5 @@
-import { Group, Vector3 } from 'three';
-import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { Group, Mesh, QuadraticBezierCurve3, TubeGeometry, Vector3 } from 'three';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 
 // The ship and the crew integrator use the same stair pitch and landing.
 export const watchPlatform = {
@@ -8,60 +8,147 @@ export const watchPlatform = {
 const { halfWidth, start, top, end, height, stairWidth, underside } = watchPlatform;
 const sides = [-1,1];
 const up = new Vector3(0,0,1);
+const task = material('hot').clone();
+task.name = 'Operations task lighting';
+task.color.setHex(0xe08662);
+task.emissive.setHex(0xff7047);
+task.emissiveIntensity = .62;
 
-function pipe(g, a, b, r, finish='edge') {
-  const from = new Vector3(...a), to = new Vector3(...b);
+function pipe(g, from, to, radius, finish='edge') {
   const delta = to.clone().sub(from);
-  const center = from.lerp(to,.5);
-  const tube = drum(g,finish,center.x,center.y,center.z,r,delta.length(),10);
+  const center = from.clone().lerp(to,.5);
+  const tube = drum(g,finish,center.x,center.y,center.z,radius,delta.length(),10);
   tube.quaternion.setFromUnitVectors(up,delta.normalize());
-  return tube;
 }
 
-// Access panels have two rows of recessed slots over an illuminated void.
-function grating(g, x, y, z, width, depth, slots) {
-  block(g,'black',x,y,z+.011,width,depth,.022);
-  block(g,'steel',x,y,z+.022,width-.038,depth-.038,.018);
-  const pitch = (width-.11)/slots;
+// Trim the adjoining pipes to the tangents. Each bend has its own bounds,
+// so the rail can turn onto the gallery without closing the stair opening.
+function bend(g, corner, incoming, outgoing, trim) {
+  const a = corner.clone().addScaledVector(incoming,-trim);
+  const b = corner.clone().addScaledVector(outgoing,trim);
+  const curve = new QuadraticBezierCurve3(a,corner,b);
+  g.add(new Mesh(new TubeGeometry(curve,5,.017,10),material('edge')));
+  return [a,b];
+}
+
+function grip(g, from, to) {
+  const axis = to.clone().sub(from).normalize();
+  pipe(g,from,to,.021,'black');
+  for (const [p,sign] of [[from,-1],[to,1]]) {
+    pipe(g,p,p.clone().addScaledVector(axis,sign*.014),.022,'oxide');
+  }
+}
+
+function guard(g, side) {
+  const x = side*stairWidth/2;
+  const supports = [stairWidth/2,1.6,2.67,3.78];
+  const a = start+.025, b = top+.075, outer = side*supports.at(-1);
+  const base = new Vector3(x,a,1.04), turn = new Vector3(x,b,height+1.04);
+  const endPost = new Vector3(outer,b,turn.z);
+  const slope = turn.clone().sub(base).normalize(), across = new Vector3(side,0,0);
+  const [foot,rise] = bend(g,base,up,slope,.09);
+  const [crest,landing] = bend(g,turn,slope,across,.056);
+  const [endGrip,returnTop] = bend(g,endPost,across,up.clone().negate(),.09);
+  pipe(g,rise,crest,.017);
+  pipe(g,landing,endGrip,.017);
+  // The intermediate rail is bare tubing below the insulated handholds.
+  pipe(g,new Vector3(x,a,.52),new Vector3(x,b,height+.52),.012,'steel');
+  pipe(g,new Vector3(x,b,height+.52),new Vector3(outer,b,height+.52),.012,'steel');
+  const post = (u,v,z,to) => {
+    pipe(g,new Vector3(u,v,z),to,.017);
+    drum(g,'steel',u,v,z+.011,.048,.022,10);
+    drum(g,'slate',u,v,z+.042,.034,.056,10,.021);
+    drum(g,'steel',u,v,to.z-.018,.021,.036,10);
+  };
+  post(x,a,.05,foot);
+  post(x,(a+b)/2,height/2+.09,base.clone().lerp(turn,.5));
+  post(x,b,height,new Vector3(x,b,turn.z-.008));
+  post(outer,b,height,returnTop);
+
+  for (const t of [0,.5]) grip(g,base.clone().lerp(turn,t+.051),base.clone().lerp(turn,t+.449));
+  for (let i=1;i<supports.length;i++) {
+    const u = supports[i-1], v = supports[i];
+    if (i<supports.length-1) post(side*v,b,height,new Vector3(side*v,b,turn.z));
+    grip(g,new Vector3(side*(u+.12),b,turn.z),new Vector3(side*(v-.12),b,turn.z));
+  }
+}
+
+// Flush access panels with a captive pull at the forward edge.
+function panel(g, x, y, z, width, depth) {
+  block(g,'slate',x,y,z-.007,width,depth,.014);
+  if (x===0) return; // Keep the central landing clear of fittings.
+  const v = y-depth/2+.148;
+  block(g,'black',x,v,z+.0005,.126,.038,.002);
+  block(g,'steel',x,v,z+.002,.092,.017,.002);
+}
+
+// Low-profile air returns with a removable, clipped cover.
+function grating(g, x, y, z, width, depth) {
+  const w = width/2, d = depth/2;
+  block(g,'black',x,y,z+.002,width,depth,.006);
+  loft(g,'steel',[
+    [z+.004,x,y,w-.005,d-.005,.026],
+    [z+.01,x,y,w-.011,d-.011,.026],
+  ]);
   for (const s of sides) {
-    block(g,'slate',x,y+s*(depth/2-.06),z+.033,width-.12,.035,.008);
-    for (let i=0;i<slots;i++) {
-      const u = x+(i+.5-slots/2)*pitch;
-      block(g,'black',u,y+s*depth*.2,z+.032,pitch*.58,depth*.253,.008);
-      block(g,'lamp',u,y+s*depth*.2,z+.037,pitch*.29,depth*.205,.005);
+    const v = y+s*(d-.064);
+    block(g,'black',x,v,z+.011,.24,.043,.003);
+    block(g,'edge',x,v,z+.014,.181,.018,.006);
+    for (let i=-3;i<=3;i++) {
+      block(g,'black',x+i*width/9,y+s*d*.425,z+.011,width*.053,d*.51,.003);
     }
   }
+}
+
+function stringer(g, side) {
+  const x = side*stairWidth/2;
+  const pitch = Math.atan2(height,top-start);
+  // Recess the web between two narrow flanges, with its ends seated in
+  // the deck shoe and the edge of the landing.
+  const a = start+.135, b = top-.009;
+  const y = (a+b)/2, z = (y-start)*Math.tan(pitch)-.049;
+  const length = (b-a)/Math.cos(pitch);
+  block(g,'slate',x,y,z,.036,length,.142).rotation.x = pitch;
+  for (const s of sides) {
+    block(g,'steel',x,y,z,.082,length,.014).rotateX(pitch).translateZ(s*.072);
+  }
+  block(g,'steel',x,start+.094,.046,.116,.222,.027);
 }
 
 function deckAndStairs(g) {
   const y = (top+end)/2;
-  block(g,'black',0,y,(height+underside)/2,2*halfWidth,end-top,height-underside);
+  const frame = height-underside-.086;
+  block(g,'black',0,y,underside+frame/2,2*halfWidth,end-top,frame);
   block(g,'steel',0,y,height-.043,2*halfWidth,end-top,.086);
   for (let i=-4; i<=4; i++) {
-    block(g,'slate',i*.85,y,height,.839,end-top-.04,.009);
+    for (const s of sides) {
+      panel(g,i*.85,y+s*(end-top)/4,height+.0045,.842,(end-top)/2-.012);
+    }
   }
-  // The stairwell is open between stringers. The tread edges carry
-  // contrasting anti-slip noses and a warm locator on either side.
+  // Folded tread trays with non-slip inserts, a brushed leading edge and
+  // small markers on the first, last and intermediate steps.
   const count=12, rise=height/count, run=(top-start)/count;
   for (let n=0;n<count;n++) {
     const v = start+(n+.5)*run, z = (n+1)*rise;
-    block(g,'steel',0,v,z-.037,stairWidth,run+.025,.074);
-    block(g,'black',0,v,z+.001,stairWidth-.05,run-.027,.009);
-    block(g,'edge',0,v-run*.5,z-.017,stairWidth,.04,.034);
+    const nose = v-run/2;
+    // Stop the last tray exactly at the leading edge of the gallery.
+    block(g,'steel',0,v-.004,z-.024,stairWidth,run+.008,.048);
+    block(g,'black',0,v,z+.001,stairWidth-.105,run-.042,.008);
+    block(g,'edge',0,nose,z-.008,stairWidth-.078,.029,.021);
     for (const s of sides) {
-      block(g,'hot',s*.556,v-run*.5-.021,z-.019,.095,.008,.019);
+      block(g,'slate',0,v+s*.039,z+.005,stairWidth-.169,.013,.004);
+      block(g,'oxide',s*.558,nose-.015,z-.008,.077,.004,.014);
+      drum(g,'steel',s*(stairWidth/2+.021),v+run/2-.055,z-.039,.012,.01,6).rotation.y = Math.PI/2;
+      if (n%4===0 || n===count-1) {
+        block(g,'black',s*.558,nose-.01,z-.032,.084,.011,.021);
+        block(g,'hot',s*.558,nose-.016,z-.032,.052,.004,.008).material = task;
+      }
     }
   }
-  for (const s of sides) {
-    const x = s*stairWidth/2;
-    const rail = block(g,'slate',x,(start+top)/2,height/2+.07,.124,Math.hypot(top-start,height),.18);
-    rail.rotation.x = Math.atan2(height,top-start);
-    for (let i=0;i<3;i++) {
-      const a = i/3, b = a+.28;
-      pipe(g,[x-s*.066,start+a*(top-start),height*a+.07],[x-s*.066,start+b*(top-start),height*b+.07],.016,'lamp');
-    }
+  for (const side of sides) {
+    stringer(g,side);
+    grating(g,side*2.55,10.38,height+.005,.65,.57);
   }
-  for (const s of sides) grating(g,s*2.86,10.19,height+.005,.7,.57,8);
   // The crew simulator resolves this whole volume as one stair and a
   // two-sided slab. The railings added later remain individual colliders.
   for (const mesh of g.children) mesh.userData.walkSurface = true;
@@ -71,49 +158,35 @@ export function watchFloor(g) {
   const work = new Group();
   deckAndStairs(work);
   g.add(...work.children.slice());
-  const red = material('hot').clone();
-  red.color.setHex(0xaa2016);
-  red.emissive.setHex(0xff452d);
-  red.emissiveIntensity = 1.55;
-  red.name = 'Operations task lighting';
-  block(g,'slate',0,8,.01,7.9,9.97,.02);
+  block(g,'black',0,8,.01,7.9,9.97,.02);
   for (let i=-3;i<=3;i++) {
     for (const j of [4.02,6,7.98,9.96,11.94]) {
-      block(g,'steel',i*1.12,j,.023,1.108,1.966,.022);
+      panel(g,i*1.12,j,.034,1.111,1.969);
     }
   }
   for (const s of sides) {
-    const x = s*stairWidth/2;
-    for (const v of [3.78,4.86,5.94,7.02]) grating(g,s*1.74,v,.034,.68,.96,9);
-    for (const v of [4.17,5.25,6.33]) grating(g,s*3.39,v,.034,.65,.86,7);
+    for (const v of [4.02,6]) grating(g,s*2.24,v,.034,.58,.8);
+    grating(g,s*3.36,6,.034,.55,.72);
+    grating(g,s*1.12,7.98,.034,.55,.72);
 
-    // Red task light under the overhang washes only the recessed stations.
+    // Two hooded task lights above each recessed station.
     for (const u of [1.3,2.8]) {
-      block(g,'black',s*u,10.04,underside-.043,1.3,.24,.086);
-      block(g,'hot',s*u,10.04,underside-.089,1.18,.077,.014).material = red;
+      block(g,'steel',s*u,10.04,underside-.023,.87,.122,.046);
+      block(g,'black',s*u,10.04,underside-.048,.801,.078,.016);
+      block(g,'hot',s*u,10.04,underside-.057,.68,.028,.006).material = task;
     }
     for (const v of [10.86,11.62,12.38]) {
-      block(g,'black',s*2.23,v,underside-.048,3.24,.1,.096);
+      block(g,'black',s*2.23,v,underside-.033,3.24,.069,.066);
     }
-    block(g,'edge',s*2.3,top-.01,height-.103,3.06,.05,.154);
-    for (let i=0;i<15;i++) {
-      block(g,'oxide',s*(.91+i*.195),top-.041,height-.103,.09,.02,.164).rotation.y=-.57;
+    // Removable edge guards, with warning paint confined to the joins.
+    for (const u of [1.28,2.3,3.32]) {
+      block(g,'slate',s*u,top-.01,height-.103,1.008,.049,.184);
+      block(g,'steel',s*u,top-.036,height-.061,.971,.013,.028);
+      for (const t of sides) {
+        block(g,'oxide',s*(u+t*.423),top-.036,height-.125,.033,.008,.085).rotation.y=-s*t*.52;
+        block(g,'edge',s*(u+t*.454),top-.044,height-.061,.018,.005,.017);
+      }
     }
-    // Short tube sections approximate the radiused return of the handrail.
-    const a = start+.025, b = top+.075, c = height+1.04;
-    for (const v of [a,(a+b)/2,b]) {
-      const z = (v-a)/(b-a)*height;
-      pipe(g,[x,v,z],[x,v,z+1.04],.036);
-      drum(g,'black',x,v,z+.105,.061,.14,12);
-    }
-    for (const z of [.52,1.04]) {
-      pipe(g,[x,a,z],[x,b,height+z],.037);
-      pipe(g,[x,b,height+z],[s*3.78,b,height+z],.038);
-      pipe(g,[s*3.78,b,height+z],[s*3.78,b,height+.06],.034);
-    }
-    for (const u of [1.6,2.67]) {
-      pipe(g,[s*u,b,height],[s*u,b,c],.036);
-      drum(g,'black',s*u,b,height+.065,.068,.11,12);
-    }
+    guard(g,s);
   }
 }

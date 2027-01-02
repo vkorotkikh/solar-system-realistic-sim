@@ -39,7 +39,7 @@ figcaption{padding:10px}
 <body>
 <header>
   <div><small>Martian Navy &nbsp; / &nbsp; 32</small><h1>Scirocco gallery</h1></div>
-  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="goliath.html">Goliath Mk II</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
+  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="goliath.html">Goliath Mk II</a><a href="goliath-review.html">Armor markup</a><a href="#interiors">Mission interiors</a><a href="goliath-range.html">Firing range</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
 </header>
 <main></main>
 <dialog aria-labelledby="caption">
@@ -82,39 +82,95 @@ const groups = [
   ['Goliath Mk II', [
     ['goliath-turnaround','Armor · Four views','goliath.html'],
     ['goliath-film','Equipment bay · Cinematic','goliath.html'],
+    ['goliath-wearer','Helmet · Worn visor','goliath.html#helmet'],
+    ['goliath-helmet','Helmet · Studio close-up','goliath.html#helmet'],
+    ['goliath-pack','Back armor · Launcher and thrusters','goliath.html#pack'],
+    ['goliath-thrusters','Backpack · Thruster close-up','goliath-review.html#thrusters'],
+    ['goliath-spine','Spinal plates · Landing replay','goliath.html#spine'],
+    ['goliath-wrist','Right gauntlet · Rotary gun','goliath.html#wrist'],
+    ['goliath-vest','Chest rig','goliath.html#vest'],
+    ['goliath-rifle','Rifle','goliath.html#rifle'],
+    ['goliath-kneel','Kneeling','goliath.html#kneel'],
+    ['goliath-reload','Reload','goliath.html#reload'],
     ['goliath-worn','D13 · Third-person view',flight+'&aboard=walk&deck=13&station=goliath']
   ]],
+  ['Mission interiors', [
+    ['goliath-range','Chariot · Marine cabin','goliath-range.html#earth'],
+    ['directorate','UNN Directorate · Security','goliath-range.html#earth'],
+    ['dispatch','UNN Directorate · Dispatch','goliath-range.html#earth'],
+    ['goliath-visor','Mosquito · Forward airlock','goliath-range.html#ship'],
+    ['mosquito-seats','Mosquito · Jump seats','goliath-range.html#ship'],
+    ['unn-crossway','UNN 01 · Hull passage','goliath-range.html#ship'],
+    ['unn-support','UNN 01 · Command support','goliath-range.html#ship'],
+    ['unn-medical','UNN 02 · Habitation','goliath-range.html#ship'],
+    ['unn-command','UNN 03 · Command','goliath-range.html#ship']
+  ], 'interiors'],
   ['Systems and decks', [
-    ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
+    ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Twin reactor section'],['pdc','PDC layout'],
+    ['power-feeds','Power distribution','section/power'],['battery-backup','Emergency power','section/reserve'],
+    ['dorsal-stores','Dorsal cable runs','section/cables'],['reserve-chariot','Reserve Chariot','section/spare'],
+    ['medical-plan','D07 · Infirmary','plan/D07'],['stores-plan','D19 · Stores and aid station','plan/D19'],['power-plan','D23 · Power switching','plan/D23'],
     ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],
     ['flight-plan','D01 · Avionics','plan/D01'],['filters','D08 · Air filtration','section/filters'],
     ['recon-plan','D13 · Force Recon','plan/D13'],
     ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],
+    ['boarding-trainer','Boarding trainer','trainer'],['trainer-hull','Trainer inside Scirocco','trainer/hull'],
+    ['nacelle-buffers','Nacelle buffers','section/buffers'],['keel-cooling','Keel cooling','section/cooling'],
+    ...[17,13,9].map((deck,i) => ['route-0'+(i+1),'D'+String(deck).padStart(2,'0')+' to Chariot 0'+(i+1),'section/board'+(i+1)]),
+    ['hall-aft','D17 · Casualty and cargo drills','section/ready1'],
+    ['ready-rooms','D13 · Force Recon embarkation','section/ready'],
+    ['hall-forward','D09 · Belay training','section/ready3'],['service-galleries','Service galleries','section/flanks'],
+    ['ducts','Air distribution','section/air'],['spine-magazine','Spine magazine','section/spine'],
+    ['freshwater','Fresh water · Four reserves','section/water'],['water-bank','W01 · Engineering water','section/water1'],
+    ['repair-depot','Damage control','section/repairs'],['forward-stores','Forward replenishment','section/stores'],
+    ['magazines','Forward magazines','section/ammo'],['bow-tubes','Bow launchers','section/tubes'],
     ['tankage','CO₂ and reactor fuel','section/tanks'],['wireframe','Wireframe','overview/wireframe']
   ]],
   ['Life aboard Scirocco', [
-    ['avionics','D01 · Avionics',1],['briefing','D02 · Briefing',2],
+    ['avionics','D01 · Receivers',1],['tracking','D01 · Tracking',1,true],
+    ['diagnostics','D01 · Diagnostics',1,true],['briefing','D02 · Briefing',2],
     ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
-    ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
-    ['imaging','D07 · Imaging',7,true],['ward','D07 · Recovery and isolation',7,true],
-    ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
-    ['controls','D08 · Life support controls',8,true],
+    ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Trauma surgery',7],
+    ['imaging','D07 · Imaging',7,true],['ward','D07 · Isolation bays',7,true],
+    ['crossing','D07 · Medical passage',7,true],['waiting','D07 · Waiting room',7,true],
+    ['triage','D07 · Triage room',7,true],['sterile-supply','D07 · Sterile supply',7,true],
+    ['icu','D07 · Intensive care',7,true],['recovery','D07 · Long-term care',7,true],
     ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
     ['drills','D10 · Drill court',10,true],['aboard-troops','D11 · Marine quarters',11],
     ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
     ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
-  ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
-  ['D09 · Bridge, flight control and boarding', [
+  ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+encodeURIComponent(file.replaceAll('-',' ')):'')])],
+  ['D08 · Life support', [
+    ['life-plan','Air and water rooms · Deck plan','plan/D08'],
+    ...[
+      ['life-crossing','Pressure passage','crossing'],['life-service','Service passage','service'],
+      ['controls','Starboard watch room'],['life-samples','Port sampling bench','samples'],
+      ['life-support','Air treatment','air'],['life-filters','Filter service aisle','filters'],
+      ['life-reserve','Gas reserve','reserve'],['water','Water recovery'],
+      ['life-supplies','Wet-side supplies','supplies']
+    ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=8&station='+station])
+  ], 'life-support'],
+  ['D09 · Bridge and flight control', [
     ['bridge','Armored capsule · Deck plan','plan/D09'],
     ['flight-control','Flight control · Cutaway','section/flight'],
-    ['prep-plan','Marine preparation · Cutaway','section/prep'],
     ['aboard','Command table',flight+'&aboard=walk&deck=9'],
     ...[
       ['gallery-watch','Upper watch','watch'],['operations','Lower operations pit'],
       ['capsule','Armored entrance'],['pilot','Flight control','flight'],
-      ['helm','Pilot instruments'],['director','Flight director'],
-      ['prep','Marine equipment'],['boarding','Boarding Chariot 03']
+      ['helm','Pilot instruments'],['navigator','Navigator seat'],['director','Flight director']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=9&station='+station])
+  ]],
+  ['Marine prep and boarding', [
+    ['prep-plan','Marine preparation · Cutaway','section/prep'],
+    ['prep','Marine equipment',flight+'&aboard=walk&deck=13&station=prep'],
+    ['test-bench','D13 · Helmet seal test',flight+'&aboard=walk&deck=13&station=test%20bench'],
+    ['boarding','Boarding Chariot 02',flight+'&aboard=walk&deck=13&station=boarding'],
+    ['chariot-flight-deck','Chariot 02 · Flight deck via ladder',flight+'&aboard=walk&deck=13&station=chariot'],
+    ...[[17,'D17 · Casualty drills'],[13,'D13 · Goliath preparation'],[9,'D09 · Belay training']].flatMap(([deck,title],i) => [
+      ['exercises-'+deck,title,flight+'&aboard=walk&deck='+deck+'&station=exercises'],
+      ['hall-'+deck,'Chariot 0'+(i+1)+' · Hall and apron',flight+'&aboard=walk&deck='+deck+'&station=hall'],
+      ['chariot-'+deck,'Chariot 0'+(i+1)+' · Marine cabin',flight+'&aboard=walk&deck='+deck+'&station=chariot']
+    ])
   ]],
   ['D20 · Engineering', [
     ['engineering-plan','Control room and walkways','plan/D20'],
@@ -122,8 +178,14 @@ const groups = [
       ['engineering','Engineering control','control'],['readouts','Plant monitor'],
       ['projectors','Drive and propellant projectors'],['seats','Five-point harnesses'],
       ['console','Fusion watch console','seats'],['catwalk','Pump access'],
-      ['backup','Emergency isolation'],['machinery','Machinery well']
+      ['service','Instrument service benches'],['backup','Emergency isolation'],['machinery','Machinery well'],['switchyard','Power switchyard']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=20&station='+station])
+  ]],
+  ['Walk · Dorsal and aft stores', [
+    ['aid-station','D19 · Secondary medbay',flight+'&aboard=walk&deck=19&station=aid%20station'],
+    ['spine','D19 · Spine annex',flight+'&aboard=walk&deck=19&station=spine'],
+    ...['Repair stores','Filter stores','Power switching','Pump service','Recovery'].map((title,i) =>
+      ['aboard-d'+(21+i),'D'+(21+i)+' · '+title,flight+'&aboard=walk&deck='+(21+i)])
   ]],
   ['Steering', [
     ['turn','Maneuvering over Mars',flight],['pulse','Steering pulse calculator','flight-physics.html#steering']
@@ -146,12 +208,14 @@ function show(i) {
   $('full').alt = title;
   $('caption').textContent = number(index) + ' / ' + photos.length + '　' + title;
   $('inspect').href = target.startsWith(flight) || target.includes('.html') ? target : 'index.html#' + target;
-  $('inspect').textContent = target === 'goliath.html' ? 'Watch' : target.startsWith(flight) ? 'Fly' : 'Explore';
+  $('inspect').textContent = target.startsWith('goliath-review.html') ? 'Mark up' :
+    target.startsWith('goliath-range.html') ? 'Train' : target === 'goliath.html' ? 'Watch' : target.startsWith(flight) ? 'Fly' : 'Explore';
   if (!dialog.open) dialog.showModal();
 }
-for (const [name,images] of groups) {
+for (const [name,images,id] of groups) {
   const h = document.createElement('h2');
   h.textContent = name;
+  if (id) h.id = id;
   const grid = document.createElement('div');
   grid.className = 'grid';
   for (const photo of images) {

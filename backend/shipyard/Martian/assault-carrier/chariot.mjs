@@ -2,9 +2,11 @@ import * as T from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
 import { batchSkiff } from './skiffPDC.mjs';
 import { bindSkiffPDC } from './skiffMotion.mjs';
+import { boardingRamp } from './embarkedCabin.mjs';
 import { lander } from './bay.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
-import { landingCrew } from './landingCrew.mjs';
+import { chariotFinishes } from './goliath/chariotFinish.mjs';
+import { bakeLandingCrew } from './landingCrew.mjs';
 import { landingStage, hoverHeight } from './landing.mjs';
 import layout from './layout.json' with { type:'json' };
 
@@ -26,7 +28,15 @@ export const mountView = {
 };
 export const cabinView = {
   title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.05,hoverHeight-1.08,4.61],
-  note:'A 3.62 m aisle narrows to 2.94 m at the airlock. Drag to look back at the ladder to the flight deck.',
+  note:'A 3.62 m aisle narrows to 2.94 m at the airlock. Choose Climb to cockpit to enter the Earth mission at the aft ladder.',
+};
+export const kitView = {
+  title:'Chariot · Mission lockers', dir:[0,0,.04], at:[0,hoverHeight-1.275,7.56],
+  note:'Six sealed cases flank the cockpit ladder. Each of the twelve Marine seats has a strapped kit pack underneath.',
+};
+export const squadView = {
+  title:'Chariot · Goliath Mk II', dir:[1.88,-.21,9.33], at:[.12,-2.27,21.5],
+  note:'The first three Marines are on the ramp. The fourth covers the exit from inside the airlock.',
 };
 export const landingView = {
   title:'Chariot · Final approach', dir:[-16,-3.65,30], at:[0,1.85,12],
@@ -39,13 +49,37 @@ function cabin(open,loaded=true) {
   const group = new T.Group();
   group.name = 'Chariot · Crew and Marine cabin';
   dropshipInterior(group,open,loaded);
-  batch(group);
+  if (open) {
+    // Keep the clamped suits separate so their racks can stand empty
+    // once all four Marines have moved onto the ramp and into the lock.
+    const racks = new T.Group();
+    racks.name = 'Stowed suits';
+    for (const suit of group.getObjectsByProperty('name','Goliath')) racks.attach(suit);
+    const paint = chariotFinishes();
+    paint.bakeCabin(group);
+    paint.bake(racks,false);
+    group.add(racks);
+  } else batch(group);
   return group;
 }
 
-export function dockedCabins(dropships) {
+export function dockedCabins(dropships, finish) {
   // The carrier cutaway already shows all twelve suits on D13.
-  const module = cabin(false,false);
+  // A cutaway replaces the sealed flight hull so its batched ramp
+  // cannot block the doorway. Damage mode keeps the original hull.
+  let module;
+  if (finish) {
+    module = lander();
+    boardingRamp(module);
+    batchSkiff(module);
+    module.traverse(finish);
+    const interior = new T.Group();
+    dropshipInterior(interior,true,false,undefined,{stowed:true});
+    batch(interior);
+    module.add(interior);
+  } else {
+    module = cabin(false,false);
+  }
   const group = new T.Group();
   for (const drop of dropships) {
     const inside = module.clone();
@@ -76,7 +110,6 @@ export function chariotViews(finish) {
     (flight.visible ? moveFlight : moveLanded)(progress);
   }
   const open = cabin(true);
-  landed.add(open);
   let site, crew;
   const ambient = new T.HemisphereLight();
   function sun(color,power,x,y,z) {
@@ -109,16 +142,18 @@ export function chariotViews(finish) {
     landed.visible = landing || section;
     flight.visible = !landed.visible;
     cabinLights.visible = inside;
+    open.getObjectByName('Stowed suits').visible = !landing || inside;
     if (landing && !site) {
       site = landingStage();
       root.add(site);
-      crew = landingCrew();
-      crew.name = 'Disembarking Marines';
-      batch(crew);
+      crew = bakeLandingCrew();
       landed.add(crew);
       crew.traverse(finish);
     }
-    if (site) site.visible = crew.visible = landing;
+    if (site) {
+      site.visible = landing;
+      crew.visible = landing && !inside;
+    }
     craft.position.y = landing ? hoverHeight : 0;
     ambient.color.set(landing ? 0xfff6ec : 0xdeecff);
     ambient.groundColor.set(landing ? 0xc89f7d : 0xb6c7dd);
@@ -133,6 +168,8 @@ export function chariotViews(finish) {
     }
   }
   craft.traverse(finish);
+  // The cabin already has close-up materials shared with Earth.
+  landed.add(open);
   // The section plane bisects the roof PDC and the forward ramp.
   landed.traverse(mesh => {
     if (!mesh.isMesh || mesh.parent === open) return;

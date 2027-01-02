@@ -29,26 +29,45 @@ export function armorPass(renderer,camera) {
         vec4 v = inverse * vec4(2.*uv-1.,2.*z-1.,1.);
         return v.xyz/v.w;
       }
+      vec3 sampleAt(vec2 uv) {
+        return atPixel(uv,texture2D(zBuffer,uv).r);
+      }
+      float contact(vec3 normal, vec3 delta) {
+        float d = max(length(delta),.0001);
+        return max(0.,(dot(normal,delta)-.00055)/d-.06)*(1.-smoothstep(.015,.07,d));
+      }
       void main() {
         float depth = texture2D(zBuffer,coord).r;
-        vec3 p = atPixel(coord,depth);
-        vec3 normal = normalize(cross(dFdx(p),dFdy(p)));
         vec3 color = texture2D(frame,coord).rgb;
         float noise = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         if (depth < 1.) {
-          float angle = 6.283185*noise;
+          // Keep the normal on this plate at depth breaks. Reuse these
+          // four neighbours for close contact within the 16-sample budget.
+          vec3 p = atPixel(coord,depth);
+          vec2 size = vec2(textureSize(zBuffer,0));
+          vec2 pixel = 1./size;
+          vec3 right = sampleAt(coord+vec2(pixel.x,0.))-p;
+          vec3 left = p-sampleAt(coord-vec2(pixel.x,0.));
+          vec3 up = sampleAt(coord+vec2(0.,pixel.y))-p;
+          vec3 down = p-sampleAt(coord-vec2(0.,pixel.y));
+          vec3 normal = normalize(cross(abs(right.z)<abs(left.z) ? right : left,
+                                        abs(up.z)<abs(down.z) ? up : down));
+          float shade = .85*(contact(normal,right) + contact(normal,-left)
+            + contact(normal,up) + contact(normal,-down));
+          // Start between the axial taps and limit angular jitter so
+          // moving seams don't sparkle.
+          float angle = .785398+.2*noise;
           vec2 dir = vec2(cos(angle),sin(angle));
-          vec2 radius = vec2(projection[0][0],projection[1][1])*.034/(-p.z);
-          float shade = 0.;
-          for (int i=0; i<16; ++i) {
-            float r = (float(i)+1.)/16.;
-            vec2 uv = coord+radius*dir*r*r;
-            vec3 delta = atPixel(uv,texture2D(zBuffer,uv).r)-p;
-            float d = max(length(delta),.0001);
-            shade += max(0.,(dot(normal,delta)-.00055)/d-.06)*(1.-smoothstep(.015,.07,d));
+          vec2 radius = size*vec2(projection[0][0],projection[1][1])*.034/(-p.z);
+          for (int i=0; i<12; ++i) {
+            float r = (float(i)+2.)/13.;
+            // Nearest depth belongs to the pixel centre. A subpixel ray
+            // with that depth would falsely occlude a sloping surface.
+            vec2 uv = coord + round(radius*dir*r*r)*pixel;
+            shade += contact(normal,sampleAt(uv)-p);
             dir = mat2(-.73737,.67549,-.67549,-.73737)*dir;
           }
-          color *= 1.-min(.65,shade*.145);
+          color *= 1.-min(.65,shade*.15);
         }
         gl_FragColor = vec4(color,1.);
         #include <tonemapping_fragment>

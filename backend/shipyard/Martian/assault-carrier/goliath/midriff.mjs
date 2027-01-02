@@ -1,6 +1,6 @@
 import {
   BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Float32BufferAttribute,
-  LatheGeometry, Mesh, Shape, TubeGeometry, Vector2, Vector3,
+  MathUtils, Mesh, Shape, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { loft, material, rod } from './kit.mjs';
 
@@ -197,13 +197,33 @@ function pelvis(g, hero) {
   }
 }
 
-// Tapered, overlapping leaves are pinned between the floating spinal
-// couplers and the ends of the belt. The three pivots follow the lumbar arc.
-function spine(g, hero) {
-  insert(g,'rubber',142,29,[[-17,1238],[-17,1456],[17,1456],[17,1238]],hero?2:0);
-  insert(g,'shadow',159,34,[[-29,1221],[-63,1254],[-19,1257],[19,1257],[63,1254],[29,1221]],hero?1.5:0);
-  for (let i=0; i<3; i++) {
-    const z = 1266+59*i, y = [147,144,146][i];
+const pivots = [1266,1325,1384];
+
+// Tapered leaves are pinned between the floating spinal couplers and the
+// belt. The slides nest under the next plate when the back straightens.
+function spine(base, leaves, hero) {
+  if (!hero) insert(base,'rubber',142,29,[[-17,1238],[-17,1456],[17,1456],[17,1238]],0);
+  insert(base,'shadow',159,34,[[-29,1221],[-63,1254],[-19,1257],[19,1257],[63,1254],[29,1221]],hero?1.5:0);
+  for (const [i,z] of pivots.entries()) {
+    const g = leaves[i], y = [147,144,146][i];
+    if (hero) {
+      // Each cuff reaches underneath the next one even when the side
+      // pins lift away from the lining at the outside of a bend.
+      const folds = [[70,0],[58,0],[54,4],[50,0],[46,4],[42,0],[-14,0]];
+      shell(g,'rubber',folds.map(([dz,r]) => mirror([
+        [0,127+r,z+dz],[39,126+r,z+dz],[85,119+r,z+dz],[115,105+r,z+dz],
+      ])),54,1,true);
+      // The far socket travels inwards as well as up. Rake the rails
+      // towards the lining so their tips stay inside the next socket.
+      shell(g,'rubber',[
+        [[-17,111,z+76],[17,111,z+76]],
+        [[-17,140,z+48],[17,140,z+48]],
+        [[-17,140,z-18],[17,140,z-18]],
+      ],37,1,true);
+      for (const s of sides) {
+        rod(g,'steel',mm([s*9,141,z+50]),mm([s*9,114,z+77]),.004,8);
+      }
+    }
     insert(g,'plate',y+6,29,[
       [-14,z-4],[14,z-4],[16,z+31],[27,z+41],[22,z+53],[-22,z+53],[-27,z+41],[-16,z+31],
     ],hero?2:0);
@@ -239,13 +259,13 @@ function spine(g, hero) {
     }
   }
   if (!hero) return;
-  insert(g,'plate',161,29,[[-14,1226],[-29,1242],[-17,1269],[17,1269],[29,1242],[14,1226]],2);
-  insert(g,'plate',162,5,[[-9,1232],[-18,1243],[-12,1259],[12,1259],[18,1243],[9,1232]],1);
-  insert(g,'rubber',164,6,[[-8,1238],[-12,1246],[12,1246],[8,1238]],.8);
+  insert(base,'plate',161,29,[[-14,1226],[-29,1242],[-17,1269],[17,1269],[29,1242],[14,1226]],2);
+  insert(base,'plate',162,5,[[-9,1232],[-18,1243],[-12,1259],[12,1259],[18,1243],[9,1232]],1);
+  insert(base,'rubber',164,6,[[-8,1238],[-12,1246],[12,1246],[8,1238]],.8);
   for (const s of sides) {
     for (const x of [38,47]) {
-      rod(g,'rubber',mm([s*x,154,1249]),mm([s*x,161,1249]),.0038,8);
-      rod(g,'edge',mm([s*x,158,1249]),mm([s*x,162,1249]),.0022,6);
+      rod(base,'rubber',mm([s*x,154,1249]),mm([s*x,161,1249]),.0038,8);
+      rod(base,'edge',mm([s*x,158,1249]),mm([s*x,162,1249]),.0022,6);
     }
   }
 }
@@ -319,39 +339,34 @@ function tendons(g, hero, s) {
   }
 }
 
-function hip(g, hero, s) {
-  // Shrouded gimbal with a flush outboard trunnion and canted aft nozzle.
-  const pod = [
-    [1.227,.021,.038,s*.177,.077],
-    [1.257,.034,.071,s*.177,.075],
-    [1.304,.038,.077,s*.171,.064],
-    [1.355,.024,.059,s*.167,.051],
-    [1.376,.018,.035,s*.159,.036],
+function hip(g, hero, s, leaves) {
+  // A closed shroud carries the belt down to the lateral hip pivot.
+  const shroud = [
+    [1.236,.024,.036,s*.175,.061,.62],
+    [1.257,.034,.056,s*.177,.065,.54],
+    [1.304,.038,.062,s*.171,.061,.54],
+    [1.355,.024,.059,s*.167,.051,.62],
+    [1.376,.018,.035,s*.159,.036,.62],
   ];
-  loft(g,'shadow',pod,hero?20:8);
-  const start = new Vector3(s*.176,.152,1.235);
-  const thrust = new Vector3(s*.24,.4,-.884534).normalize();
-  const point = d => start.clone().addScaledVector(thrust,d*.001).toArray();
-  if (!hero) {
-    rod(g,'shadow',point(-79),point(-2),.024,7);
-    rod(g,'rubber',point(-4),point(0),.018,7);
-    return;
+  loft(leaves[1],'shadow',shroud,hero?20:8);
+  // The lower two leaf pivots share a saddle under overlapping cheek plates.
+  const guard = (group,finish,rows,d,b) => shell(group,finish,
+    rows.map(row => row.map(([x,y,z]) => [s*x,y,z])),d,b,s>0);
+  guard(leaves[1],'shadow',[
+    [[95,130,1351],[132,124,1358],[170,108,1352]],
+    [[95,131,1260],[137,127,1251],[179,112,1248]],
+  ],24,hero?2:0);
+  if (!hero) return;
+  for (let i=0; i<2; i++) {
+    const z = pivots[i]+6;
+    guard(leaves[i],'plate',[
+      [[112,132,z+16],[138,132,z+22],[178,122,z+18],[192,109,z+9]],
+      [[108,133,z],[138,135,z-4],[176,128,z-8],[197,103,z-15]],
+      [[115,132,z-11],[136,134,z-19],[175,127,z-26],[197,102,z-26]],
+    ],18,1.8);
+    rod(leaves[i],'rubber',mm([s*129,126,z]),mm([s*129,135,z]),.005,8);
+    rod(leaves[i],'plate',mm([s*129,134,z]),mm([s*129,136,z]),.003,6);
   }
-  // Turn the outer skirt, nozzle lip and interior throat on the plume axis.
-  const nozzle = (finish,profile) => {
-    const lathe = new LatheGeometry(profile.map(([r,d]) => new Vector2(.001*r,.001*d)),24);
-    const part = new Mesh(lathe,material(finish));
-    part.quaternion.setFromUnitVectors(new Vector3(0,1,0),thrust);
-    part.position.copy(start);
-    g.add(part);
-  };
-  nozzle('shadow',[[24,-74],[28,-67],[28,-36],[26,-34],[26,-16],[24,-14],[23,-6],[22,-2]]);
-  nozzle('copper',[[25,-29],[26.7,-28],[26.7,-26],[25,-25]]);
-  nozzle('plate',[[25,-34],[27,-33],[27,-30],[25,-29]]);
-  nozzle('edge',[[22,-5],[23,-4],[23,-1],[22,0],[18,0],[17,-1]]);
-  nozzle('rubber',[[17,-1],[15,-7],[10,-19],[10,-24]]);
-  rod(g,'rubber',point(-26),point(-23),.012,16);
-  rod(g,'shadow',point(-80),point(-69),.026,20);
   const hub = (finish,x,r,len,segments=20) =>
     rod(g,finish,mm([s*(x-len),47,1282]),mm([s*x,47,1282]),r*.001,segments);
   hub('plate',216,32,24);
@@ -367,18 +382,38 @@ function hip(g, hero, s) {
   }
 }
 
-export function midriff(g,hero) {
+export function midriff(g,hero,joint,hipZ) {
+  // The rack shares the original rigid assembly, batched by finish.
+  const moving = hero && joint;
+  const base = moving ? joint(g,'Pelvis',0,0,hipZ) : g;
+  const leaves = pivots.map((z,i) => moving ? joint(g,'Lumbar '+(i+1),0,.138,z*.001) : g);
   loft(g,'weave',[
     [.970,.044,.054], [.995,.075,.094], [1.038,.154,.129], [1.075,.193,.143],
     [1.145,.217,.146,0,-.006], [1.24,.207,.149,0,-.013], [1.312,.195,.149,0,-.017],
     [1.378,.184,.151,0,-.021], [1.430,.194,.155,0,-.02], [1.54,.19,.145,0,-.01],
   ],hero?36:12);
   abdomen(g,hero);
-  pelvis(g,hero);
-  spine(g,hero);
+  pelvis(base,hero);
+  spine(base,leaves,hero);
   for (const s of sides) {
     belt(g,hero,s);
-    tendons(g,hero,s);
-    hip(g,hero,s);
+    tendons(base,hero,s);
+    hip(base,hero,s,leaves);
   }
+  if (!moving) return;
+
+  // Undo the chest's ZXY rotation at the seat, within the travel of the
+  // belt. Each leaf takes the angle at the midpoint of its third of the
+  // bend. Rotating its offset as well opens the slides on the outside.
+  const rest = pivots.map(z => new Vector3(0,.138,z*.001-hipZ));
+  return () => {
+    const pitch = MathUtils.clamp(-g.rotation.x,-.24,.08);
+    const yaw = MathUtils.clamp(-g.rotation.z,-.12,.12);
+    base.rotation.set(pitch,-g.rotation.y,yaw,'YXZ');
+    for (let i=0; i<leaves.length; i++) {
+      const leaf = leaves[i];
+      leaf.quaternion.identity().slerp(base.quaternion,1-(i+.5)/leaves.length);
+      leaf.position.copy(rest[i]).applyQuaternion(leaf.quaternion);
+    }
+  };
 }

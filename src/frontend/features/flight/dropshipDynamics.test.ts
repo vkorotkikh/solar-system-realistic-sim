@@ -1,5 +1,7 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { berthSternY } from '../../../../backend/shipyard/Martian/assault-carrier/bay.mjs';
+import { landingRamp } from '../../../../backend/shipyard/Martian/assault-carrier/dropshipHull.mjs';
 import { DAY_SECONDS, J2000_JD } from '../../../constants';
 import { MarsFlight } from './marsFlight';
 import { scirocco } from './vehicles';
@@ -7,6 +9,9 @@ import { scirocco } from './vehicles';
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
 // Reference beam from the turnaround, independent of the flight model.
 const beam = 17.6;
+// The D17, D13 and D09 ramps sit 2.58 m below the docking axes.
+const floors = [126, 142, 158];
+const stations = floors.map(floor => floor + 2.58);
 
 it('launches each occupied berth exactly once and preserves the nominal dry manifest', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
@@ -26,7 +31,7 @@ it('launches each occupied berth exactly once and preserves the nominal dry mani
   expect(new MarsFlight(J2000_JD, free, scirocco).mass).toBe(initial);
 });
 
-it.each([[0, 127.2], [1, 143.1], [2, 159]])('removes exactly the mass and moments of boat %i at %f m', (index, station) => {
+it.each([...stations.entries()])('removes exactly the mass and moments of boat %i at %f m', (index, station) => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
   const before = flight.properties;
   flight.launchDrop(index);
@@ -45,7 +50,7 @@ it.each([[0, 127.2], [1, 143.1], [2, 159]])('removes exactly the mass and moment
   moments(before).forEach((value, i) => expect((value - afterMoments[i]) / 300_000).toBeCloseTo(expected[i], 7));
 });
 
-it('releases with no impulse or jump at the seal even with inherited spin', () => {
+it.each([...floors.entries()])('releases boat %i from the level ramp at %f m without a jump under spin', (index, floor) => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
   const { omega, orientation } = flight.attitude;
   omega.set(.0005, -.0008, .0004);
@@ -57,13 +62,18 @@ it('releases with no impulse or jump at the seal even with inherited spin', () =
   const com = flight.position.clone();
   const at = (arm: Vector3) => velocity.clone().add(spin.clone().cross(arm.sub(com)));
 
-  expect(flight.launchDrop(2)).toBeUndefined();
-  const craft = flight.dropships[2]!;
+  expect(flight.launchDrop(index)).toBeUndefined();
+  const craft = flight.dropships[index]!;
   const bow = new Vector3(0, 0, 1).applyQuaternion(craft.orientation);
-  const seal = datum.clone().add(new Vector3(0, -29.415, 159).applyQuaternion(orientation));
+  const seal = datum.clone().add(new Vector3(0, -29.415, stations[index]).applyQuaternion(orientation));
   expect(origin().distanceTo(datum)).toBeLessThan(1e-8);
   expect(bow.distanceTo(new Vector3(0, 1, 0).applyQuaternion(orientation))).toBeLessThan(1e-12);
   expect(craft.position.distanceTo(seal.addScaledVector(bow, -11))).toBeLessThan(1e-8);
+  // Transform the actual Chariot hinge from the released boat into the
+  // ship frame. Its tread must still meet the carrier slab at t = 0.
+  const hinge = new Vector3(0, landingRamp.y, landingRamp.z - 11).applyQuaternion(craft.orientation)
+    .add(craft.position).sub(datum).applyQuaternion(orientation.clone().invert());
+  expect(hinge.distanceTo(new Vector3(0, berthSternY + landingRamp.z, floor))).toBeLessThan(1e-8);
   expect(craft.velocity.distanceTo(at(craft.position.clone()))).toBeLessThan(1e-10);
   expect(flight.velocity.distanceTo(at(flight.position.clone()))).toBeLessThan(1e-10);
   expect(craft.attitude.omega.clone().applyQuaternion(craft.orientation).distanceTo(spin)).toBeLessThan(1e-12);
@@ -182,11 +192,16 @@ it('feels the launcher reaction and its off-centre torque only during the guide 
   flight.launchDrop(2);
   const { com, inertia } = flight.properties;
   const forward = com.clone().add(new Vector3(0, 0, 50));
-  // The forward guide at z = 159 m pushes the hull dorsally, pitching the bow up.
-  const alphaX = -(159 - com.z) * 450_000 / inertia.elements[0];
+  // The forward guide at D09 pushes the hull dorsally, pitching the bow up.
+  // The off-axis freshwater stores couple a small roll into that pitch.
+  const torque = new Vector3(-(stations[2] - com.z) * 450_000, 0, 0);
+  const alpha = torque.applyMatrix3(inertia.clone().invert());
+  const starboard = com.clone().add(new Vector3(10, 0, 0));
   const centre = flight.localGravity(com);
   expect(centre.y).toBeCloseTo(-450_000 / flight.mass, 12);
-  expect(flight.localGravity(forward).y - centre.y).toBeCloseTo(50 * alphaX, 12);
+  expect(flight.localGravity(forward).y - centre.y).toBeCloseTo(50 * alpha.x, 12);
+  expect(alpha.z).toBeGreaterThan(0);
+  expect(flight.localGravity(starboard).y - centre.y).toBeCloseTo(-10 * alpha.z, 12);
   flight.advance(2);
   // The carrier turns under the force. The free boat's unspun axis stays inertial.
   const inertial = flight.localGravity(com).applyQuaternion(flight.attitude.orientation);

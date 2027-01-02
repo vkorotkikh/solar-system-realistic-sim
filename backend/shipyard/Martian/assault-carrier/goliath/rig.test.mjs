@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Box3, Group, Raycaster, Vector3 } from 'three';
 import { armorBay, poweredSuit } from '../armor.mjs';
 import { material } from './kit.mjs';
+import { sternJet } from './manifold.mjs';
 import { createGoliath, strideLength } from './rig.mjs';
 
 function near(a,b) {
@@ -129,7 +130,13 @@ test('posing and firing jets reuse the same resources and reset to rest', () => 
   const head = root.getObjectByName('Helmet'), elbow = root.getObjectByName('Left elbow');
   const rest = elbow.matrixWorld.clone();
   const jets = root.getObjectsByProperty('name','Boost jet');
-  assert.equal(jets.length,4);
+  assert.equal(jets.length,5);
+  const stern = jets.find(mesh => mesh.position.x === 0);
+  assert.equal(stern.parent.name,'Torso');
+  near(stern.getWorldPosition(new Vector3()).distanceTo(new Vector3(...sternJet.position)),0);
+  near(new Vector3(0,0,-1).applyQuaternion(stern.quaternion).dot(new Vector3(...sternJet.axis)),1);
+  near(stern.scale.x,sternJet.radius);
+  assert.ok(jets.every(mesh => mesh.geometry === stern.geometry && mesh.material === stern.material));
   const parts = root.getObjectsByProperty('isMesh',true);
   const resources = new Set(parts.flatMap(part => [part.geometry,part.material]));
   assert.ok(!resources.has(material('plate')));
@@ -150,7 +157,7 @@ test('posing and firing jets reuse the same resources and reset to rest', () => 
   pose();
   root.updateMatrixWorld(true);
   assert.ok(rest.equals(elbow.matrixWorld));
-  assert.ok(jets.every(mesh => !mesh.visible));
+  assert.ok(jets.every(mesh => !mesh.visible && mesh.scale.z === 0));
   const posed = root.getObjectsByProperty('isMesh',true);
   assert.equal(posed.length,parts.length);
   assert.ok(posed.every(part => resources.has(part.geometry) && resources.has(part.material)));
@@ -176,5 +183,27 @@ test('D13 rack numbers select individual suits sharing one buffer per finish', (
   for (let i=0; i<12; i++) {
     const hit = visor(bay,5.55+1.77*(i%6),5.95,116.25,i<6 ? 1 : -1);
     assert.equal(hit.userData.goliath,i+1);
+  }
+});
+
+test('a corner peek bends both shoulders with the helmet and keeps both boots planted', () => {
+  const {root,pose,dispose} = createGoliath({field:true});
+  try {
+    const at = name => root.getObjectByName(name).getWorldPosition(new Vector3());
+    for (const crouch of [0,1]) {
+      pose({crouch,weapon:'rifle'});
+      const helmet = at('Helmet');
+      const boots = ['Left ankle','Right ankle'].map(at);
+      const muzzle = at('Rifle muzzle');
+      for (const peek of [-1,1]) {
+        pose({crouch,weapon:'rifle',peek});
+        assert.ok(peek*(helmet.x-at('Helmet').x)>.29);
+        assert.ok(peek*(muzzle.x-at('Rifle muzzle').x)>.2);
+        near(boots[0].distanceTo(at('Left ankle')),0);
+        near(boots[1].distanceTo(at('Right ankle')),0);
+      }
+    }
+  } finally {
+    dispose();
   }
 });

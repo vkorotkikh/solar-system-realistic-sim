@@ -1,4 +1,5 @@
 import './flight.css';
+import { missionTime } from './missionTime';
 import type { Group, Object3D, PerspectiveCamera } from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CatalogBody } from '../../../sim/catalog';
@@ -9,6 +10,10 @@ import type { WorkspaceView } from '../../app/workspaceNavigation';
 import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import carrierLayout from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import { damagePresets } from '../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
+import { createIsolationControls } from '../../../../backend/shipyard/Martian/assault-carrier/damageIsolation.mjs';
+import { carrierDecks } from '../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { marineHallDecks } from '../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
 import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -63,12 +68,6 @@ function metric(value: number, unit: string) {
   return Number((value / 1000 ** scale).toPrecision(4)) + ' ' + prefix + unit;
 }
 
-function clock(seconds: number) {
-  seconds = Math.floor(seconds + 1e-8);
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)]
-    .map(n => String(n).padStart(2,'0')).join(':');
-}
-
 export function createFlightController(options: Options) {
   const { state, time, signal, scale, canvas, camera, controls } = options;
   const field = solarField(options.model, options.bodies);
@@ -103,10 +102,22 @@ export function createFlightController(options: Options) {
   const bayPanel = element('flight-bay-controls');
   const bayRate = element<HTMLSelectElement>('flight-bay-rate');
   const dropPanel = element('flight-drop-controls');
+  const drill = element<HTMLButtonElement>('flight-damage');
+  const damagePanel = element('flight-damage-panel');
+  const damageTarget = element<HTMLSelectElement>('flight-damage-target');
+  const damageFocus = element<HTMLButtonElement>('flight-damage-focus');
+  const isolation = createIsolationControls(element('flight-isolation'), { signal });
+  const rail = element<HTMLButtonElement>('flight-rail');
+  const blast = element<HTMLButtonElement>('flight-blast');
+  const repair = element<HTMLButtonElement>('flight-repair');
+  damageTarget.replaceChildren(...damagePresets.map(preset => new Option(preset.name)));
+  let lastTarget = -1;
+  let missed = false;
   const dropView = element<HTMLButtonElement>('flight-carrier-bay');
   const dropSelect = element<HTMLSelectElement>('flight-drop-select');
   const dropRate = element<HTMLSelectElement>('flight-drop-rate');
   const launchDrop = element<HTMLButtonElement>('flight-drop-launch');
+  const walkDrop = element<HTMLButtonElement>('flight-drop-walk');
   const followDrop = element<HTMLButtonElement>('flight-drop-follow');
   const showBays = element<HTMLButtonElement>('flight-drop-bays');
   for (const option of rate.options) {
@@ -148,8 +159,9 @@ export function createFlightController(options: Options) {
     const detachment = recon ? ` + ${integer.format(recon)} Force Recon` : '';
     text('flight-spec', `${ship.lengthM} m · ${integer.format(f.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}${detachment}`);
     if (f.dropships.length) {
-      const docked = f.dropships.filter(craft => !craft).length;
+      const docked = f.dropships.filter((craft, i) => !craft && f.dropDamage(i) !== 'destroyed').length;
       text('flight-drop-staging', `${docked} docked · ${docked * dropshipSeats} seats · ${docked * dropshipClamps} clamps`);
+      if (dropPanel.hidden) dropshipInstruments(f);
     }
   }
 
@@ -200,19 +212,89 @@ export function createFlightController(options: Options) {
     if (node.textContent !== value) node.textContent = value;
   }
 
+  function showDrill(open: boolean) {
+    damagePanel.hidden = !open;
+    element('flight-navigation').hidden = open;
+    drill.setAttribute('aria-expanded', String(open));
+  }
+
+  function drillFocus(f: MarsFlight) {
+    const preset = damagePresets[damageTarget.selectedIndex];
+    if (!preset) return;
+    const hit = lastTarget === damageTarget.selectedIndex ? f.damage?.history.at(-1) : undefined;
+    const focus = preset.focus ?? hit?.entry;
+    if (focus) return { focus, direction: preset.direction, partId: preset.partId };
+  }
+
+  function damageInstruments(f: MarsFlight) {
+    const d = f.damage;
+    if (!d) return;
+    drill.classList.toggle('damaged', !!d.history.length);
+    if (damagePanel.hidden) return;
+    isolation(d);
+    const selected = damageTarget.selectedIndex;
+    const preset = damagePresets[selected];
+    const part = preset?.partId ? d.parts.find(p => p.id === preset.partId) : undefined;
+    const compartment = preset?.compartmentId ? d.compartments.find(c => c.id === preset.compartmentId) : undefined;
+    const last = lastTarget === selected ? d.history.at(-1) : undefined;
+    const pct = (n: number) => Math.round(n * 100) + '%';
+    text('flight-hull', pct(d.hull));
+    text('flight-pressure', pct(d.pressure));
+    text('flight-drive-health', pct(d.thrust));
+    text('flight-rcs-health', pct(d.attitude));
+    text('flight-leak', integer.format(f.leakKgS) + ' kg/s');
+    rail.disabled = blast.disabled = !!f.impact || f.driveLocked || !!part?.launched || part?.health === 0;
+    repair.disabled = !d.history.length && d.isolation.autoSeal && !d.isolation.sectors.some(s => s.sealed);
+    const focused = view?.mode === 'damage';
+    damageFocus.disabled = !focused && !preset?.focus && !last;
+    text('flight-damage-focus', focused ? 'Whole ship' : preset?.focus ? 'Focus' : 'Focus hit');
+    const result = last?.kind === 'blast' ? 'Blast' : last?.exit ? 'Through hit' : 'Stopped hit';
+    const hits = last?.affected ?? [];
+    // The spine and its magazines can precede the selected deck in a blast.
+    // Keep the first contact and include the target only if it took damage.
+    const targetHit = hits.find(c => c.id === compartment?.id || c.name === preset?.name);
+    const summary = hits.slice(0, 2);
+    if (targetHit && !summary.includes(targetHit)) summary[1] = targetHit;
+    const reading = compartment && (compartment.pressure === null
+      ? pct(compartment.health) + ' intact' : pct(compartment.pressure) + ' air');
+    const names = summary.map(c => (c.id.startsWith('D') ? c.id + ' ' : '') + c.name +
+      (c.id === compartment?.id ? ' · ' + reading : '')).join(' · ');
+    const disabled = part?.disabled && (part.kind === 'railgun' || part.kind === 'dropship');
+    const supply = part?.kind === 'railgun' ? ' · ' + pct(d.power(part.id)) + ' supply' : '';
+    const condition = part && (part.health === 0 ? 'destroyed' : pct(part.health) + (disabled ? ' · disabled' : ' intact') + supply);
+    const touched = last && part && last.parts.some(p => p.id === part.id);
+    const collateral = last && part ? last.parts.length - Number(touched) : 0;
+    const contact = !last ? '' : touched ? result + ' · ' : 'Target missed · ';
+    text('flight-damage-report', f.impact ? 'Reset orbit to fly again.'
+      : part?.launched ? part.name + ' launched · Bay empty'
+      : f.driveLocked ? 'Wait for dropship separation.'
+      : missed ? 'Miss · Choose another target.'
+      : part ? contact + part.name + ' · ' + condition +
+        (collateral > 0 ? ' · +' + collateral + ' other ' + (collateral === 1 ? 'part' : 'parts') : '')
+      : last ? (compartment && !targetHit ? 'Target missed' : result) + ' · ' +
+        (names || 'Outer hull') + (hits.length > 2 ? ' +' + (hits.length - 2) : '')
+      : compartment ? compartment.name + ' · ' + reading
+      : 'Hits affect this flight. Repair seals breaches and restores systems. Lost fuel stays lost.');
+  }
+
   function dropshipInstruments(f: MarsFlight) {
     const i = f.selectedDrop;
     const boat = f.dropships[i];
     const following = view?.mode === 'drop';
     const departing = f.departingDrop;
     const label = 'Dropship ' + (i + 1);
+    const damage = f.dropDamage(i);
     const release = departing !== null ? 'Clearing bay ' + (departing + 1) : '';
-    const blocked = f.impact ? 'Reset orbit to fly again' : state.paused ? 'Resume to launch'
+    const blocked = f.impact ? 'Reset orbit to fly again'
+      : damage === 'destroyed' || damage === 'disabled' ? 'Repair in Damage drill'
+      : state.paused ? 'Resume to launch'
       : release || (f.pilot?.active ? 'Disengage autopilot' : f.demand ? 'Cut thrust to launch'
-        : !f.dropSafe ? 'Waiting for steady flight' : '');
-    const status = !boat ? label + ' · Docked' : boat.impact ? label + ' · Impact'
+        : !f.canLaunchDrop(i) ? 'Waiting for steady flight' : '');
+    const status = damage ? label + ' · ' + damage[0].toUpperCase() + damage.slice(1)
+      : !boat ? label + ' · Docked' : boat.impact ? label + ' · Impact'
       : departing === i ? release + (boat.onLauncher ? ' · Ejecting stern-first' : ' · Coasting') : label + ' · Coasting';
     text('flight-drop-status', status);
+    element('flight-drop-status').classList.toggle('damaged', !!damage);
     const range = boat?.position.distanceTo(f.position) ?? 0;
     text('flight-drop-range', boat ? (range < 1000 ? range.toFixed(1) + ' m' : km(range)) + ' from ship'
       : blocked || `Ready · ${dropMass} · Uncrewed`);
@@ -220,7 +302,8 @@ export function createFlightController(options: Options) {
     launchDrop.disabled = !!boat || !!blocked;
     followDrop.hidden = !boat || following;
     showBays.hidden = !following;
-    if (!aboard) time.setFlightRate(Number(dropRate.value));
+    walkDrop.hidden = following;
+    if (!aboard && !dropPanel.hidden) time.setFlightRate(Number(dropRate.value));
   }
 
   function bayInstruments(f: MarsFlight) {
@@ -230,7 +313,7 @@ export function createFlightController(options: Options) {
     element('flight-kite-readout').hidden = !kite;
     // In the hangar the guidance panel is hidden, so retain its disengage action.
     const guided = !!f.pilot?.active;
-    cut.hidden = !f.demand && (bayPanel.hidden && dropPanel.hidden ? guided : !guided);
+    cut.hidden = !f.demand && damagePanel.hidden && (bayPanel.hidden && dropPanel.hidden ? guided : !guided);
     if (!dropPanel.hidden) dropshipInstruments(f);
     if (kite) {
       const metres = kite.position.distanceTo(f.position);
@@ -327,11 +410,13 @@ export function createFlightController(options: Options) {
   function instruments(f: MarsFlight) {
     const ship = f.vehicle;
     bayInstruments(f);
+    damageInstruments(f);
     navigation(f);
     const limit = f.driveLimit;
     const opening = f.brakesSelected && f.brakeDoors < 1;
     const g = f.axialG.toFixed(limit === 'rated' ? 3 : 2) + ' g';
-    const limitLabel = limit === 'thermal' ? 'Heat limited' : limit === 'rated' ? 'Rated thrust' : '';
+    const limitLabel = limit === 'thermal' ? 'Heat limited' : limit === 'rated' ? 'Rated thrust'
+      : limit === 'damage' ? 'Drive damage' : '';
     const angle = f.turnRemaining * 180 / Math.PI;
     const cruising = f.pilot?.active && f.pilot.mode === 'orbit';
     const requested = cruising ? f.cruiseG : Math.max(0, f.demand);
@@ -350,8 +435,8 @@ export function createFlightController(options: Options) {
     text('flight-limit', limitLabel);
     element('flight-delivered').style.width = (Math.abs(f.axialG) / ship.maxGravityG * 100).toFixed(2) + '%';
     text('flight-live-g', g);
-    text('flight-elapsed', clock(f.elapsed));
-    text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.propellant ? 'Tanks empty'
+    text('flight-elapsed', missionTime(f.elapsed));
+    text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.propellant ? 'Tanks empty' : f.driveOffline ? 'Drive offline'
       : opening ? 'Opening brakes' : limitLabel || (f.brakingG ? 'Braking' : f.gravity ? 'Thrust' : 'Coasting'));
     text('flight-turn', angle.toFixed(1) + '°');
     if (f.heading === 'manual' && !f.pilot?.active) {
@@ -378,7 +463,7 @@ export function createFlightController(options: Options) {
     const power = f.thermal.instruments(thrust);
     const generation = power.generation < 1e12 ? (power.generation / 1e6).toFixed(1) + ' MW'
       : (power.generation / 1e15).toFixed(3) + ' PW';
-    text('flight-endurance', thrust ? clock(f.remainingDv * f.mass / thrust) : '—');
+    text('flight-endurance', thrust || f.leakKgS ? missionTime(f.endurance) : '—');
     text('flight-load', (100 * power.generation / ship.reactorPowerW).toFixed(2) + '%');
     text('flight-generation', generation);
     text('flight-power', (power.jet / 1e15).toFixed(3) + ' PW');
@@ -402,13 +487,13 @@ export function createFlightController(options: Options) {
     const label = f.pilot?.mode === 'brake' ? 'Auto turn' : 'Autopilot';
     if (guided && autoHeading.text !== label) autoHeading.text = label;
     element('flight-steer').hidden = stopped || f.heading !== 'manual';
-    acceleration.disabled = stopped;
-    cut.disabled = stopped && !canRefillDry;
+    acceleration.disabled = stopped || f.driveOffline;
+    cut.disabled = acceleration.disabled && !canRefillDry;
     const minimum = cruising ? '0.05' : '0';
     if (acceleration.min !== minimum) acceleration.min = minimum;
-    if (stopped || f.pilot) acceleration.value = String(requested);
+    if (acceleration.disabled || f.pilot) acceleration.value = String(requested);
     for (const b of presets) {
-      b.disabled = stopped;
+      b.disabled = acceleration.disabled;
       const pressed = !f.brakesSelected && (!guided || cruising) && Number(b.dataset.burn) === Number(acceleration.value);
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
@@ -419,6 +504,8 @@ export function createFlightController(options: Options) {
       : opening ? 'Opening shoulder armor · ' + Math.floor(f.brakeDoors * 100) + '%'
       : f.brakingG ? 'Shoulder brakes · Thrust opposite the bow · X to cut'
       : limit === 'thermal' ? 'Drive temperature high · Coast to cool the drives.'
+      : f.driveOffline ? 'Drive offline · Repair systems in Damage drill.'
+      : limit === 'damage' ? 'Reduced thrust · Repair systems in Damage drill.'
       : limit === 'rated' ? 'Full thrust · Current mass limits acceleration.'
       : !bayPanel.hidden && !f.kite ? 'Recover the bay air, open the doors and turn Kite to face the ventral exit.'
       : (f.pilot?.target.name ?? 'Mars') + ' reference frame · True scale'));
@@ -499,6 +586,8 @@ export function createFlightController(options: Options) {
 
   function select(mode: View) {
     if (!flight || !view || (mode === 'kite' && !flight.kite)) return;
+    const shot = mode === 'damage' ? drillFocus(flight) : undefined;
+    if (mode === 'damage' && !shot) return;
     const { vehicle } = flight;
     if ((mode === 'bay' || mode === 'kite') && !vehicle.hasHangar) return;
     const drops = mode === 'dropships' || mode === 'drop';
@@ -508,13 +597,16 @@ export function createFlightController(options: Options) {
       if (view.mode === 'free' || state.focusedBodyId !== 'mars') options.focusMars();
       state.followBodyId = null;
       text('status-focus', mode === 'ship' ? 'Following · ' + vehicle.name : mode === 'aft' ? 'Aft view · ' + vehicle.name
+        : mode === 'damage' ? 'Damage drill · ' + damageTarget.value
         : mode === 'bay' ? 'Rear hangar · Hyperion'
         : mode === 'dropships' ? 'Ventral bays · Scirocco'
         : mode === 'drop' ? 'Following · Dropship ' + (flight.selectedDrop + 1)
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
-    view.select(mode, flight);
+    view.select(mode, flight, shot);
     const inspecting = mode === 'bay' || mode === 'kite' || drops;
+    drill.hidden = !flight.damage || inspecting;
+    if (drill.hidden || (mode !== 'ship' && mode !== 'aft' && mode !== 'damage')) showDrill(false);
     text('flight-frame', mode === 'map' ? body + ' orbit map' : 'Heliocentric view');
     element('flight-map-key').hidden = mode !== 'map';
     element('flight-motion').hidden = inspecting;
@@ -545,6 +637,10 @@ export function createFlightController(options: Options) {
     if (!view) return;
     leaveWreck();
     director.reset();
+    showDrill(false);
+    damageTarget.selectedIndex = 0;
+    lastTarget = -1;
+    missed = false;
     board.disabled = false;
     flightError = '';
     flight = new MarsFlight(state.julianDate, field, vehicle);
@@ -728,8 +824,12 @@ export function createFlightController(options: Options) {
 
   function update() {
     if (!flight || !view) return;
-    view.update(flight, options.mars);
-    if (shown && savedView !== 'free') { select(savedView); savedView = 'free'; }
+    if (options.earthActive()) {
+      if (savedView === 'free') savedView = view.mode;
+    } else {
+      view.update(flight, options.mars, !damagePanel.hidden, state.paused);
+      if (shown && savedView !== 'free') { select(savedView); savedView = 'free'; }
+    }
     instruments(flight);
   }
 
@@ -769,6 +869,43 @@ export function createFlightController(options: Options) {
     instruments(flight);
   }
   click(refill, refillTanks);
+  click(drill, () => {
+    if (!flight?.damage || !view) return;
+    if (view.mode !== 'ship' && view.mode !== 'aft') select('ship');
+    showDrill(damagePanel.hidden);
+    instruments(flight);
+  });
+  damageTarget.addEventListener('change', () => {
+    if (!flight?.damage || damagePanel.hidden) return;
+    missed = false;
+    if (damagePresets[damageTarget.selectedIndex]?.focus) select('damage');
+    else if (view?.mode === 'damage') select('ship');
+    damageInstruments(flight);
+  }, { signal });
+  click(damageFocus, () => {
+    if (!flight?.damage || damagePanel.hidden) return;
+    select(view?.mode === 'damage' ? 'ship' : 'damage');
+    damageInstruments(flight);
+  });
+  function simulateHit(kind: 'rail' | 'blast') {
+    if (!flight?.damage || damagePanel.hidden || damageTarget.selectedIndex < 0) return;
+    const hit = flight.simulateHit({ kind, ...damagePresets[damageTarget.selectedIndex] });
+    missed = !hit;
+    lastTarget = hit ? damageTarget.selectedIndex : -1;
+    showSpecs(flight);
+    instruments(flight);
+  }
+  click(rail, () => simulateHit('rail'));
+  click(blast, () => simulateHit('blast'));
+  click(repair, () => {
+    if (!flight?.damage) return;
+    flight.repairDamage();
+    lastTarget = -1;
+    missed = false;
+    if (view?.mode === 'damage' && !drillFocus(flight)) select('ship');
+    showSpecs(flight);
+    instruments(flight);
+  });
   click(element('flight-telemetry'), () => {
     const diagnostic = element('flight-diagnostics');
     diagnostic.hidden = !diagnostic.hidden;
@@ -792,6 +929,12 @@ export function createFlightController(options: Options) {
   click(dropView, () => select('dropships'));
   click(element('flight-drop-return'), () => select('ship'));
   click(showBays, () => select('dropships'));
+  click(walkDrop, () => {
+    if (!flight || dropPanel.hidden) return;
+    const floor = marineHallDecks[flight.selectedDrop];
+    const deck = carrierDecks.findIndex(d => d.z === floor);
+    if (deck >= 0) void enter('walk', deck + 1, 'Boarding');
+  });
   click(followDrop, () => select('drop'));
   dropSelect.addEventListener('change', () => {
     if (!flight || dropSelect.selectedIndex < 0 || dropPanel.hidden) return;
@@ -802,7 +945,7 @@ export function createFlightController(options: Options) {
     if (flight && !dropPanel.hidden) dropshipInstruments(flight);
   }, { signal });
   click(launchDrop, () => {
-    if (!flight || state.paused || dropPanel.hidden) return;
+    if (!flight || aboard || state.paused || dropPanel.hidden) return;
     flightError = flight.launchDrop(flight.selectedDrop) ?? '';
     showSpecs(flight);
     instruments(flight);

@@ -296,11 +296,12 @@ function sternum(g,hero) {
   }
 }
 
-export function torso(g,detail) {
+export function torso(g,detail,joint,hipZ) {
   const hero = detail==='hero';
   collar(g,hero);
   breastplate(g,hero);
   sternum(g,hero);
-  midriff(g,hero);
+  const flex = midriff(g,hero,joint,hipZ);
   pack(g,hero);
+  return flex;
 }

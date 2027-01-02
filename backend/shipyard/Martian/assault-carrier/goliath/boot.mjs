@@ -262,8 +262,10 @@ export function magBoot(boot,side,hero,shin=boot) {
   footArmor(foot,hero);
   cuffPlate(cuff,hero);
   damper(cuff,hero);
+  // Lift the foremost lip so it can sweep over the instep as the shin
+  // pitches forward on impact. Lower the corners around the ankle seal.
   shingle(cuff,hero,[
-    [-104,161,64,50,21],[-102,165,65,49,22],[-91,202,62,42,16],
+    [-104,197,64,50,39],[-102,201,65,49,40],[-91,222,62,42,25],
     [-80,270,55,28,7],[-78,277,51,28,8],
   ]);
 }

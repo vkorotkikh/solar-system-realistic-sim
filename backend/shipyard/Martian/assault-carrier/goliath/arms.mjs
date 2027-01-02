@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, MathUtils, Mesh, Vector3 } from 'three';
 import { loft, material, rod } from './kit.mjs';
 import { gauntlet } from './gauntlet.mjs';
 import { glove } from './glove.mjs';
@@ -63,10 +63,19 @@ function rim(rows) {
   return [...loop,loop[0]];
 }
 
+// The triceps crest sits higher than the biceps. Shape the plates and
+// brace together before fitting their seams. Grow outboard from the
+// shoulder axis to clear the vest, fading out before either joint.
+function contour([x,y,z]) {
+  const h = z-28*MathUtils.smoothstep(y,-55,55);
+  const swell = .088*(MathUtils.smoothstep(h,1490,1560)-MathUtils.smoothstep(h,1595,1690));
+  return new Vector3(x+swell*Math.max(0,x-241),y*(1+swell),z);
+}
+
 function shell(g, s, hero, profiles, origin, finish='plate') {
   const across = (profiles[0].length-1)*(hero ? 3 : 1);
   const down = (profiles.length-1)*(hero ? 3 : 1);
-  const stations = profiles.map(row=>sample(row.map(p=>new Vector3(...p)),across));
+  const stations = profiles.map(row=>sample(row.map(contour),across));
   const columns = stations[0].map((_,i)=>sample(stations.map(r=>r[i]),down));
   const face = columns[0].map((_,j)=>columns.map(c=>c[j]));
   const center = new Vector3(...origin);
@@ -130,8 +139,8 @@ function seam(g, s, face, path, width=1) {
 function sleeve(g, s, hero) {
   loft(g,'weave',[
     [1.414,.039,.043,s*.323,-.01,1], [1.454,.061,.068,s*.318,-.006,1],
-    [1.488,.061,.071,s*.311,-.005,1], [1.549,.055,.066,s*.294,-.002,1],
-    [1.635,.056,.065,s*.269,0,1], [1.714,.066,.067,s*.248,0,1],
+    [1.488,.061,.071,s*.311,-.005,1], [1.549,.059,.071,s*.297,-.002,1],
+    [1.635,.06,.07,s*.272,0,1], [1.714,.066,.067,s*.248,0,1],
     [1.77,.075,.077,s*.23,0,1], [1.824,.077,.078,s*.22,0,1],
     [1.862,.055,.047,s*.209], [1.88,.03,.023,s*.197],
   ],hero ? 28 : 8);
@@ -162,7 +171,7 @@ function brace(g, s, hero) {
     [[377,-16,1458],[388,-18,1465],[386,-29,1469],[379,-42,1475]],
     [[373,-17,1424],[384,-19,1424],[381,-28,1424],[375,-39,1424]],
   ];
-  const rows = path.map(row=>row.map(p=>new Vector3(...p)).reverse());
+  const rows = path.map(row=>row.map(contour).reverse());
   grid(g,s,'shadow',rows);
   const back = rows.map(row=>row.map(p=>p.clone().lerp(new Vector3(270,0,p.z),.14)));
   grid(g,s,'rubber',back,true);
@@ -186,16 +195,35 @@ function brace(g, s, hero) {
     [[340, 42,1402],[350, 40,1402],[357, 36,1402]],
   ];
   shell(g,s,true,rear.map(row=>row.reverse()),[305,0,1480],'shadow');
-  // The compression bellows continue under both elbow straps.
+  // At full flexion the elbow rolls clear of the bracer. Round the exposed
+  // end under the rear strap, then carry the folds up under the brassard.
   loft(g,'rubber',[
-    [1.421,.05,.06,s*.326,-.008], [1.439,.062,.069,s*.322,-.004],
-    [1.446,.062,.07,s*.32,-.005], [1.468,.062,.07,s*.316,-.004],
-    [1.486,.062,.072,s*.313,-.004], [1.497,.057,.066,s*.31,-.005],
-  ],28);
+    [1.388,.012,.013,s*.328,-.006], [1.393,.033,.038,s*.327,-.006],
+    [1.404,.048,.056,s*.326,-.006], [1.413,.053,.062,s*.325,-.006],
+    [1.418,.051,.060,s*.324,-.006], [1.424,.059,.068,s*.323,-.005],
+    [1.428,.059,.069,s*.323,-.005], [1.433,.056,.065,s*.322,-.005],
+    [1.439,.064,.074,s*.321,-.005], [1.444,.064,.075,s*.32,-.005],
+    [1.450,.061,.069,s*.319,-.005], [1.455,.066,.077,s*.318,-.004],
+    [1.460,.066,.078,s*.317,-.004], [1.466,.062,.071,s*.316,-.004],
+    [1.472,.066,.078,s*.315,-.004], [1.477,.066,.077,s*.314,-.004],
+    [1.483,.062,.072,s*.312,-.004], [1.489,.064,.076,s*.311,-.004],
+    [1.494,.063,.075,s*.31,-.004], [1.500,.058,.067,s*.308,-.005],
+  ],24);
 }
 
-export function arm(upper, forearm, hand, side, detail) {
+export function arm(shoulder, forearm, hand, side, detail) {
   const hero = detail === 'hero';
+  // Align a temporary frame with the shoulder–elbow axis. Attach the plates
+  // in rest coordinates before widening them so both pivots stay fixed.
+  // The rig batches this frame away before it attaches the forearm.
+  const frame = new Group(), upper = new Group();
+  frame.position.set(side*.241,0,1.77);
+  const elbow = new Vector3(side*.318,-.006,1.454);
+  const axis = frame.position.clone().sub(elbow).normalize();
+  frame.quaternion.setFromUnitVectors(new Vector3(0,0,1),axis);
+  frame.attach(upper);
+  frame.scale.set(1.1,1.1,1);
+  shoulder.add(frame);
   sleeve(upper,side,hero);
   const biceps = shell(upper,side,hero,brassard,[275,0,1590],'shadow');
   const lower = shell(upper,side,hero,lowerLame,[252,0,1724]);

@@ -1,0 +1,217 @@
+.goliath-hud {
+  --phosphor:#a4e2eb;
+  --flare:#ff9b57;
+  --ink:#effdff;
+  --inset:clamp(12px,4vw,76px);
+  --sill:max(64px,8vh);
+  position:fixed;inset:0;overflow:hidden;pointer-events:none;user-select:none;
+  font:600 clamp(11px,.83vw,15px)/1.2 'Oxanium',ui-monospace,monospace;
+  color:var(--phosphor);letter-spacing:.08em;text-transform:uppercase;
+  text-shadow:0 1px 3px #02080c,0 0 9px #0a1520;
+}
+.goliath-hud[data-view=visor] {
+  background:
+    radial-gradient(ellipse at center,transparent 54%,#0b151a26 76%,#000a10c9 99%),
+    linear-gradient(#0410177a,transparent 18% 72%,#05121d91);
+}
+.goliath-hud[data-view=chase] :is(.visor-brow,.visor-suit,.visor-compass,.visor-pitch,.visor-bank,#hud-heading) {display:none}
+.visor-bank {display:flex;align-items:center;justify-content:space-between;margin:0 0 1.2em}
+.visor-bank svg {
+  width:clamp(27px,4.4vh,52px);color:var(--phosphor);stroke:currentColor;stroke-width:1.6;
+  fill:#07161f66;opacity:.74;filter:drop-shadow(0 1px 2px #021019);
+}
+.visor-bank circle+circle {stroke-width:1;fill:none}
+.visor-motion .visor-bank {transform:rotate(-5deg)}
+.visor-loadout .visor-bank {transform:rotate(5deg)}
+.goliath-hud[data-armament=wrist] .lamp-wrist,.goliath-hud[data-armament=rifle] .lamp-rifle,
+.goliath-hud[data-armament=missile] .lamp-missile,.walking .lamp-speed,.magnetic .lamp-boots,
+.boosting .lamp-jets {
+  opacity:1;stroke:#ffc1a6;fill:#f55f4866;
+}
+
+.visor-mark,.visor-score {
+  position:absolute;top:clamp(11px,2.4vh,32px);display:flex;align-items:center;gap:.6em;
+}
+.visor-mark {top:max(26px,3.5vh);left:50%;transform:translateX(-50%);color:var(--ink);letter-spacing:.22em;white-space:nowrap}
+.visor-mark svg {width:1.8em}
+.visor-mark svg,.visor-mark span {color:var(--flare)}
+.visor-score {right:var(--inset)}
+.visor-score b {font-size:2em;color:var(--ink)}
+#hud-time {padding-right:1em;margin-right:.5em;border-right:1px solid;font-size:1.2em;color:var(--ink)}
+.visor-instrument {
+  position:absolute;bottom:calc(var(--sill) + 16px);width:clamp(178px,16vw,272px);
+  padding:.5em 1em .8em;border-bottom:1px solid #92d5e080;
+  background:linear-gradient(transparent,#07161f99);
+}
+.visor-line {display:flex;gap:.45em;align-items:baseline;justify-content:space-between;white-space:nowrap}
+.visor-line b {font-size:2.3em;font-weight:500;line-height:1;letter-spacing:0;color:var(--ink)}
+.visor-motion {left:var(--inset)}
+.visor-loadout {right:var(--inset);color:var(--flare);border-color:#f7986899}
+.visor-height,#hud-jets {margin-left:auto}
+#hud-posture {margin-top:.4em;color:var(--ink);letter-spacing:.02em}
+.house-active #hud-posture {display:none}
+#hud-altitude {font-size:1.45em}
+.visor-weapon {margin-right:auto;align-self:center}
+#hud-spares {letter-spacing:0;white-space:normal;color:var(--ink)}
+#hud-ammo {font-size:3em}
+#hud-capacity {font-size:1.3em}
+.visor-gauge {height:6px;margin:.55em 0;background:#9dcad547;transform:skewX(-22deg);
+  mask-image:repeating-linear-gradient(90deg,#000 0 calc(5% - 2px),transparent 0 5%)}
+.visor-gauge i {display:block;background:currentColor;height:100%}
+.goliath-hud[data-armament=missile] .visor-loadout .visor-gauge {
+  mask-image:repeating-linear-gradient(90deg,#000 0 calc(25% - 3px),transparent 0 25%);
+}
+.boosting .visor-motion,.reserve .visor-motion {color:var(--flare)}
+.low .visor-loadout,.low #hud-ammo,.reserve #hud-fuel {color:#ff7467}
+
+/* One major division per ten degrees, with a shorter tick every two. */
+.visor-pitch {
+  position:absolute;left:var(--inset);top:45%;transform:translateY(-50%);
+  height:200px;width:72px;overflow:hidden;
+  mask-image:linear-gradient(transparent,#000 30% 70%,transparent);
+}
+#hud-scale {
+  position:absolute;left:0;top:-60px;height:320px;width:17px;opacity:.78;
+  background:repeating-linear-gradient(#c1eff6 0 1px,transparent 1px 40px),
+    repeating-linear-gradient(#b4e8ef 0 1px,transparent 1px 8px) left/6px 100% no-repeat;
+}
+#hud-angle {position:absolute;left:22px;top:50%;transform:translateY(-50%);color:var(--ink)}
+#hud-angle::before {content:'';display:inline-block;margin-right:6px;border:4px solid transparent;border-right:6px solid var(--flare)}
+
+.visor-contacts [data-target] {
+  position:absolute;left:0;top:0;text-align:center;
+  font-size:clamp(10px,1.35vh,14px);font-weight:600;letter-spacing:.03em;
+  white-space:nowrap;width:clamp(42px,8vh,82px);color:var(--ink);
+  background:linear-gradient(transparent,#021321db);padding:2px 2px 1px;
+}
+.visor-contacts [data-target]::after {
+  content:'';position:absolute;bottom:1px;left:2px;right:2px;height:3px;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#001420b3 0 20%);
+}
+.visor-contacts i {background:var(--phosphor);display:block;margin-top:2px;height:3px}
+.visor-contacts .tracked,.visor-contacts .damaged {color:var(--flare)}
+.visor-contacts :is(.tracked,.damaged) i {background:var(--flare)}
+.visor-reticle {
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:clamp(46px,8vh,86px);color:var(--ink);fill:none;stroke:currentColor;stroke-width:1.6;
+  filter:drop-shadow(0 0 1px #060910) drop-shadow(0 1px 1px #070b10);
+}
+.visor-arc {stroke:var(--phosphor);stroke-width:1.2}
+.goliath-hud[data-armament=rifle] .visor-arc {display:none}
+.goliath-hud[data-armament=missile] .visor-arc {transform:scale(1.5);stroke:var(--flare)}
+.goliath-hud[data-view=visor][data-armament=rifle]:not(.reloading):not(.low-ready) .visor-reticle > :not(#hud-hit) {display:none}
+#hud-track {position:absolute;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000);color:var(--flare)}
+#hud-track svg {display:block;fill:none;stroke:currentColor;stroke-width:2.5}
+#hud-track circle {stroke-width:1.3}
+#hud-track.ready circle {opacity:.5}
+#hud-lock {position:absolute;left:50%;transform:translateX(-50%);top:17%;background:#06121ce0;
+  color:var(--flare);padding:.35em .7em;letter-spacing:.12em;border-inline:2px solid currentColor;white-space:nowrap}
+#hud-lock.ready,#hud-track.ready {color:#84ffda}
+@media(max-height:560px) {#hud-lock {top:32%}}
+#hud-hit {stroke:#ffbd7c;stroke-width:4.5;opacity:0}
+.goliath-hud.reloading .visor-loadout .visor-gauge {mask-image:none;color:var(--phosphor)}
+#hud-reload {min-height:1.2em;letter-spacing:.04em;color:var(--phosphor);white-space:nowrap}
+
+@media (pointer:coarse),(max-width:950px) {
+  .visor-instrument {bottom:166px}
+  .visor-compass {width:70vw;bottom:88px}
+  #hud-heading {bottom:149px}
+}
+@media (max-width:820px),(max-height:620px) {
+  .visor-pitch,.visor-bank {display:none}
+  .visor-suit {top:23%;--suit-height:clamp(76px,13vh,120px)}
+}
+@media (max-width:680px) {
+  .visor-mark,#hud-time,#hud-heading {display:none}
+  .visor-brow {top:42px;width:78vw;height:15px}
+  .visor-suit {top:21%;right:calc(1.25em + var(--inset))}
+  .visor-compass {display:none}
+  .visor-instrument {width:43vw;box-sizing:border-box;padding:.5em;letter-spacing:0}
+  .visor-line b,#hud-ammo {font-size:1.9em}
+  #hud-capacity {font-size:1em}
+}
+@media (max-height:560px) {
+  .visor-suit {display:none}
+  .visor-instrument {top:54px;bottom:auto;width:min(43vw,178px);box-sizing:border-box;padding:0 .5em .5em}
+  .visor-line b,#hud-ammo {font-size:1.8em}
+  .visor-contacts [data-target]:not(.tracked) span,#hud-heading {display:none}
+  .visor-contacts [data-target] {width:36px}
+  .visor-contacts .tracked span {display:block;width:48px;margin-left:-6px}
+  .visor-compass {bottom:42px;height:30px}
+}
+@media (max-height:560px) and (max-width:680px) {
+  .visor-brow {top:0;width:max(0px,calc(100vw - 480px))}
+}
+@media (max-width:440px) {
+  .visor-score {top:calc(54px + env(safe-area-inset-top))}
+}
+@media (max-width:440px) and (max-height:560px) {
+  .visor-score {top:calc(140px + env(safe-area-inset-top))}
+}
+@media (max-width:370px) {
+  #hud-weapon {white-space:normal;line-height:1.1}
+  .visor-line,#hud-reload,#hud-posture {gap:.3em;font-size:10px;letter-spacing:0}
+}
+
+.goliath-hud.low-ready .visor-reticle {width:clamp(32px,5.4vh,54px);stroke-width:2.6}
+.goliath-hud.low-ready .visor-reticle circle {color:var(--phosphor);stroke-width:4}
+
+/* Optical overlay. Keep the glass out of the chase camera. */
+.goliath-hud[data-view=chase] :is(#hud-radar,.visor-rim,.visor-integrity) {display:none}
+.goliath-hud[data-view=visor] :is(.visor-brow,.visor-mark) {display:none}
+.visor-rim {
+  position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#9ddaff85;
+  stroke-width:1.25;stroke-linejoin:round;filter:drop-shadow(0 0 3px #3181be73);
+  mask-image:linear-gradient(90deg,#000 0%,#000a 18%,#0005 39%,#0009 50%,#0005 61%,#000a 82%,#000);
+}
+.visor-integrity {
+  position:absolute;top:clamp(12px,3.4vh,46px);left:50%;transform:translateX(-50%);
+  width:min(24vw,440px);text-align:center;letter-spacing:.18em;color:#c2edff;
+  filter:drop-shadow(0 1px 4px #001320);
+}
+.visor-integrity i {
+  --shape:polygon(0 76%,5% 0,95% 0,100% 76%,98% 100%,2% 100%);
+  display:block;position:relative;height:clamp(10px,1.65vh,22px);padding:2px;
+  background:currentColor;clip-path:var(--shape);margin-bottom:5px;
+}
+.visor-integrity i::before {content:'';position:absolute;inset:1px;background:#092338;clip-path:var(--shape)}
+.visor-integrity b {
+  position:relative;display:block;height:100%;clip-path:var(--shape);
+  background:linear-gradient(#e1fcff,#7be3ff 24%,#329ee5 74%,#89eeff);
+  mask-image:repeating-linear-gradient(105deg,#000 0 13px,#000b 13px 14px);
+}
+.caution .visor-integrity {color:#ff9a78}
+.caution .visor-integrity b {background:#ff6854}
+.goliath-hud[data-view=visor] .visor-loadout {color:#a6dfff;border-color:#97dfffaa}
+.goliath-hud[data-view=visor].low .visor-loadout {color:#ff846c}
+.goliath-hud[data-view=visor][data-armament=rifle]:not(.reloading) .visor-loadout .visor-gauge {
+  height:8px;transform:skew(-15deg);
+  mask-image:repeating-linear-gradient(90deg,#000 0 calc(2% - 1px),transparent 0 2%);
+}
+.goliath-hud #hud-radar {bottom:calc(var(--sill) + 9.5em + 16px)}
+@media (max-width:1190px) {
+  .visor-integrity {width:calc(100vw - 900px)}
+}
+@media (max-width:1080px),(max-height:620px) {
+  .visor-integrity,.visor-rim {display:none}
+  .goliath-hud #hud-radar {left:10px;bottom:calc(var(--sill) + 128px);width:clamp(92px,17vmin,150px)}
+}
+@media (max-width:950px),(pointer:coarse) {
+  .goliath-hud #hud-radar {left:8px;bottom:calc(var(--thumbs) + 222px);width:clamp(96px,16vmin,156px)}
+}
+@media (max-height:560px) {
+  .goliath-hud #hud-radar {bottom:calc(var(--thumbs,0px) + 94px);width:clamp(72px,21vh,110px)}
+}
+
+/* Reserve the lower left for the map above the training controls. */
+@media (min-height:561px) {
+  #hud:not(.mission-active) [data-view=visor] .visor-motion .visor-bank {display:none}
+  #hud:not(.mission-active) [data-view=visor] .visor-pitch {top:33%;height:128px}
+  #hud:not(.mission-active) [data-view=visor] #hud-scale {top:-96px}
+}
+@media (max-height:745px),(pointer:coarse) {
+  #hud:not(.mission-active) [data-view=visor] .visor-pitch {display:none}
+}
+@media (max-height:400px) and (min-width:441px) and (max-width:639px) {
+  .goliath-hud #hud-radar {left:112px;bottom:calc(var(--thumbs) + 8px)}
+}

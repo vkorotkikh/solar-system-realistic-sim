@@ -3,9 +3,10 @@ import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { bevelAngle, bevelCentre, foreJet } from './jetLayout.mjs';
 import layout from './layout.json' with { type:'json' };
 import { hullScale } from './scale.mjs';
+import { marineHall, marineHallDecks } from './marineHallLayout.mjs';
 import { addBow } from './bow.mjs';
 import { addShoulders } from './shoulders.mjs';
-import { addSpine } from './spine.mjs';
+import { addSpine, hoistPlate } from './spine.mjs';
 import { shell, stencil, strip } from './panels.mjs';
 import { angle, chine, flankPoint, keel, podSlot, rake, shoulder } from './section.mjs';
 
@@ -22,21 +23,31 @@ function armor(hull) {
     [-keel.x,keel.y],[keel.x,keel.y],[chine.x,chine.y],
     [shoulder.x,shoulder.y],[-shoulder.x,shoulder.y],[-chine.x,chine.y],
   ];
+  // The main tanks sit over the drive frame. Finish the taper at their
+  // aft support ring and carry the full section to the first armor seam.
+  const tankRing = ring.map(p => [...p,layout.tankAftM]);
   const aft = ring.map(p => [...p,59]);
   const forward = ring.map(([x,y]) => [x,y,rake(y)]);
-  shell(hull, [end,aft], ['slate','plate','plate','steel','plate','plate'], thickness);
+  shell(hull, [end,tankRing,aft], ['slate','plate','plate','steel','plate','plate'], thickness);
   // Close the two trapezoids of the aft bulkhead around the coupling struts.
   strip(hull,'black',end[0],end[5],end[2],end[1],[0,0,-thickness]);
   strip(hull,'black',end[5],end[4],end[3],end[2],[0,0,-thickness]);
-  shell(hull, [aft,forward], [null,'plate',null,'steel',null,'plate'], thickness);
+  shell(hull, [aft,forward], [null,'plate',null,null,null,'plate'], thickness);
+  hoistPlate(hull, 'steel', [aft[3],aft[4],forward[4],forward[3]], thickness);
 
-  // The three pressure tubes penetrate the keel and mate with the skiffs'
-  // forward locks. Draw the plate in XZ, extruding from its inner face down.
+  // Each full-width staging apron continues outside the keel. Cut around
+  // its floor, walls and roof so no skin crosses the boarding lanes.
   const belly = new Shape();
   belly.moveTo(-keel.x,59).lineTo(keel.x,59).lineTo(keel.x,rake(keel.y))
     .lineTo(-keel.x,rake(keel.y)).closePath();
-  for (const z of layout.dropshipStations) {
-    belly.holes.push(new Path().absarc(0,z,1.58/hullScale,0,Math.PI*2,true));
+  const half = (marineHall.apronHalf + marineHall.wall) / hullScale;
+  for (const deck of marineHallDecks) {
+    const floor = deck + layout.deckOffsetM;
+    const low = (floor - marineHall.slab) / hullScale;
+    const high = (floor + marineHall.apronTop) / hullScale;
+    const opening = new Path();
+    opening.moveTo(-half, low).lineTo(-half, high).lineTo(half, high).lineTo(half, low).closePath();
+    belly.holes.push(opening);
   }
   const plate = new Mesh(new ExtrudeGeometry(belly,{depth:thickness,bevelEnabled:false}),material('slate'));
   plate.rotation.x = Math.PI/2;

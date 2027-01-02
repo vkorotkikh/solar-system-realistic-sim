@@ -1,9 +1,10 @@
 import { CatmullRomCurve3, ExtrudeGeometry, Matrix4, Mesh, Shape, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import { powerRoutes } from './powerFeeds.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { outletOffset, pumpHead, reliefTrack } from './tankPlumbing.mjs';
 
 const sides = [-1, 1];
-const head = layout.tankAftM + layout.tankLengthM;
 const quarter = Math.PI / 2;
 
 function paint(name, color) {
@@ -17,7 +18,7 @@ const insulation = paint('CO₂ insulation', 0x40888f);
 const amber = paint('Service isolation', 0xffb740);
 const blue = paint('Coolant return', 0x3978ae);
 
-// Work in positive offsets from the lift in each quadrant. Build bends
+// Work in positive offsets from the centerline in each quadrant. Build bends
 // about two orthogonal radii so the pipe bore is constant through the turn.
 function fittings(g, sx, sy) {
   function panel(finish,x,y,z,w,d,h,angle=0) {
@@ -42,14 +43,26 @@ function fittings(g, sx, sy) {
   return {panel, tube, bend, cable};
 }
 
-function headers(g, tankX, tankY) {
-  const sx = Math.sign(tankX), sy = Math.sign(tankY);
+// Anchor each heavy union to the pan, on either side of the flexible
+// section. Only the lower half of the insulated run rests in the shoe.
+function saddle(panel,x,y,sy) {
+  panel('steel',x,y,84.427,.256,1.139,.066);
+  panel('slate',x,y,84.566,.142,.259,.236);
+  panel('steel',x,y,84.687,.248,.574,.109);
+  for (const side of sides) {
+    panel('plate',x,y+side*.345,84.63,.123,.109,.531).rotation.x = sy*side*.513;
+    panel('edge',x,y+side*.484,84.473,.183,.117,.029);
+  }
+}
+
+function headers(g, pumpX, pumpY) {
+  const sx = Math.sign(pumpX), sy = Math.sign(pumpY);
   const {panel,tube,bend,cable} = fittings(g,sx,sy);
-  const x = Math.abs(tankX), y = Math.abs(tankY), out = x+7.35;
+  const x = Math.abs(pumpX), y = Math.abs(pumpY), out = x+outletOffset;
   // Match the penetration diameters and centers of the skids above.
-  // The suction lifts directly out of the standpipe. The discharge seats
-  // on the outer of the two large risers alongside the tank.
-  for (const [axis,offset,z,bore,neck] of [[x,y,head,.29,.8],[out,y+1,head+1,.238,.65]]) {
+  // The offset suction line meets the inboard flange. The discharge
+  // seats on the outer of the two large risers alongside the tank.
+  for (const [axis,offset,z,bore,neck] of [[x,y,pumpHead,.29,.8],[out,y+1,pumpHead+1,.238,.65]]) {
     tube('z','steel',axis,offset,z+.065,neck,.13,24);
     tube('z','plate',axis,offset,z+.289,neck,.318,24,bore+.03);
     tube('z','plate',axis,offset,(86+z+.448)/2,bore,86-z-.448).material = insulation;
@@ -59,7 +72,7 @@ function headers(g, tankX, tankY) {
 
   // The second riser collects vapor from the head of the tank. Show the
   // relief header, its isolation gear and a bellows across the service bay.
-  const z = 85, track = 3.77;
+  const z = pumpHead+1, track = reliefTrack;
   tube('z','steel',x,track,84.147,.453,.294,20,.247);
   tube('z','plate',x,track,84.437,.198,.286).material = insulation;
   tube('z','edge',x,track,84.412,.268,.094);
@@ -70,6 +83,7 @@ function headers(g, tankX, tankY) {
   tube('y','steel',out,6.321,z,.235,.502,16,.355);
   tube('z','steel',out,y-1,85.064,.64,.128,20);
   for (const u of [9.777,11.32,12.013,13.363,15.483]) {
+    if (u !== 12.013) saddle(panel,u,track,sy);
     tube('x','black',u,track,z,.248,.141);
     for (const d of sides) tube('x','edge',u+d*.071,track,z,.309,.065);
     for (let i=0; i<8; i++) {
@@ -153,19 +167,98 @@ function blower(g,x,y) {
   }
 }
 
+// The two service feeds share a segmented annular support under the
+// control room crossing. The two runs stay on opposite sides of the ring.
+const trayRadius = 4.8;
+function switchTray(g) {
+  const angle = Math.PI/4;
+  for (const [finish,outer,z,h] of [['black',trayRadius,84.307,.084],['steel',3.54,84.391,.89]]) {
+    const sector = new Shape();
+    sector.absarc(0,0,outer,0,angle);
+    sector.absarc(0,0,3.42,angle,0,true);
+    sector.closePath();
+    const geometry = new ExtrudeGeometry(sector,{depth:h,curveSegments:4,bevelEnabled:false});
+    for (let i=0; i<8; i++) {
+      const part = new Mesh(geometry,material(finish));
+      part.rotation.z = i*angle;
+      part.position.z = z;
+      g.add(part);
+    }
+  }
+}
+
+function serviceBus(g,side) {
+  const {panel,tube} = fittings(g,side,1);
+  // The disconnects on the dorsal feeds sit outside the pressure room.
+  // Suspend each cable channel from the underside of the D20 slab.
+  const feed = powerRoutes.find(line => line.target === (side < 0 ? 'shipP' : 'shipS'));
+  const [u,tap,station] = feed.points.at(-1);
+  const x = side*u, z = station-layout.deckOffsetM, inlet = 4.2;
+  panel('steel',x,(inlet+tap)/2,z-.159,.273,tap-inlet,.14);
+  tube('y','oxide',x,(inlet+tap)/2,z,.092,tap-inlet,12);
+  for (const y of [5.8,8.4,11,13.6,16.2,18.8]) {
+    tube('y','slate',x,y,z,.159,.19,12);
+    tube('y','edge',x,y,z,.166,.085,12);
+    if (y < 14) {
+      panel('steel',x,y,85.433,.17,.167,.654);
+      panel('plate',x,y,85.707,.462,.288,.106);
+    }
+  }
+  panel('slate',x,3.78,84.932,1.04,1.03,1.082);
+  panel('plate',x,3.78,85.489,.93,.93,.063);
+  tube('y','edge',x,4.337,z,.23,.139);
+
+  // The two insulated bars on each side turn from the incoming box to
+  // the contactor under the inspection rail. Radial clamps tie the tray
+  // to the deck without crossing either opening.
+  for (const [r,finish] of [[3.94,'oxide'],[4.31,'edge']]) {
+    const bar = new Mesh(new TorusGeometry(r,.113,8,20,2.2),material(finish));
+    bar.rotation.z = (side > 0 ? 0 : Math.PI)-1.1;
+    bar.position.z = 85;
+    g.add(bar);
+  }
+  for (const angle of [-.72,-.36,0,.36,.72]) {
+    const c=Math.cos(angle), s=Math.sin(angle);
+    panel('slate',4.12*c,4.12*s,84.696,1.24,.211,.61,angle);
+    panel('plate',4.12*c,4.12*s,85.16,1.24,.198,.113,angle);
+    for (const r of [3.67,4.58]) tube('z','steel',r*c,r*s,85.1,.062,.338,6);
+    panel('steel',3.53*c,3.53*s,85.48,.154,.191,.56,angle);
+  }
+}
+
+function breaker(g,side) {
+  const {panel,tube,cable} = fittings(g,side,-1);
+  // A gang handle operates three contacts. Keep the nameplate flush
+  // with the Walk decal and lead the outputs into the inverter below.
+  panel('slate',2.22,4.18,84.935,1.965,1.47,1.088);
+  panel('plate',2.22,4.18,85.488,1.93,1.435,.068);
+  panel('black',1.78,4.025,85.585,1.02,.219,.138);
+  for (const d of [-1,0,1]) {
+    const x = 2.24+d*.56;
+    panel('black',x,4.46,85.539,.42,.561,.047);
+    panel('steel',x,4.46,85.596,.138,.215,.109);
+    panel(side<0 ? 'hot' : 'ion',2.685+d*.195,4.025,85.547,.126,.069,.062);
+  }
+  tube('x','oxide',2.24,4.46,85.635,.068,1.47,12);
+  for (const d of sides) {
+    tube('x','edge',2.24+d*.692,4.46,85.635,.076,.06,12);
+    const x = 2.72+d*.207;
+    tube('y','steel',x,4.962,84.98,.147,.235);
+    cable('black',.092,[[x,5,84.98],[x,5.259,84.98],[x+.06,5.506,84.891],[x+.06,5.74,84.891]]);
+  }
+}
+
 function distribution(g,side) {
   const {panel,tube,cable} = fittings(g,side,-1);
-  // Leave the power trunk's 5.1 m head clear. The blowers share a plenum
-  // beneath the paired inverter cabinets and draw through two coarse guards.
-  // Trim the pan to the 32-sided trunk jacket, closing the gap under
-  // the catwalk even when looking across a well from the opposite rail.
+  // Trim the inverter pan to the same arc as the switch tray so the
+  // inspection well stays closed beneath the catwalk.
   const pan = new Shape();
   pan.moveTo(0,-11.714);
   pan.lineTo(6.856*side,-11.714);
   pan.lineTo(6.856*side,-1.99);
-  for (let i=2; i<=8; i++) {
-    const a = i*Math.PI/16;
-    pan.lineTo(side*5.1*Math.cos(a),-5.1*Math.sin(a));
+  for (let i=4; i<=16; i++) {
+    const a = i*Math.PI/32;
+    pan.lineTo(side*trayRadius*Math.cos(a),-trayRadius*Math.sin(a));
   }
   pan.closePath();
   const liner = new Mesh(new ExtrudeGeometry(pan,{depth:.084,bevelEnabled:false}),material('black'));
@@ -200,9 +293,28 @@ function distribution(g,side) {
     }
     for (const d of sides) {
       panel('steel',3.948,y+d*.557,84.763,.687,.349,.592);
+      // Bolt the scroll to the equipment rails. An angled stay keeps
+      // the impeller guard clear of the cable run beneath it.
+      panel('steel',6.216,y+d*.461,84.612,.726,.161,.176);
+      panel('edge',6.203,y+d*.461,84.834,.088,.147,.66).rotation.y = -side*.738;
+      panel('oxide',6.416,y+d*.461,84.707,.098,.164,.037);
+      panel('steel',2.776,y+d*1.029,85.246,.704,.087,.089);
+      for (const x of [2.41,3.142]) panel('edge',x,y+d*1.026,85.269,.101,.168,.064);
       cable('black',.071,[[2.664+d*.215,y+.93,85.008],[2.664+d*.215,y+1.289,85.035],
         [3.932,y+1.301,84.935],[4.458,y+.936,84.914],[4.633,y+.446,84.875]]);
     }
+  }
+  // The paired feeder bundles are strapped to a common cable channel
+  // at the rear of the well, below the return walkway.
+  panel('slate',3.979,11.343,84.852,5.471,.425,.739);
+  for (const d of sides) {
+    tube('x','black',3.979,11.343+d*.092,85.241,.085,5.132,10);
+    panel('steel',3.979,11.343+d*.221,85.276,5.463,.053,.193);
+  }
+  for (let i=0;i<7;i++) {
+    const u = 1.541+i*.811;
+    panel('edge',u,11.343,85.378,.077,.508,.052);
+    panel('oxide',u,11.083,85.272,.082,.044,.212);
   }
   for (let i=0; i<3; i++) {
     const x = 4.639+i*.72;
@@ -216,12 +328,11 @@ function distribution(g,side) {
 }
 
 export function engineeringPlant(g) {
-  for (const [x,y] of layout.tankAxes) headers(g,x,y);
-  for (const side of sides) distribution(g,side);
-  // Thin inspection markings on the exposed upper head of the power trunk.
-  for (let i=-5; i<=5; i++) {
-    const a = i*Math.PI/18;
-    block(g,'oxide',4.79*Math.sin(a),-4.79*Math.cos(a),85.754,.641,.084,.008,a);
-    block(g,'edge',4.46*Math.sin(a),-4.46*Math.cos(a),85.754,.246,.037,.008,a);
+  for (const [x,y] of layout.pumpAxes) headers(g,x,y);
+  switchTray(g);
+  for (const side of sides) {
+    serviceBus(g,side);
+    breaker(g,side);
+    distribution(g,side);
   }
 }

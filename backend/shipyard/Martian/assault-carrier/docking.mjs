@@ -1,7 +1,9 @@
-import { ExtrudeGeometry, Group, Mesh, Path, Shape, Vector2 } from 'three';
+import { Group } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { landingRamp, landingStations, rampLatch } from './dropshipHull.mjs';
+import { marineHall } from './marineHallLayout.mjs';
 import { shell, strip } from './panels.mjs';
+import { keel } from './section.mjs';
 import { hullScale } from './scale.mjs';
 
 const sides = [-1,1];
@@ -10,43 +12,57 @@ stopLamp.name = 'Fork stop lights';
 stopLamp.color.setHex(0xc31c12);
 stopLamp.emissive.setHex(0xe30e05);
 
+// The apron projects through the keel. Wrap its four outer faces and
+// split the armored end plate around the level doorway in the hall wall.
+function apronArmor(g) {
+  const { apronHalf, wall, dockHalf, dockHead, dockY, slab, apronTop } = marineHall;
+  const reach = keel.y*hullScale - dockY;
+  const half = apronHalf + wall;
+  const floor = landingRamp.y;
+  const sill = floor - slab, crown = floor + apronTop;
+  const thickness = .16;
+  const edge = half + thickness, low = sill - thickness, high = crown + thickness;
+  const ring = z => [[-edge,low,z],[edge,low,z],[edge,high,z],[-edge,high,z]];
+  shell(g,[ring(.92*hullScale),ring(reach)],Array(4).fill('steel'),thickness);
+  const mid = reach + thickness/2;
+  block(g,'slate',0,(floor+low)/2,mid,2*edge,floor-low,thickness);
+  block(g,'slate',0,(floor+dockHead+high)/2,mid,2*edge,high-floor-dockHead,thickness);
+  for (const s of sides) {
+    block(g,'plate',s*(edge+dockHalf)/2,floor+dockHead/2,mid,edge-dockHalf,dockHead,thickness);
+    // Lock indicators and recessed dog drives fit behind the nose lamps.
+    block(g,'black',s*2.71,-1.25,reach+.18,.68,2.16,.04);
+    block(g,'oxide',s*2.71,-1.25,reach+.21,.48,1.87,.035);
+    block(g,'lamp',s*2.71,-1.25,reach+.23,.055,.86,.02);
+    for (const y of [-1.98,-.52]) drum(g,'edge',s*2.71,y,reach+.24,.128,.03,10);
+  }
+  return reach + thickness;
+}
+
 // In this frame +Z points out into space. The Chariot's closed ramp slopes
 // the other way, rising from its low hinge towards the carrier. The gasket
 // lands on the exposed steel around the recessed panels, 16 cm off the tread.
-function boardingSleeve(g, stern) {
+function rampSeal(g, stern, reach) {
   const rise = rampLatch.y - landingRamp.y;
   const run = rampLatch.z - landingRamp.z;
   const face = y => stern - landingRamp.z -
     ((y-landingRamp.y)*run + .16*Math.hypot(run,rise)) / rise;
-  const top = -.075, floor = -2.545;
-  const section = (w,low,high,c,depth) => [
-    [-w+c,low],[w-c,low],[w,low+c],[w,high-c],
-    [w-c,high],[-w+c,high],[-w,high-c],[-w,low+c],
+  const top = rampLatch.y - .1, floor = landingRamp.y, skin = .045;
+  // The sill is level with the hinge. The raked gasket retracts against
+  // the jambs as the door opens onto the apron.
+  const frame = (w,h,depth) => [
+    [-w,floor-skin],[w,floor-skin],[w,h],[-w,h],
   ].map(([x,y]) => [x,y,depth(y)]);
-
-  // Transition from the carrier's round pressure lock to a wide, raked
-  // opening. Both ends are hollow. The ramp itself is the pressure door.
-  const flange = section(1.82,-1.82,1.82,.91,()=>.76);
-  const shape = new Shape(flange.map(([x,y]) => new Vector2(x,y)));
-  shape.holes.push(new Path().absarc(0,0,1.58,0,Math.PI*2,true));
-  g.add(new Mesh(new ExtrudeGeometry(shape,{depth:.8,bevelEnabled:false}),material('steel')));
-  const knee = section(2.19,-2.41,top,.26,()=>2.81);
-  const rim = section(2.2,floor,top,.12,y=>face(y)-.24);
-  shell(g,[flange,knee,rim],Array(8).fill('steel'),.12);
+  const jamb = frame(marineHall.dockHalf+skin,floor+marineHall.dockHead+skin,()=>reach);
+  const rim = frame(2.2,top,y=>face(y)-.24);
+  shell(g,[jamb,rim],Array(4).fill('steel'),skin);
 
   // Four continuous sealing strips keep the boarding path open. The
   // narrower top and bottom strips clear the raised cladding on the door.
   const seal = (a,b,lo,hi) => strip(g,'black',
     [a,lo,face(lo)],[b,lo,face(lo)],[b,hi,face(hi)],[a,hi,face(hi)],[0,0,.3]);
-  seal(-2.2,2.2,floor,floor+.035);
-  seal(-2.2,2.2,top-.08,top);
-  for (const s of sides) {
-    seal(s*2.15-.05,s*2.15+.05,floor+.035,top-.08);
-    block(g,'oxide',s*2.2,-1.16,2.59,.16,1.67,.42);
-    block(g,'lamp',s*2.045,-1.16,2.83,.05,1.27,.11);
-    block(g,'plate',s*2.24,-1.16,2.06,.48,1.43,.68);
-    for (const y of [-1.68,-.64]) drum(g,'edge',s*2.35,y,2.51,.105,.24,10);
-  }
+  seal(-2.2,2.2,floor,floor+.07);
+  seal(-2.2,2.2,top-skin,top);
+  for (const s of sides) seal(s*2.15-.05,s*2.15+.05,floor+.07,top-skin);
 }
 
 // Two slim guide forks seat below the rear skids. All parts stay with
@@ -99,6 +115,7 @@ export function dockingGear(dock, stern, lip) {
   const gear = new Group();
   gear.scale.setScalar(1/hullScale);
   dock.add(gear);
-  boardingSleeve(gear, stern);
+  const reach = apronArmor(gear);
+  rampSeal(gear, stern, reach);
   for (const s of sides) fork(gear,s,lip);
 }

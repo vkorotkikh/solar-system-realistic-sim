@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goliath Mk II · Drawing review</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--panel:#101922;--line:#2c3a46;--accent:#ffa16a;--muted:#a3b4c2;font:14px system-ui,sans-serif;color:#e6eef4;background:#080e15}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer,.row,.tools,.group,#views,button,a{display:flex;align-items:center;gap:8px}
+header,footer{justify-content:space-between;background:var(--panel);padding:12px 20px}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:17px;letter-spacing:.1em;margin:0 0 3px}
+small,#status,#scale{font:12px ui-monospace,monospace;letter-spacing:.06em}
+small{color:var(--accent);letter-spacing:.13em;font-size:11px}
+svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex-shrink:0}
+.brand svg{width:34px;height:42px;color:var(--accent);stroke-width:1.5}
+button,a,select{font:inherit;cursor:pointer;color:inherit;text-decoration:none;border:1px solid transparent;border-radius:6px;background:none;padding:0 12px;height:38px;justify-content:center;white-space:nowrap}
+select,.actions button,.row a{border-color:#384957;background:#15212c}
+.actions a[hidden]{display:none}
+select{width:220px;min-width:0;font-weight:550;padding:0 6px}
+button:disabled{opacity:.36;cursor:default}
+button:enabled:hover,a:hover,select:hover{background:#253543;border-color:#44596a}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#35261f;color:var(--accent);border-color:#ad6745}
+:focus-visible{outline:2px solid #70cfff;outline-offset:1px}
+#save{color:#181811;background:var(--accent);font-weight:700;border-color:transparent}
+#save:enabled:hover{background:#ffb789}
+main{position:relative;display:grid;grid-template-columns:64px 1fr 108px;min-height:0}
+.tools,#views,.group{flex-direction:column;gap:4px}
+.tools,#views{background:#0e161f;overflow:auto;scrollbar-width:thin;padding:12px 0;gap:12px}
+.tools{border-right:1px solid var(--line)}
+.group+.group{border-top:1px solid var(--line);padding-top:12px}
+.tools button,.icon{padding:0;width:38px;flex-shrink:0}
+.group button{position:relative}
+button[data-ink]::before{content:'';width:20px;height:20px;border-radius:50%;background:var(--color)}
+button[data-ink][aria-pressed=true]{border-color:transparent;background:none}
+button[data-ink][aria-pressed=true]::before{outline:2px solid #f4f8fc;outline-offset:3px}
+#views{border-left:1px solid var(--line);padding:14px 8px;gap:8px}
+#views button{width:100%;padding:5px;height:auto;gap:5px;color:#b9c8d2;font-size:12px;flex-direction:column;position:relative;flex-shrink:0}
+#views img{background:#080e15;width:100%;height:clamp(36px,8.2vh,80px);object-fit:cover;border-radius:3px;pointer-events:none}
+#views button[aria-current=true]{border-color:var(--accent);color:var(--accent);background:#29221f}
+#views button.marked::after{content:'';position:absolute;right:9px;top:9px;border-radius:50%;width:8px;height:8px;background:var(--accent);box-shadow:0 0 0 2px #101922}
+#stage{position:relative;overflow:hidden;min-width:0;touch-action:none;user-select:none;background:radial-gradient(#1d2a37 1px,transparent 1px) center/20px 20px}
+#sheet{position:absolute;box-shadow:0 0 0 1px #394651,0 12px 40px #0008}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+#ink{cursor:crosshair}
+#stage.pan,#stage.pan #ink{cursor:grab}
+#stage.dragging,#stage.dragging #ink{cursor:grabbing}
+#message{color:var(--muted);position:absolute;inset:40% 10% auto;text-align:center}
+footer{padding:6px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer .row{gap:3px}
+footer button{height:32px;color:#e6eef4}
+#scale{width:54px;text-align:center}
+#fit{padding:0 8px;border-color:#384957}
+@media(max-width:1050px){
+  #hint,.actions a{display:none}
+  main{grid-template-columns:56px 1fr 94px}
+  header{padding:10px 12px}
+}
+@media(max-width:780px){
+  #views{display:none}
+  main{grid-template-columns:52px 1fr}
+  header{display:grid;grid-template-columns:1fr auto;gap:6px}
+  .picker{grid-area:2/1/3/-1;justify-content:center}
+  select{flex:1;max-width:400px}
+  .actions button{padding:0 9px}
+  .brand svg{width:25px;height:32px}
+  h1{font-size:14px}
+  small{font-size:10px}
+  footer{padding:5px 8px}
+  #status{font-size:10px;letter-spacing:0}
+}
+@media(max-width:520px){
+  main{display:flex;flex-direction:column-reverse}
+  #stage{flex:1}
+  .tools,.group{flex-direction:row;gap:0}
+  .tools{padding:4px 0;justify-content:space-evenly;border:0;border-top:1px solid var(--line)}
+  .group+.group{border:0;padding:0}
+  .tools button{width:min(9.8vw,40px);height:42px}
+  #original span,.brand svg{display:none}
+  button[data-ink]::before{width:17px;height:17px}
+  #status{max-width:44vw}
+  .actions{gap:4px}
+}
+@media(max-height:620px) and (min-width:521px){
+  #views,.brand small,.brand svg,.actions button span{display:none}
+  header{display:flex;padding:5px 10px}
+  main{grid-template-columns:94px 1fr}
+  .tools{padding:3px;gap:3px}
+  .group{display:grid;grid-template-columns:repeat(2,1fr);gap:1px}
+  .tools button{height:32px}
+  .group+.group{padding-top:3px}
+  .picker{width:45%;gap:0}
+  #drawing{width:100px}
+  .actions{gap:4px}
+  footer{padding:2px 8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="row brand">
+    <svg viewBox="0 0 34 42" aria-hidden="true"><path d="M17 2 33 34 17 26 1 34Z M9 25 17 9 25 25 17 21Z M8 34 17 30 26 34 17 38Z"/></svg>
+    <div><h1>GOLIATH MK II</h1><small>DRAWING REVIEW</small></div>
+  </div>
+  <div class="row picker">
+    <button id="prev" class="icon" aria-label="Previous view" title="Previous view"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <select id="drawing" aria-label="Drawing"></select>
+    <button id="next" class="icon" aria-label="Next view" title="Next view"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+  <div class="row actions">
+    <a id="inspect" href="goliath.html#pack">View in 3D ↗</a>
+    <button id="original" title="Download original PNG" aria-label="Original" disabled>
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m4 19 6-5 3 3 4-5 4 4"/></svg><span>Original</span>
+    </button>
+    <button id="save" title="Download annotated PNG" aria-label="Save PNG" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Save PNG</span>
+    </button>
+  </div>
+</header>
+<main>
+  <div class="tools" role="group" aria-label="Drawing tools">
+    <div class="group">
+      <button data-tool="pen" title="Pen (P)" aria-label="Pen" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1z M13 6l5 5 M4 15l5 5"/></svg></button>
+      <button data-tool="arrow" title="Arrow (A)" aria-label="Arrow" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20 20 4 M8 4h12v12"/></svg></button>
+      <button data-tool="ellipse" title="Ellipse (E)" aria-label="Ellipse" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="8"/></svg></button>
+      <button data-tool="pan" title="Pan (H or hold Space)" aria-label="Pan" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 12V5a1.6 1.6 0 0 1 3.2 0v5-7a1.6 1.6 0 0 1 3.2 0v7-5a1.6 1.6 0 0 1 3.2 0v6-4a1.6 1.6 0 0 1 3.2 0v8a7 7 0 0 1-7 7H12c-3 0-4-1-6-4l-4-6q0-3 3-1l2 2Z"/></svg></button>
+    </div>
+    <div class="group" id="colors">
+      <button data-ink="#ff3349" aria-label="Red" title="Red" aria-pressed="true"></button>
+      <button data-ink="#3984ff" aria-label="Blue" title="Blue" aria-pressed="false"></button>
+      <button data-ink="#ffdb42" aria-label="Yellow" title="Yellow" aria-pressed="false"></button>
+    </div>
+    <div class="group">
+      <button id="undo" title="Undo (Ctrl Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M3 8h11a7 7 0 0 1 0 14h-3M8 3 3 8l5 5"/></svg></button>
+      <button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="M21 8H10a7 7 0 0 0 0 14h3M16 3l5 5-5 5"/></svg></button>
+      <button id="clear" title="Clear this drawing" aria-label="Clear" disabled><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
+    </div>
+  </div>
+  <div id="stage" tabindex="-1">
+    <div id="sheet" hidden>
+      <canvas id="source" aria-hidden="true"></canvas>
+      <canvas id="ink" aria-label="Draw on the selected armor view"></canvas>
+    </div>
+    <p id="message" role="status"></p>
+  </div>
+  <nav id="views" aria-label="Armor views"></nav>
+</main>
+<footer>
+  <span id="status" role="status"></span>
+  <span id="hint">Scroll to zoom &nbsp; · &nbsp; Hold Space and drag to pan</span>
+  <div class="row">
+    <button class="icon" id="out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <span id="scale"></span>
+    <button class="icon" id="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button id="fit" title="Fit drawing to window">Fit</button>
+  </div>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const stage = $('stage'), sheet = $('sheet'), source = $('source'), ink = $('ink');
+const ctx = ink.getContext('2d');
+// The portable index can travel without the interactive film.
+$('inspect').hidden = location.protocol === 'file:' && location.pathname.endsWith('/index.html');
+const turnaround = 'views/goliath-turnaround.jpg';
+const drawings = [
+  { id:'pack', title:'Backpack', src:'views/goliath-pack.jpg', shot:'pack' },
+  { id:'thrusters', title:'Thrusters', src:'views/goliath-thrusters.jpg', shot:'pack' },
+  { id:'spine', title:'Spine at landing', src:'views/goliath-spine.jpg', shot:'spine' },
+  { id:'profiles', title:'Rear & sides', src:turnaround, crop:[1210,2570] },
+  { id:'turnaround', title:'Four views', src:turnaround },
+  { id:'wearer', title:'Worn visor', src:'views/goliath-wearer.jpg', shot:'helmet' },
+  { id:'helmet', title:'Shell', src:'views/goliath-helmet.jpg', shot:'helmet' },
+  { id:'wrist', title:'Gauntlet', src:'views/goliath-wrist.jpg', shot:'wrist' },
+  { id:'vest', title:'Chest rig', src:'views/goliath-vest.jpg', shot:'vest' },
+  { id:'rifle', title:'Rifle', src:'views/goliath-rifle.jpg', shot:'rifle' },
+  { id:'kneel', title:'Kneeling', src:'views/goliath-kneel.jpg', shot:'kneel' },
+  { id:'reload', title:'Reload', src:'views/goliath-reload.jpg', shot:'reload' },
+];
+let view, zoom = 1, offsetX = 0, offsetY = 0;
+let tool = 'pen', color = document.querySelector('[data-ink]').dataset.ink;
+let gesture, space = false, repaint = 0;
+const clamp = (v,limit) => Math.min(limit,Math.max(-limit,v));
+
+function layout() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const margin = w < 550 ? 14 : 36;
+  const ratio = zoom * Math.max(.001,Math.min((w-margin)/source.width,(h-margin)/source.height));
+  const width = source.width*ratio, height = source.height*ratio;
+  offsetX = clamp(offsetX,Math.max(0,(width-w+margin)/2));
+  offsetY = clamp(offsetY,Math.max(0,(height-h+margin)/2));
+  Object.assign(sheet.style,{
+    width:width+'px', height:height+'px',
+    left:((w-width)/2+offsetX)+'px', top:((h-height)/2+offsetY)+'px',
+  });
+  $('scale').textContent = Math.round(zoom*100)+'%';
+  $('out').disabled = zoom <= 1;
+  $('in').disabled = zoom >= 8;
+}
+new ResizeObserver(layout).observe(stage);
+function magnify(factor,x=0,y=0) {
+  if (gesture) return;
+  const next = Math.min(8,Math.max(1,zoom*factor));
+  offsetX = x-(x-offsetX)*next/zoom;
+  offsetY = y-(y-offsetY)*next/zoom;
+  zoom = next;
+  layout();
+}
+$('in').onclick = () => magnify(1.4);
+$('out').onclick = () => magnify(1/1.4);
+$('fit').onclick = () => magnify(0);
+stage.addEventListener('wheel',event => {
+  event.preventDefault();
+  const rect = stage.getBoundingClientRect();
+  magnify(Math.exp(-clamp(event.deltaY*(event.deltaMode ? 16 : 1),150)*.002),
+    event.clientX-rect.left-rect.width/2,event.clientY-rect.top-rect.height/2);
+},{passive:false});
+
+// All marks live in source pixels. The viewport only changes their presentation.
+function draw({kind,points,paint,width}) {
+  const [x,y] = points[0], [u,v] = points.at(-1);
+  ctx.strokeStyle = paint;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  if (kind === 'ellipse') {
+    ctx.ellipse((x+u)/2,(y+v)/2,Math.abs(u-x)/2,Math.abs(v-y)/2,0,0,2*Math.PI);
+  } else if (kind === 'arrow') {
+    const angle = Math.atan2(v-y,u-x);
+    const length = Math.min(width*5,Math.hypot(v-y,u-x)*.45);
+    ctx.moveTo(x,y);
+    ctx.lineTo(u,v);
+    for (const a of [angle-.48,angle+.48]) {
+      ctx.moveTo(u,v);
+      ctx.lineTo(u-length*Math.cos(a),v-length*Math.sin(a));
+    }
+  } else {
+    ctx.moveTo(x,y);
+    for (const p of points) ctx.lineTo(...p);
+  }
+  ctx.stroke();
+}
+
+// A clear is a single undoable operation, local to one drawing.
+function visibleMarks(drawing) {
+  return drawing.marks.slice(drawing.marks.lastIndexOf(null)+1);
+}
+function redraw() {
+  repaint = 0;
+  ctx.clearRect(0,0,ink.width,ink.height);
+  visibleMarks(view).forEach(draw);
+  if (gesture?.mark) draw(gesture.mark);
+}
+function refresh(save = false) {
+  const active = visibleMarks(view);
+  if (save) {
+    try {
+      if (active.length) localStorage.setItem(view.key,JSON.stringify(active));
+      else localStorage.removeItem(view.key);
+      view.temporary = false;
+    } catch { view.temporary = true; }
+  }
+  view.button.classList.toggle('marked',active.length > 0);
+  $('undo').disabled = !view.marks.length;
+  $('redo').disabled = !view.redo.length;
+  $('clear').disabled = !active.length;
+  $('status').textContent = source.width+' × '+source.height+' px'+
+    (view.temporary ? ' · Session only' : active.length ? ' · Saved locally' : '');
+  redraw();
+}
+function edit(action) {
+  if (gesture || sheet.hidden || $(action).disabled) return;
+  if (action === 'undo') view.redo.push(view.marks.pop());
+  if (action === 'redo') view.marks.push(view.redo.pop());
+  if (action === 'clear') {
+    view.marks.push(null);
+    view.redo.length = 0;
+  }
+  refresh(true);
+}
+for (const id of ['undo','redo','clear']) $(id).onclick = () => edit(id);
+
+function selectTool(name) {
+  tool = name;
+  for (const button of document.querySelectorAll('[data-tool]')) {
+    button.setAttribute('aria-pressed',button.dataset.tool === name);
+  }
+  stage.classList.toggle('pan',space || tool === 'pan');
+}
+for (const button of document.querySelectorAll('[data-tool]')) {
+  button.onclick = () => selectTool(button.dataset.tool);
+}
+for (const button of document.querySelectorAll('[data-ink]')) {
+  button.style.setProperty('--color',button.dataset.ink);
+  button.onclick = () => {
+    color = button.dataset.ink;
+    for (const other of $('colors').children) other.setAttribute('aria-pressed',button === other);
+    if (tool === 'pan') selectTool('pen');
+  };
+}
+function point(event,rect) {
+  return [(event.clientX-rect.left)*ink.width/rect.width,(event.clientY-rect.top)*ink.height/rect.height];
+}
+// Keep quick pen strokes out of the browser's fling handling, which can
+// otherwise suppress the next tap on the toolbar after a fast swipe.
+stage.addEventListener('touchmove',event => event.preventDefault(),{passive:false});
+stage.onpointerdown = event => {
+  if (sheet.hidden || gesture || !event.isPrimary || event.button > 1) return;
+  const pan = tool === 'pan' || space || event.button === 1;
+  if (!pan && event.target !== ink) return;
+  event.preventDefault();
+  stage.focus({preventScroll:true});
+  stage.setPointerCapture(event.pointerId);
+  gesture = { id:event.pointerId, x:event.clientX, y:event.clientY };
+  if (pan) {
+    stage.classList.add('dragging');
+  } else {
+    const rect = ink.getBoundingClientRect();
+    gesture.mark = {kind:tool, paint:color, width:Math.max(2,3.5*ink.width/rect.width), points:[point(event,rect)]};
+    draw(gesture.mark);
+  }
+};
+stage.onpointermove = event => {
+  if (gesture?.id !== event.pointerId) return;
+  const {mark} = gesture;
+  if (!mark) {
+    offsetX += event.clientX-gesture.x;
+    offsetY += event.clientY-gesture.y;
+    gesture.x = event.clientX;
+    gesture.y = event.clientY;
+    layout();
+    return;
+  }
+  const p = point(event,ink.getBoundingClientRect());
+  if (mark.kind === 'pen') mark.points.push(p);
+  else mark.points[1] = p;
+  if (!repaint) repaint = requestAnimationFrame(redraw);
+};
+function finish(event) {
+  if (gesture?.id !== event.pointerId) return;
+  const {mark} = gesture;
+  gesture = null;
+  stage.classList.remove('dragging');
+  if (!mark) return;
+  cancelAnimationFrame(repaint);
+  if (event.type === 'pointerup') {
+    const end = point(event,ink.getBoundingClientRect());
+    if (mark.kind === 'pen') mark.points.push(end);
+    else mark.points[1] = end;
+    view.marks.push(mark);
+    view.redo.length = 0;
+    refresh(true);
+  } else redraw();
+}
+stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = finish;
+window.addEventListener('keydown',event => {
+  if (event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (event.ctrlKey || event.metaKey) {
+    if (key === 'z' || key === 'y') {
+      event.preventDefault();
+      edit(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    }
+    return;
+  }
+  if (event.target.matches('select') && !stage.matches(':hover')) return;
+  if (key === ' ' && (!event.target.matches('button,a,select') || stage.matches(':hover'))) {
+    event.preventDefault();
+    space = true;
+    stage.classList.add('pan');
+  }
+  const name = {p:'pen',a:'arrow',e:'ellipse',h:'pan'}[key];
+  if (name) selectTool(name);
+});
+function releaseSpace() {
+  space = false;
+  stage.classList.toggle('pan',tool === 'pan');
+}
+window.addEventListener('keyup',event => { if (event.key === ' ') releaseSpace(); });
+window.addEventListener('blur',releaseSpace);
+
+async function openDrawing() {
+  const selected = drawings.find(d => '#'+d.id === location.hash) || drawings[0];
+  if (gesture) finish({id:gesture.id});
+  view = selected;
+  $('drawing').value = view.id;
+  for (const entry of drawings) entry.button.setAttribute('aria-current',entry === view);
+  view.button.scrollIntoView({block:'nearest'});
+  $('inspect').href = 'goliath.html'+(view.shot ? '#'+view.shot : '');
+  $('message').textContent = 'Loading '+view.title+'…';
+  $('status').textContent = '';
+  sheet.hidden = true;
+  $('original').disabled = $('save').disabled = true;
+  try {
+    const image = view.button.querySelector('img');
+    await image.decode();
+    if (selected !== view) return;
+    const [left,width] = view.crop || [0,image.naturalWidth];
+    const height = image.naturalHeight;
+    source.width = ink.width = width;
+    source.height = ink.height = height;
+    source.getContext('2d').drawImage(image,left,0,width,height,0,0,width,height);
+    $('message').textContent = '';
+    sheet.hidden = false;
+    zoom = 1;
+    layout();
+    refresh();
+    $('original').disabled = $('save').disabled = false;
+  } catch {
+    if (selected === view) $('message').textContent = 'Could not load '+view.title+'. Check the review images and reload.';
+  }
+}
+for (const entry of drawings) {
+  $('drawing').add(new Option(entry.title,entry.id));
+  entry.key = 'goliath-review.v1.'+entry.id;
+  entry.marks = [];
+  entry.redo = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(entry.key));
+    if (Array.isArray(saved) && saved.every(mark => mark && Array.isArray(mark.points) &&
+      mark.points.length && mark.points.every(p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite)))) {
+      entry.marks = saved;
+    }
+  } catch { /* Drawing and export still work without browser storage. */ }
+  const button = entry.button = document.createElement('button');
+  const image = new Image();
+  image.alt = '';
+  image.src = entry.src;
+  if (entry.crop) image.style.objectPosition = 'right';
+  if (entry.id === 'turnaround') image.style.objectFit = 'contain';
+  button.append(image,entry.title);
+  button.classList.toggle('marked',entry.marks.length > 0);
+  button.onclick = () => { location.hash = entry.id; };
+  $('views').append(button);
+}
+$('drawing').onchange = event => { location.hash = event.target.value; };
+function step(direction) {
+  location.hash = drawings[(drawings.indexOf(view)+direction+drawings.length)%drawings.length].id;
+}
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+window.addEventListener('hashchange',openDrawing);
+openDrawing();
+
+function download(marked) {
+  const output = document.createElement('canvas');
+  output.width = source.width;
+  output.height = source.height;
+  const context = output.getContext('2d');
+  context.drawImage(source,0,0);
+  if (marked) context.drawImage(ink,0,0);
+  const filename = 'goliath-'+view.id+(marked ? '-markup' : '-original')+'.png';
+  try {
+    output.toBlob(blob => {
+      if (!blob) {
+        $('status').textContent = 'PNG export failed. Try again.';
+        return;
+      }
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = URL.createObjectURL(blob);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href),30000);
+    });
+  } catch {
+    $('status').textContent = 'Open the standalone review or use the web server to export.';
+  }
+}
+$('original').onclick = () => download(false);
+$('save').onclick = () => download(true);
+</script>
+</body>
+</html>

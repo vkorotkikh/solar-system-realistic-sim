@@ -1,11 +1,12 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
-import { lander } from './dropshipHull.mjs';
+import { lander, landingRamp } from './dropshipHull.mjs';
+import { marineHall } from './marineHallLayout.mjs';
 import { dockingGear } from './docking.mjs';
-import { stencil, strip } from './panels.mjs';
+import { shell, stencil, strip } from './panels.mjs';
 import { hullScale } from './scale.mjs';
-import { angle, flankPoint, podGuide, podRadius, podSlot, podT } from './section.mjs';
+import { angle, flankPoint, keel, podGuide, podRadius, podSlot, podT } from './section.mjs';
 
 const sides = [-1, 1];
 const { dropshipStations: berths, podStations } = layout;
@@ -15,11 +16,15 @@ const podCentre = (podSlot.z0 + podSlot.z1) / 2;
 const nose = 2.2;
 const lip = nose + 12 / hullScale;
 const stern = nose + layout.dropshipLengthM / hullScale;
+export const berthSternY = (keel.y - stern) * hullScale;
+const pitch = berths[1] - berths[0];
+const span = pitch * berths.length;
+const center = (berths[0] + berths.at(-1)) / 2;
 const slope = .14;
 const cheekX = z => 12.12 - slope*z;
 
 // In a berth, local +Z points out of the belly, +Y toward the carrier's bow.
-// The umbilical and the side saddles stay behind when a lander moves clear.
+// The pressure seal and the side saddles stay behind when a lander moves clear.
 function ventral(parent, y, z) {
   const frame = new Group();
   frame.position.set(0, y, z);
@@ -33,7 +38,7 @@ export { lander };
 // Continuous side armor runs between the two end fairings. The inside steps
 // around the floodlights, then slopes inward to meet the lower wear strip.
 function cheek(frame, side) {
-  const section = (z, inside, outside) => [z,side*(inside+outside)/2,0,(outside-inside)/2,18.21,.14];
+  const section = (z, inside, outside) => [z,side*(inside+outside)/2,0,(outside-inside)/2,span/2+.55,.14];
   loft(frame, 'slate', [
     section(-.1,11,cheekX(-.1)), section(5.22,11.06,cheekX(5.22)),
     section(lip-.66,9.23,cheekX(lip-.66)), section(lip-.19,9.14,10.29),
@@ -69,9 +74,21 @@ function bayDoorway(dock, side) {
 }
 
 function cradle(bay, station, number) {
-  const dock = ventral(bay, -20, station);
+  const dock = ventral(bay, keel.y, station);
   dockingGear(dock, stern * hullScale, lip * hullScale);
+  // Recess the apron into the gantry. The two light bars are carried on
+  // separate headers above and below, with a post beside each wall.
+  const half = (marineHall.apronHalf + marineHall.wall) / hullScale;
+  const sill = (landingRamp.y - marineHall.slab) / hullScale;
+  const head = (landingRamp.y + marineHall.apronTop) / hullScale;
+  for (const [a,b] of [[-pitch/2,sill], [head,pitch/2]]) {
+    block(dock,'black',0,(a+b)/2,.18,21.5,b-a,.72);
+  }
+  for (const [a,b] of [[-4.325,sill], [head,4.325]]) {
+    block(dock,'plate',0,(a+b)/2,.65,2*half,b-a,.54);
+  }
   for (const s of sides) {
+    block(dock,'black',s*(10.75+half)/2,(head+sill)/2,.18,10.75-half,head-sill,.72);
     bayDoorway(dock, s);
     // The numbered cheek ends at the sill, exposing the drives and forks.
     loft(dock, 'slate', [
@@ -83,8 +100,8 @@ function cradle(bay, station, number) {
     // The shorter forward brace carries a light inside the berth.
     block(dock, 'plate', s*10.43, 3.5, 2.83, 1.84, .62, 4.48);
     block(dock, 'lamp', s*10.46, 3.5, 5.1, 1.1, .44, .09);
-    block(dock, 'plate', s*5.62, 0, .65, 5.81, 8.65, .54);
-    block(dock, 'black', s*5.97, 0, .97, 4.4, 5.25, .2);
+    block(dock,'plate',s*(8.53+half)/2,0,.65,8.53-half,8.65,.54);
+    block(dock,'black',s*7.3,0,.97,1.85,5.25,.2);
     for (const t of sides) {
       // Floodlights and piston housings above the two outboard saddles.
       block(dock, 'lamp', s*5.62, t*3.43, .99, 5.15, .53, .14);
@@ -102,21 +119,17 @@ function cradle(bay, station, number) {
 }
 
 function gantry(bay) {
-  const frame = ventral(bay, -20, 108);
-  // Keep the armored backing clear of all three boarding sleeves.
-  for (const y of [-18,-6,6,18]) {
-    const end = Math.abs(y) === 18;
-    block(frame,'black',0,end ? y*.875 : y,.18,3, end ? 4.5 : 9,.72);
-  }
+  const frame = ventral(bay, keel.y, center);
   for (const s of sides) {
-    block(frame,'black',6.125*s,0,.18,9.25,36.2,.72);
     cheek(frame, s);
-    block(frame, 'slate', 10.2*s, 0, 1.8, 1.92, 36.2, 3.75);
-    block(frame, 'steel', 10.4*s, 0, 4.05, 1.14, 36, .84);
-    drum(frame, 'edge', s*10.3, 0, 4.47, .24, 36.2, 10).rotation.x = Math.PI/2;
+    block(frame, 'slate', 10.2*s, 0, 1.8, 1.92, span, 3.75);
+    block(frame, 'steel', 10.4*s, 0, 4.05, 1.14, span, .84);
+    drum(frame, 'edge', s*10.3, 0, 4.47, .24, span, 10).rotation.x = Math.PI/2;
   }
-  // Carry the four hoops to the mouth, retaining the full 10.9-unit slot.
-  for (const y of [-18, -6, 6, 18]) {
+  // Each pair of hoops straddles its Chariot, even after moving the
+  // cradles from the old drawing stations onto the pressure deck pitch.
+  for (let i=0;i<=berths.length;i++) {
+    const y = pitch*i - span/2;
     block(frame, 'steel', 0, y, 1.15, 19.7, 1.1, 1.4);
     block(frame, 'lamp', 0, y, 1.89, 16.97, .45, .13);
     loft(frame,'slate', [[lip-1,0,y,9.58,.54,.21],[lip-.13,0,y,9.47,.43,.16]]);
@@ -136,24 +149,53 @@ function gantry(bay) {
   berths.forEach((station, i) => cradle(bay, station, i+1));
 }
 
+const guardBed = 14.5;
+export const reserveBedY = -(20 + guardBed) * hullScale;
+
 function fairings(bay) {
-  const frame = ventral(bay, -20, 0);
-  // Taper the leading guard toward the exposed end of the launch channel.
+  const frame = ventral(bay, keel.y, 0);
+  // Recess the leading guard against the last hoop. Below the lip it
+  // flares back out to the original yard opening for the spare Chariot.
+  const edge = center + span/2 + .55;
+  const header = (t,w,c,bow=150) => [t,0,(edge+bow)/2,w,(bow-edge)/2,c];
+  const profile = t => t <= lip
+    ? header(t,11.65-.316*t,1.31,150.27-.262*t)
+    : [t,0,138-.1*t,11.65-.316*t,12.27-.162*t,1.31];
+  const ring = t => {
+    const [,,y,w,h,c] = profile(t);
+    return [
+      [-w+c,y-h,t], [w-c,y-h,t], [w,y-h+c,t], [w,y+h-c,t],
+      [w-c,y+h,t], [-w+c,y+h,t], [-w,y+h-c,t], [-w,y-h+c,t],
+    ];
+  };
   loft(frame, 'slate', [
-    [-.16,0,138,11.24,12,.92], [4,0,138,10.1,12,1.04],
-    [14.9,0,136.5,6.64,9.88,1.43], [16,0,136.4,5.88,9.17,1.32],
+    header(-.16,11.24,.92), header(4,10.1,1.04), profile(4.51),
   ]);
-  for (const [a,b,finish] of [[.1,3.1,'steel'], [3.21,4.4,'oxide'], [4.51,14.5,'plate']]) {
-    loft(frame, finish, [a,b].map(t => [t,0,138-.1*t,11.65-.316*t,12.27-.162*t,1.31]));
+  for (const [a,b,finish] of [[.1,3.1,'steel'], [3.21,4.4,'oxide']]) {
+    loft(frame, finish, [profile(a),profile(b)]);
   }
-  loft(frame, 'steel', [[15.81,0,136.3,6.14,9.24,1.1], [16.3,0,136.3,5.63,8.44,.94]]);
-  block(frame, 'black', 0, 134.46, 16.29, 9.61, 9.77, .29);
+  const bed = new Group();
+  bed.name = 'Forward guard service plug';
+  frame.add(bed);
+  for (const [parent,a,b,paint] of [
+    [frame,4.51,lip,'plate'], [frame,lip,12.38,'plate'], [frame,12.38,12.5,'black'],
+    [bed,12.5,13.05,'oxide'], [bed,13.05,guardBed,'plate'],
+  ]) shell(parent,[ring(a),ring(b)],Array(8).fill(paint),.2);
+  loft(bed,'slate',[profile(guardBed), [14.9,0,136.5,6.64,9.88,1.43], [16,0,136.4,5.88,9.17,1.32]]);
+  loft(bed, 'steel', [[15.81,0,136.3,6.14,9.24,1.1], [16.3,0,136.3,5.63,8.44,.94]]);
+  block(bed, 'black', 0, 134.46, 16.29, 9.61, 9.77, .29);
   for (const s of sides) {
-    block(frame, 'plate', s*2.38, 134.46, 16.46, 4.43, 9.23, .19);
-    block(frame, 'oxide', s*2.38, 137.9, 16.58, 4.43, 1.3, .09);
-    drum(frame, 'black', s*3.15, 142.55, 16.43, 1.38, .33, 12);
-    drum(frame, 'steel', s*3.15, 142.55, 16.7, 1.19, .25, 12, .94);
-    drum(frame, 'lamp', s*3.15, 142.55, 16.85, .59, .1, 12);
+    // The plugged end and its lights come off with the cradle at a yard.
+    const [t,,center,width] = profile(12.775);
+    const tilt = Math.atan2(s,.316);
+    for (let i=-5;i<=5;i++) {
+      drum(bed,'edge',s*width+.07*Math.sin(tilt),center+i*1.65,t+.07*Math.cos(tilt),.16,.14,6).rotation.y=tilt;
+    }
+    block(bed, 'plate', s*2.38, 134.46, 16.46, 4.43, 9.23, .19);
+    block(bed, 'oxide', s*2.38, 137.9, 16.58, 4.43, 1.3, .09);
+    drum(bed, 'black', s*3.15, 142.55, 16.43, 1.38, .33, 12);
+    drum(bed, 'steel', s*3.15, 142.55, 16.7, 1.19, .25, 12, .94);
+    drum(bed, 'lamp', s*3.15, 142.55, 16.85, .59, .1, 12);
     // Armored covers over the transverse feeds on both sloping flanks.
     const cover = new Group();
     cover.position.set(s*8.65, 136.8, 9.4);
@@ -236,10 +278,10 @@ export function addBay(ship) {
   berths.forEach((station, i) => {
     const drop = craft.clone();
     drop.name = 'Dropship ' + (i+1);
-    // Turn about the skiff's vertical: the ramp faces the pressure sleeve,
-    // with the same 22 m envelope and the thrust bells pointing into space.
+    // The ramp faces its staging apron, with the thrust bells pointing
+    // into space. The cabin floor is level with the carrier deck.
     drop.rotation.set(Math.PI/2, Math.PI, 0);
-    drop.position.set(0, -20-stern, station);
+    drop.position.set(0, berthSternY / hullScale, station);
     ship.add(drop);
   });
   for (const s of sides) {

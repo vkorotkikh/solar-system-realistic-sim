@@ -1,7 +1,10 @@
 // Run after build.mjs. Add --write to refresh the shipyard stills.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as playwrightExpect } from '@playwright/test';
+
+// A new section can compile its clipping shaders on a software WebGL renderer.
+const expect = playwrightExpect.configure({timeout:20000});
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BINARY, args: ['--enable-unsafe-swiftshader'],
@@ -105,7 +108,7 @@ try {
   await lift.click();
   await expect(lift).toHaveText('Deploy PDC');
   await view('boat');
-  await expect(page.locator('#annotations span')).toHaveCount(7);
+  await expect(page.locator('#annotations :is(button,a)')).toHaveCount(8);
   await capture('boat');
   await view('cabin');
   await expect(lift).toBeHidden();
@@ -121,13 +124,38 @@ try {
   await page.locator('#bay-return').click();
   await expect(deploy).toBeVisible();
   await view('section');
-  await expect(page.locator('#annotations a')).toHaveCount(11);
+  await expect(page.locator('#annotations a:visible')).toHaveCount(18);
+  await expect(page.locator('#annotations a[href="#trainer/hull"]')).toBeVisible();
+  await expect(page.locator('#annotations a[href="#section/ammo"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#boat"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#plan/D09"]')).toHaveText('Bridge / CIC');
   await expect(page.locator('#annotations a[href="#section/filters"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#section/prep"]')).toBeVisible();
   await expect(axis('longitudinal')).toHaveAttribute('aria-pressed', 'true');
   await capture('section');
+  await page.selectOption('#layer','systems');
+  await expect(page.locator('#annotations a[href="#section/ready3"]')).toBeVisible();
+  await page.selectOption('#layer','decks');
+  await expect(page.locator('#annotations a:visible')).toHaveCount(25);
+  await page.selectOption('#layer','section');
+  await page.locator('#annotations a[href="#section/water"]').click();
+  await page.waitForURL(url.href+'#section/water');
+  await page.mouse.move(0,0);
+  await expect(page.locator('#waterButton')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#note')).toContainText('528,000 L');
+  await expect(slice).toBeHidden();
+  await capture('freshwater');
+  for (const [i,station] of [117,144,161,183].entries()) {
+    await page.locator('#annotations a[href="#section/water'+(i+1)+'"]').click();
+    await page.waitForURL(url.href+'#section/water'+(i+1));
+    await expect(slice).toHaveValue(String(station));
+    await expect(page.locator('#annotations button:visible')).toHaveCount(8);
+    if (!i) await capture('water-bank');
+    await page.click('#waterButton');
+    await page.waitForURL(url.href+'#section/water');
+  }
+  await axis('longitudinal').click();
+  await expect(slice).toBeVisible();
   await slice.press('ArrowRight');
   await expect(slice).toHaveValue('0.5');
   await expect(page.locator('#annotations a')).toHaveCount(0);
@@ -136,8 +164,8 @@ try {
   await axis('transverse').click();
   await expect(axis('transverse')).toHaveAttribute('aria-pressed', 'true');
   const zones = [
-    ['tanks', 93, 'tankage'], ['crew', 188.5], ['bridge', 162.5],
-    ['flight', 163.5, 'flight-control'], ['filters', 168.5, 'filters'], ['prep', 163, 'prep-plan'],
+    ['tanks', 92.5, 'tankage'], ['crew', 188.5], ['bridge', 162.5],
+    ['flight', 163.5, 'flight-control'], ['filters', 168.5, 'filters'], ['prep', 145, 'prep-plan'],
     ['recon', 145.5], ['troops', 153.5, 'troops'],
   ];
   for (const [zone, metres, photo] of zones) {
@@ -147,14 +175,48 @@ try {
     await expect(slice).toHaveValue(String(metres));
     if (photo) await capture(photo);
     if (zone === 'bridge') await expect(page.locator('#location')).toHaveText('D09 · Bridge / CIC');
+    if (zone === 'prep') await expect(page.locator('#location')).toHaveText('D13 · Marine prep');
   }
   await slice.press('ArrowLeft');
   await expect(slice).toHaveValue('153');
   await axis('longitudinal').click();
   await expect(slice).toHaveValue('0');
 
+  await page.selectOption('#inspect','section/power');
+  await page.waitForURL(url.href+'#section/power');
+  await expect(slice).toBeHidden();
+  await capture('power-feeds');
+  await axis('longitudinal').click();
+  await expect(slice).toBeVisible();
+
+  const inspectors = [
+    ['cables',136,'dorsal-stores'], ['spare',185.5,'reserve-chariot'], ['reserve',117.5,'battery-backup'],
+    ['buffers',32,'nacelle-buffers'], ['cooling',93,'keel-cooling'],
+    ['board1',127,'route-01'], ['board2',143,'route-02'], ['board3',159,'route-03'],
+    ['ready1',127.5,'hall-aft'], ['ready',143.5,'ready-rooms'], ['ready3',159.5,'hall-forward'], ['flanks',147,'service-galleries'],
+    ['air',154.5,'ducts'], ['spine',188,'spine-magazine'],
+    ['repairs',197.5,'repair-depot'], ['stores',210.5,'forward-stores'],
+    ['ammo',215,'magazines'], ['tubes',236.5,'bow-tubes'],
+  ];
+  for (const [zone, metres, photo] of inspectors) {
+    await page.selectOption('#inspect','section/'+zone);
+    await page.waitForURL(url.href+'#section/'+zone);
+    await expect(slice).toHaveValue(String(metres));
+    await capture(photo);
+  }
+  await page.selectOption('#inspect','trainer/hull');
+  await expect(page.locator('#location')).toContainText('165–181 m');
+  await capture('trainer-hull');
+  await page.click('#trainer-compare');
+  await expect(page.locator('#trainer-compare')).toHaveText('Show in hull');
+  await capture('boarding-trainer');
+  await view('section');
+  await page.selectOption('#inspect','plan/D01');
+  await expect(page.locator('#location')).toHaveText('D01 · Avionics');
+
   await view('stack');
-  await expect(page.locator('#schedule option')).toHaveCount(20);
+  await expect(page.locator('#schedule option')).toHaveCount(25);
+  await page.selectOption('#schedule','D11');
   await capture('stack');
   await view('plan');
   await capture('plan');
@@ -162,9 +224,24 @@ try {
   await expect(page.locator('#location')).toHaveText('D01 · Avionics');
   await expect(page.locator('#level')).toContainText('193 m from stern');
   await capture('flight-plan');
+  await page.selectOption('#schedule','D07');
+  await expect(page.locator('#location')).toHaveText('D07 · Infirmary');
+  await capture('medical-plan');
+  await page.selectOption('#schedule','D08');
+  await expect(page.locator('#location')).toHaveText('D08 · Life support');
+  await capture('life-plan');
   await page.selectOption('#schedule','D13');
   await expect(page.locator('#level')).toContainText('142 m from stern');
   await capture('recon-plan');
+  await page.selectOption('#schedule','D19');
+  await page.click('#seals');
+  await expect(page.locator('#seal-key')).toBeVisible();
+  await capture('stores-plan');
+  await page.selectOption('#schedule','D23');
+  await expect(page.locator('#location')).toHaveText('D23 · Power switching');
+  await capture('power-plan');
+  await page.click('#seals');
+  await expect(page.locator('#seal-key')).toBeHidden();
   await page.selectOption('#schedule','D20');
   await expect(page.locator('#floor')).toHaveValue('20');
   await capture('engineering-plan');
@@ -213,12 +290,12 @@ try {
       if (name === 'section') await axis('transverse').click();
       const size = await page.locator('html').evaluate(el => [el.scrollWidth, el.scrollHeight]);
       assert.deepEqual(size, [width, height], `${name} overflows at ${width}×${height}`);
-      assert.ok((await canvas.boundingBox()).height > 120);
+      assert.ok((await canvas.boundingBox()).height > 120, `${name} canvas at ${width}×${height}`);
     }
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(94);
+  await expect(tiles).toHaveCount(175);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -228,7 +305,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('94 / 94');
+    await expect(page.locator('#caption')).toContainText('175 / 175');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -243,14 +320,42 @@ try {
   for (const [file, route] of [
     ['skiff-overlay','index.html#boat'],
     ['goliath-turnaround','goliath.html'], ['goliath-film','goliath.html'],
+    ['goliath-wearer','goliath.html#helmet'],
+    ['goliath-helmet','goliath.html#helmet'], ['goliath-pack','goliath.html#pack'],
+    ['goliath-thrusters','goliath-review.html#thrusters'],
+    ['goliath-spine','goliath.html#spine'],
+    ['goliath-wrist','goliath.html#wrist'],
+    ['goliath-vest','goliath.html#vest'],
+    ['goliath-rifle','goliath.html#rifle'],
+    ['goliath-kneel','goliath.html#kneel'],
+    ['goliath-reload','goliath.html#reload'],
+    ...['directorate','dispatch'].map(file => [file,'goliath-range.html#earth']),
+    ...['mosquito-seats','unn-crossway','unn-support','unn-medical','unn-command'].map(file => [file,'goliath-range.html#ship']),
+    ['goliath-range','goliath-range.html#earth'], ['goliath-visor','goliath-range.html#ship'],
     ['goliath-worn','&deck=13&station=goliath'],
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
+    ['spine','&deck=19&station=spine'], ['switchyard','&deck=20&station=switchyard'],
+    ['life-plan','index.html#plan/D08'], ['life-support','&deck=8&station=air'],
+    ...['crossing','service','samples','supplies','filters','reserve'].map(station => ['life-'+station,'&deck=8&station='+station]),
+    ['medical-plan','index.html#plan/D07'], ['icu','&deck=7&station=icu'],
+    ['waiting','&deck=7&station=waiting'], ['triage','&deck=7&station=triage'],
+    ['sterile-supply','&deck=7&station=sterile%20supply'], ['crossing','&deck=7&station=crossing'], ['service','&deck=20&station=service'],
+    ['recovery','&deck=7&station=recovery'], ['aid-station','&deck=19&station=aid%20station'],
+    ...[21,22,23,24,25].map(deck => ['aboard-d'+deck, '&aboard=walk&deck='+deck]),
+    ['power-feeds','index.html#section/power'], ['stores-plan','index.html#plan/D19'], ['power-plan','index.html#plan/D23'],
+    ...inspectors.map(([zone,,photo]) => [photo,'index.html#section/'+zone]),
+    ['freshwater','index.html#section/water'],['water-bank','index.html#section/water1'],
+    ['trainer-hull','index.html#trainer/hull'], ['boarding-trainer','index.html#trainer'],
+    ['tracking','&deck=1&station=tracking'], ['diagnostics','&deck=1&station=diagnostics'],
     ['filters','index.html#section/filters'], ['prep-plan','index.html#section/prep'],
     ['flight-control','index.html#section/flight'], ['flight-plan','index.html#plan/D01'],
     ['avionics','&aboard=walk&deck=1'], ['briefing','&aboard=walk&deck=2'],
     ['bridge','index.html#plan/D09'], ['aboard','&aboard=walk&deck=9'],
-    ...['watch','operations','capsule','flight','helm','director','prep','boarding'].map(station =>
+    ...[17,13,9].flatMap(deck => ['hall','exercises','chariot'].map(station => [station+'-'+deck, '&deck='+deck+'&station='+station])),
+    ['test-bench','&deck=13&station=test%20bench'], ['prep','&deck=13&station=prep'], ['boarding','&deck=13&station=boarding'],
+    ['chariot-flight-deck','&deck=13&station=chariot'],
+    ...['watch','operations','capsule','flight','helm','navigator','director'].map(station =>
       [station === 'watch' ? 'gallery-watch' : station === 'flight' ? 'pilot' : station, '&deck=9&station='+station]),
   ]) {
     await tiles.filter({has:page.locator(`img[src="views/${file}.jpg"]`)}).click();

@@ -1,4 +1,5 @@
 index.html -diff linguist-generated=true
 goliath.html -diff linguist-generated=true
+goliath-range.html -diff linguist-generated=true
 flight-physics.html -diff linguist-generated=true
 scirocco.glb binary linguist-generated=true

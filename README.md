@@ -532,7 +532,11 @@ includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
 a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
 and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/assault-carrier/index.html#railgun)
 or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
-to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
+to find the dorsal truss, command capsule and Marine quarters. See the
+[level route to Chariot 02](backend/shipyard/Martian/assault-carrier/index.html#section/board2)
+or [walk it from D13](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=boarding).
+The other two boarding halls are on D17 and D09. The [capacity study](backend/shipyard/Martian/assault-carrier/propellant-study.md)
+compares full and partial CO₂ loads. Select **Dropships → Separate dropships**
 to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
 shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded.
 The [Marine cabin plan](backend/shipyard/Martian/assault-carrier/views/skiff-marine-cabin.jpg)
@@ -548,7 +552,23 @@ or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.ht
 
 Try the [Goliath Mk II](backend/shipyard/Martian/assault-carrier/README.md#wearing-the-goliath-mk-ii)
 at the [D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
-Press **E** to equip the suit, **V** to switch cameras and **B** to toggle magnetic boots.
+Press **F** to equip the suit, **V** to switch cameras and **B** to toggle magnetic boots.
+Choose **Range** to [assault the UNN Directorate on Earth](http://127.0.0.1:5173/backend/shipyard/Martian/assault-carrier/goliath-range.html#earth)
+or [board a three-deck UNN ship](http://127.0.0.1:5173/backend/shipyard/Martian/assault-carrier/goliath-range.html#ship).
+Move the mouse to turn, hold right click to sight the rifle and click to fire.
+**A/D** strafe and **X** crouches. Hold **Q** or **E** to lean left or right.
+Press **F** to breach the Directorate gate or use a ship lift. **Enter** fires from the keyboard.
+On Earth, disembark with Goliath 2 when the Chariot ramp turns green. Aboard the Mosquito,
+the inner doors stay closed through the hull blast. When **Board the ship** appears,
+move through the opening with **W** or jump through with **W** and **J**. The first four
+defenders cover the passage. Press **F2** for the live squad view.
+[See how cover and radio calls were checked](backend/shipyard/Martian/assault-carrier/mission-review.md).
+The rifle (**2**) starts with 50 rounds and six spare magazines. Press **R** to reload.
+Choose **CQB** for the plywood course or **Lanes** for target practice.
+Switch to the wrist gun (**1**) or hold the missile reticle (**3**) over a target
+for missile lock, or press **L** for manual fire. Watch the [spinal plates flex during landing](backend/shipyard/Martian/assault-carrier/goliath.html#spine).
+The [range guide](backend/shipyard/Martian/assault-carrier/README.md#goliath-firing-range)
+explains the visor and exercise settings.
 Watch the [cinematic](backend/shipyard/Martian/assault-carrier/goliath.html)
 or compare the [four views](backend/shipyard/Martian/assault-carrier/views/goliath-turnaround.jpg).
 
@@ -647,7 +667,7 @@ Its roof cannon then deploys automatically. Surface impact ends the launch seque
 Use **Board Scirocco** or [enter the armored bridge on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9).
 Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
 then **Deck plan** or **Walk**. The bridge displays the current acceleration,
-propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
+propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to coast. Magnetic boots keep the crew grounded until you press **B**.
 
 Scirocco starts with **550 people aboard** and a loaded mass of **120,027.424 t**.
 The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
@@ -661,10 +681,10 @@ Try these stops on the 20-deck lift.
 | [D02 · Briefing](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2) | Look for the tactical displays in both briefing rooms and the paired simulators. |
 | [D05 · Recreation](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=5) | Look for a cinema, table tennis, chess and private video booths. |
 | [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=8&station=air) | Inspect ten pleated prefilters in each of the two air treatment lines. |
-| [D09 · Bridge / CIC](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=watch) | Look down from the raised watch over operations, then visit the [port helm](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=helm) and [Marine prep area](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=prep). |
+| [D09 · Bridge / CIC](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=watch) | Look down from the raised watch over operations, then visit the [port helm](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=helm) through the enclosed port passage. |
 | [D10 · Training](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=10) | Find the slatted belts and side anchors on the treadmills, then the flywheel presses and padded courts. |
 | [D11 · Marine quarters](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks) | Each four-person cabin has restrained bunks for sleep and hard burns. Squad tables and lockers line the common areas. |
-| [D13 · Force Recon](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13) | Walk between two banks of six Goliath maintenance racks. Twelve regular Marines and 12 Recon Marines share the deck, leaving 24 spare berths. |
+| [D13 · Force Recon](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13) | Visit [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=prep) and the two banks of six Goliath racks. Twelve regular Marines and 12 Recon Marines share the deck, leaving 24 spare berths. |
 | [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Choose one of six consoles and **Strap in**. Watch the [main display](backend/shipyard/Martian/assault-carrier/views/readouts.jpg) during a burn, then **Release** and take the [catwalk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20&station=catwalk) to the pumps. |
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.

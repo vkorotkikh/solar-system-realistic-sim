@@ -59,3 +59,6 @@ my-notes/ACCURACY_REPORT_smoke.md
 # Browser test output
 /test-results/
 /playwright-report/
+
+# Local diagram renders and browser receipts
+/.archify/

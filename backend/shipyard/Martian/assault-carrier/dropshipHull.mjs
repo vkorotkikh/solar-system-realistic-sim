@@ -13,13 +13,21 @@ export const touchdownY = -4.94;
 // Keep the forward bulkhead and the ramp hinge fixed at the docking collar.
 // Airlock length is measured between pressure door centre planes.
 export const lockLength = 3.5, rampDoor = length-3.35, aftDoor = rampDoor-lockLength;
-// Inside faces in skiff coordinates. Only the lower Marine compartment
-// widens. Both ends step back in for the ladder bay and docking collar.
+// Inside faces in skiff coordinates. The lower compartment steps back in
+// for the ladder bay and docking collar. The upper shell stays straight.
 export const marineCell = { halfWidth:3, aft:4.6, forward:aftDoor-.19, floor:-2.58, roof:.03 };
+export const flightCell = { halfWidth:2.36, aft:2.8, forward:8.72, floor:.25, roof:2.65 };
+// Between the rail ends and the pilot cradles. Leave room for the sloping
+// light brackets at the sides and the trays hanging under the deckhead.
+export const flightLanding = {
+  aft:4.8, forward:6.9, halfWidth:flightCell.halfWidth-.42,
+  floor:flightCell.floor-marineCell.floor, ceiling:flightCell.roof-marineCell.floor-.14,
+};
 
 export const landingRamp = { y:marineCell.floor, z:length-3.05, run:4.25, drop:2.23, tread:.024 };
 const sides = [-1,1];
 export const rampLatch = { y:.03, z:length-1.43 };
+export const rampLeafLength = Math.hypot(rampLatch.y-landingRamp.y,rampLatch.z-landingRamp.z);
 
 // Draw a profile in the same Z/Y coordinates as the production side section.
 // Extruding separate sill, roof and side plates keeps both cabins hollow.
@@ -72,21 +80,26 @@ function cabin(parent) {
   block(g,'steel',0,-1.415,3.2,5.84,3.33,.8);
   const {halfWidth, aft, forward, floor, roof} = marineCell;
   const outer = halfWidth + .32;
+  const upper = flightCell;
   for (const [from,to,edge] of [[3.6,aft,2.9],[aft,forward,outer],[forward,landingRamp.z,2.9]]) {
     block(g,'steel',0,floor-.25,(from+to)/2,2*edge,.5,to-from);
   }
-  // The cabin module adds a short interdeck slab with the ladder aperture
-  // between Z 3.6 and 8.72. The rest of the roof steps down above the ramp.
+  // The companionway adds the interdeck slab and its ladder aperture.
+  // The rest of the roof steps down above the ramp.
   profile(g,'slate',0,5.8,[
-    [8.72,.03],[8.72,2.71],[12.37,2.71],[12.94,2.08],[15.87,1.89],[18.82,1.51],
+    [upper.forward,roof],[upper.forward,2.71],[12.37,2.71],[12.94,2.08],[15.87,1.89],[18.82,1.51],
     [20.46,1.51],[21.08,.84],[21.08,.03],
   ]);
   for (const s of sides) {
-    block(g,'plate',s*2.54,1.45,5.76,.78,2.4,5.92);
+    // Reclaim 210 mm per side inside the same 5.86 m outer shell.
+    block(g,'plate',s*(upper.halfWidth+2.93)/2,(upper.floor+upper.roof)/2,(upper.aft+upper.forward)/2,
+      2.93-upper.halfWidth,upper.roof-upper.floor,upper.forward-upper.aft);
     const hinge = [landingRamp.z,landingRamp.y];
     const latch = [rampLatch.z,rampLatch.y];
     // The ladder bay keeps the original width beside the aft lift engines.
-    block(g,'plate',s*2.59,(floor+.25)/2,(3.6+aft)/2,.68,.25-floor,aft-3.6);
+    block(g,'plate',s*2.59,(floor+roof)/2,(3.6+aft)/2,.68,roof-floor,aft-3.6);
+    block(g,'plate',s*(upper.halfWidth+2.93)/2,(roof+upper.floor)/2,(3.6+aft)/2,
+      2.93-upper.halfWidth,upper.floor-roof,aft-3.6);
     profile(g,'plate',s*2.59,.68,[[forward,floor],[forward,roof],latch,hinge]);
     block(g,'plate',s*(halfWidth+.16),(floor+roof)/2,(aft+forward)/2,.32,roof-floor,forward-aft);
     // Return each wall to its narrower neighbor and extend the roof on
@@ -94,8 +107,8 @@ function cabin(parent) {
     for (const z of [aft-.07,forward+.07]) {
       block(g,'steel',s*(2.25+outer)/2,(floor+roof)/2,z,outer-2.25,roof-floor,.14);
     }
-    for (const [from,to,edge] of [[aft,8.72,2.15],[8.72,forward,2.9]]) {
-      block(g,'slate',s*(edge+outer)/2,(roof+.25)/2,(from+to)/2,outer-edge,.25-roof,to-from);
+    for (const [from,to,edge] of [[aft,upper.forward,upper.halfWidth],[upper.forward,forward,2.9]]) {
+      block(g,'slate',s*(edge+outer)/2,(roof+upper.floor)/2,(from+to)/2,outer-edge,upper.floor-roof,to-from);
     }
     profile(g,'slate',s*2.46,.42,[
       hinge,latch,[21.08,.03],[21.08,-.26],[19.42,-2.72],[landingRamp.z,-2.72],
@@ -136,7 +149,7 @@ function ramp(g, open) {
   const drop = open ? landingRamp.drop : y - rampLatch.y;
   panel.position.set(0,y,z);
   panel.rotation.x = Math.atan2(drop,reach);
-  const run = Math.hypot(rampLatch.y-y,rampLatch.z-z);
+  const run = rampLeafLength;
   block(panel,'steel',0,-.08,run/2,4.5,.16,run);
   block(panel,'black',0,-.171,run/2,4.11,.05,run-.45);
   for (const s of sides) {
@@ -283,17 +296,24 @@ function remoteGun(g,side,open) {
 }
 
 function dorsal(g, open) {
-  spine(g);
   addSkiffFittings(g,open);
   sensorHouse(g);
   addSkiffPDC(g, open);
   for (const side of sides) remoteGun(g,side,open);
 }
 
-export function lander(open = false) {
+// A berthed cabin needs the spine too. It closes the roof above the
+// flight deck, between the overhead trays and behind the ladder.
+export function pressureHull(open = false) {
   const craft = new Group();
   cabin(craft);
   ramp(craft,open);
+  spine(craft);
+  return craft;
+}
+
+export function lander(open = false) {
+  const craft = pressureHull(open);
   belly(craft);
   dorsal(craft,open);
   for (const side of sides) {

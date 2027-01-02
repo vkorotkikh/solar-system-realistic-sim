@@ -1,6 +1,4 @@
 import * as T from 'three';
-import { block, drum } from '../battlecruiser-precursor/forms.mjs';
-import { batch } from '../battlecruiser-precursor/model.mjs';
 import { createDriveGlare, createPlumeMaterial } from '../../../../src/frontend/features/flight/driveGlare.ts';
 import { crewMassKg } from '../../../../src/frontend/features/flight/massProperties.ts';
 import { arsia, scirocco, driveImpulsePerKg } from '../../../../src/frontend/features/flight/vehicles.ts';
@@ -8,52 +6,7 @@ import { pdcPairs } from './battery.mjs';
 import { hullScale, hullView } from './scale.mjs';
 import { aftPdc } from './drives.mjs';
 
-// A conceptual cutaway inside the flight model's central reactor / thrust
-// frame box. Keep the power plant independent of the four drive windings.
-export function createReactor() {
-  const reactor = new T.Group();
-  reactor.name = 'Reactor';
-  reactor.position.z = 30;
-  drum(reactor,'slate',0,0,0,7.6,31,32,7.6,true);
-  drum(reactor,'ion',0,0,0,1.65,23.4);
-  drum(reactor,'lamp',0,0,0,.74,22.7);
-  for (const y of [-2.4,2.4]) drum(reactor,'edge',0,y,0,.26,24,12);
-  for (const sign of [-1,1]) {
-    drum(reactor,'steel',0,0,sign*17,5.6,3.5);
-    drum(reactor,'black',0,0,sign*14,6.9,3);
-    drum(reactor,'edge',0,0,sign*12.6,5.7,.7);
-    drum(reactor,'oxide',0,0,sign*12,4.4,.75);
-    drum(reactor,'steel',0,0,sign*11.1,3.2,1.1);
-    for (const y of [-5.2,5.2]) {
-      drum(reactor,'edge',1,y,sign*12,.48,7,12);
-      drum(reactor,'oxide',1,y,sign*9,.67,.66,12);
-    }
-  }
-  for (let i = -3; i <= 3; i++) {
-    const z = i*2.9;
-    drum(reactor,'steel',0,0,z,5.6,1.5,32,5.6,true);
-    drum(reactor,'black',0,0,z,2.84,.71,32,2.84,true);
-    for (const offset of [-.31,.31]) drum(reactor,'edge',0,0,z+offset,2.82,.11,32,2.82,true);
-    drum(reactor,'oxide',0,0,z,3.6,1.2,32,3.6,true);
-    drum(reactor,'hot',0,0,z,3.5,.21,32,3.5,true);
-    for (const side of [-1,1]) {
-      block(reactor,'black',0,side*5.5,z,2.2,3.6,1.9);
-      block(reactor,'plate',0,side*5.4,z,2.5,2.8,1.35);
-      block(reactor,'cream',0,side*6.3,z,2.7,.33,1.12);
-      block(reactor,'oxide',0,side*4.1,z,2.5,.65,1.55);
-    }
-  }
-  batch(reactor);
-  for (const part of reactor.children) {
-    part.material = part.material.clone();
-    part.material.side = T.DoubleSide;
-    if (part.material.name === 'ion') {
-      part.material.color.setHex(0x183f74);
-      part.material.emissive.setHex(0x2689de);
-    }
-  }
-  return reactor;
-}
+export { createReactor } from './reactors.mjs';
 
 function propulsion({ship, assembly, baseMaterial}) {
   const {nozzles, nozzleRadiusM} = scirocco;
@@ -261,7 +214,7 @@ export function createSystems(ctx) {
       engines ??= propulsion(ctx);
       setBurn(preset === '8' ? limit : .38);
       aim({dir:[-1,.43,-.78],at:[0,0,20],w:165,h:103,portrait:true,title:'Propulsion',
-        note:'Full tanks, three dropships docked. The readout shows total thrust and CO₂ flow.'});
+        note:'Total thrust and CO₂ flow with four full main tanks, four full nacelle buffers and three docked dropships.'});
     }
   }
   function hide() {

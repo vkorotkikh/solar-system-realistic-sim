@@ -4,11 +4,17 @@ import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { makeScirocco, makeDecks } from './model.mjs';
 import { exteriorViews } from './exterior.mjs';
 import { hullScale, hullView } from './scale.mjs';
-import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView } from './chariot.mjs';
+import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView, kitView, squadView } from './chariot.mjs';
+import { shipMarkup } from './shipMarkup.mjs';
 import { sectionLabels } from './sectionLabels.mjs';
+import { waterView, waterPlanes } from './waterView.mjs';
+import { inspectionCuts, tankStation, powerView } from './inspections.mjs';
 import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
+import { createSealOverlay } from './seals.mjs';
+import { createDamagePanel } from './damagePanel.mjs';
 import { addNavigationLights } from './lights.mjs';
+import { bay } from './boardingBay.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const $ = selector => document.querySelector(selector);
@@ -93,15 +99,29 @@ const scale = $('#scale');
 const slice = $('#slice');
 const deploy = $('#deploy');
 const skiffPDC = $('#skiff-pdc');
-const annotations = sectionLabels($('#annotations'));
+const review = $('#reviewTools');
+const annotations = sectionLabels($('#annotations'), assembly, review);
+annotations.bind(() => annotations.update(camera,canvas));
+const markup = shipMarkup({canvas, toolbar:$('#markup'), redraw:draw, drawLabels:annotations.drawLabels});
 const overhead = id => {
   const deck = carrierDecks[id-1];
   return deck.stationM + deck.height - .5;
 };
 // Cut above the flight watch displays and below the overhead warning lights.
-const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:overhead(11),
+const stations = {tanks:tankStation, recon:overhead(13), troops:overhead(11),
   bridge:commandDeck.stationM + 4.5, crew:overhead(3), flight:commandDeck.stationM+5.5,
-  filters:overhead(8), prep:commandDeck.stationM+5};
+  filters:overhead(8), prep:overhead(13)-.5};
+// Stations are metres from the stern, including the deck datum. Keep
+// each inspection cut on the half-metre slider grid.
+const inspections = new Map();
+const inspect = $('#inspect');
+for (const [key,[station,title,note,x,y,w,h]] of Object.entries(inspectionCuts)) {
+  const route = 'section/'+key;
+  stations[key] = station;
+  inspections.set(station,{route,title,note,view:{boarding:key.startsWith('board'),dir:[-.045,.065,1],at:[x,y,station-1],w,h}});
+  inspect.add(new Option(title,route));
+}
+inspect.onchange = () => { if (inspect.value) navigate(inspect.value); };
 const plane = new T.Plane();
 const back = new T.Plane(new T.Vector3(0,0,1));
 const dropships = ship.children.filter(part => part.name.startsWith('Dropship '));
@@ -114,9 +134,33 @@ manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
 const pressure = new T.Group();
 pressure.position.z = layout.deckOffsetM;
 assembly.add(pressure);
-let decks, deckTour, systems, active, fit, cabins, boat;
+let decks, seals, deckTour, systems, damage, active, fit, cabins, embarking, boat;
 let transverse = false, upright = false, framing = false;
 let separated = false, travel = 0, animation;
+
+const sealToggle = $('#seals');
+const sealKey = $('#seal-key');
+sealToggle.onclick = () => {
+  sealToggle.ariaPressed = String(sealToggle.ariaPressed !== 'true');
+  draw();
+};
+
+function pressureOverlay() {
+  let mode;
+  if (!deckPanel.hidden) mode = fit.labels === 'stack' ? 'section' : fit.labels?.split('/')[1];
+  else if (!damagePanel.hidden && damageSection.checked) mode = 'section';
+  else if (!$('#tools').hidden && fit !== powerView && !fit.water) {
+    const m = slice.valueAsNumber;
+    mode = transverse ? carrierDecks.find(d => d.stationM < m && m <= d.stationM+d.height)?.id : 'section';
+  }
+  sealToggle.hidden = !mode;
+  sealKey.hidden = !mode || sealToggle.ariaPressed !== 'true';
+  if (!sealKey.hidden) {
+    const label = mode === 'section' ? '8 pressure zones' : mode+' sectors';
+    if (sealKey.firstElementChild.textContent !== label) sealKey.firstElementChild.textContent = label;
+  }
+  seals.show(sealKey.hidden ? null : mode, damage?.model, !$('#tools').hidden && !transverse ? slice.valueAsNumber : 0);
+}
 
 function draw() {
   if (!canvas.clientWidth || !canvas.clientHeight || framing) return;
@@ -130,6 +174,7 @@ function draw() {
     scale.style.width = metres*px + 'px';
   }
   active?.update?.();
+  if (seals && fit) pressureOverlay();
   renderer.render(scene,camera);
   annotations.update(camera,canvas);
 }
@@ -141,7 +186,8 @@ function frame() {
   if (canvas.width !== Math.floor(w*dpr) || canvas.height !== Math.floor(h*dpr)) renderer.setSize(w,h,false);
   if (camera.isPerspectiveCamera) {
     camera.aspect = w/h;
-    camera.fov = fit === cabinView ? Math.min(88,Math.max(57,66/camera.aspect)) : T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
+    camera.fov = fit === kitView ? T.MathUtils.radToDeg(2*Math.atan(Math.max(.543,.785/camera.aspect)))
+      : fit === cabinView ? Math.min(88,Math.max(57,66/camera.aspect)) : T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
     camera.updateProjectionMatrix();
     draw();
     return;
@@ -164,7 +210,6 @@ function movePlane() {
   // Retain the boarding locks and cradles behind the exposed deck.
   back.constant = 23.001 - m;
   renderer.localClippingEnabled = !transverse && m === 0;
-  annotations.select(!transverse && m === 0 ? 'section' : null);
   renderer.clippingPlanes = transverse ? [plane,back] : [plane];
   const reading = transverse ? m + ' m from stern'
     : m ? Math.abs(m) + ' m ' + (m < 0 ? 'port' : 'starboard') : 'Centerline';
@@ -172,11 +217,14 @@ function movePlane() {
   $('#location').textContent = transverse && floor ? floor.id+' · '+floor.name : 'Cutaway';
   $('#note').textContent = transverse && floor ? floor.note : transverse || m
     ? 'Move the section plane to inspect the hull.'
-    : 'Cabins opened for inspection. Select a label to explore the reconstructed decks.';
+    : 'Choose a label or use Systems to inspect a compartment.';
+  const focus = transverse && inspections.get(m);
+  inspect.value = focus ? focus.route : '';
   if (transverse) {
-    const info = m === stations.tanks ? ['Propellant and fuel','Four blue CO₂ tanks feed the drives. Four narrow, orange-banded vessels hold deuterium for the single reactor.']
-      : m === stations.filters ? ['D08 · Air treatment','Two protected banks filter dust and remove CO₂ from cabin air. The risers at the rear of the racks serve all 20 decks.']
-      : m === stations.prep ? ['D09 · Marine prep','Twelve kits and four Goliath service frames flank the passage to Chariot 03. D13 and D17 connect to the other two forward airlocks.']
+    const info = focus ? [focus.title,focus.note]
+      : m === stations.tanks ? ['Propellant and fuel','Four blue tanks hold six sevenths of the CO₂. The balance rides in the nacelles. Orange bands identify reactor fuel.']
+      : m === stations.filters ? ['D08 · Air treatment','Each air treatment room has a return blower, a bank of filters and a booth for air and water diagnostics. Both banks feed the supply risers.']
+      : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames open onto the level route through the hall to Chariot 02. Both lifts serve Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
       : null;
     if (info) {
@@ -184,6 +232,9 @@ function movePlane() {
       $('#note').textContent = info[1];
     }
   }
+  const zone = Object.keys(stations).find(key => stations[key]===m);
+  annotations.select(!transverse ? m===0 ? 'section' : null
+    : zone ? 'section/'+zone : floor ? 'plan/'+floor.id : null);
   slice.setAttribute('aria-valuetext',reading);
   for (const b of document.querySelectorAll('[data-zone]')) {
     b.setAttribute('aria-pressed',String(transverse && stations[b.dataset.zone] === m));
@@ -192,15 +243,19 @@ function movePlane() {
 }
 
 function portrait() {
+  // On wide screens keep the full boarding path horizontal.
+  if (fit.boarding) return canvas.clientWidth > canvas.clientHeight;
   return !!fit.portrait && canvas.clientHeight > canvas.clientWidth;
 }
 
 function aim(preset, preserve = false) {
+  markup.reset();
   const previous = fit;
   fit = preset;
   label.value = '';
   $('#location').textContent = fit.title;
   $('#note').textContent = fit.note;
+  if (fit.labels) annotations.select(fit.labels);
   framing = true;
   if (preserve && previous && upright === portrait()) {
     // Moving to the next deck keeps the viewer's orbit, pan and zoom.
@@ -209,7 +264,8 @@ function aim(preset, preserve = false) {
     camera.position.add(delta);
   } else {
     upright = portrait();
-    assembly.rotation.x = upright ? -Math.PI / 2 : 0;
+    const across = upright && fit.boarding;
+    assembly.rotation.set((upright && !across) || fit.bowUp ? -Math.PI/2 : 0, 0, fit.water || across ? Math.PI/2 : 0);
     renderer.shadowMap.needsUpdate = true;
     orbit.target.set(...fit.at).applyQuaternion(assembly.quaternion);
     camera.position.set(...fit.dir).applyQuaternion(assembly.quaternion).setLength(camera.isPerspectiveCamera ? Math.hypot(...fit.dir) : 550).add(orbit.target);
@@ -220,7 +276,20 @@ function aim(preset, preserve = false) {
   frame();
 }
 
+function waterOverview() {
+  transverse = false;
+  for (const b of document.querySelectorAll('[data-axis],[data-zone]')) b.ariaPressed = 'false';
+  $('#waterButton').ariaPressed = 'true';
+  $('#tools .station').hidden = true;
+  inspect.value = 'section/water';
+  renderer.clippingPlanes = waterPlanes;
+  aim(waterView);
+}
+$('#waterButton').onclick = () => navigate('section/water');
+
 function setPlane(across, metres = across ? stations.troops : 0) {
+  $('#waterButton').ariaPressed = 'false';
+  $('#tools .station').hidden = false;
   transverse = across;
   for (const b of document.querySelectorAll('[data-axis]')) {
     b.setAttribute('aria-pressed', String((b.dataset.axis === 'transverse') === across));
@@ -231,10 +300,12 @@ function setPlane(across, metres = across ? stations.troops : 0) {
   slice.setAttribute('aria-label', across ? 'Distance from stern' : 'Offset from centerline');
   movePlane();
   const m = slice.valueAsNumber;
+  const focus = inspections.get(m);
   const view = !across
     ? {dir:[-1,0,0], at:[m,-4,layout.lengthM/2], w:295, h:131, portrait:true}
-    : m === stations.flight ? {dir:[.15,-.5,1],at:[-11.93,4.25,m-3],w:18,h:17}
-    : m === stations.prep ? {dir:[.11,.62,1],at:[0,-9.65,m-3],w:20,h:13}
+    : focus ? {...focus.view,at:[...focus.view.at]}
+    : m === stations.flight ? {dir:[.09,-.16,1],at:[-7.8,6.15,m-3],w:27,h:16.5}
+    : m === stations.prep ? {dir:[.07,.54,1],at:[0,-7.1,m-2],w:32,h:17}
     : m === stations.filters ? {dir:[.16,-.61,1],at:[0,10,m-2],w:36,h:15}
     : m === stations.bridge
       ? {dir:[-.18,-.42,1], at:[0,7,m], w:13, h:14}
@@ -243,6 +314,7 @@ function setPlane(across, metres = across ? stations.troops : 0) {
 }
 
 slice.oninput = () => {
+  markup.reset();
   const axis = transverse ? 'z' : 'x';
   const index = transverse ? 2 : 0;
   const delta = slice.valueAsNumber - fit.at[index];
@@ -252,8 +324,14 @@ slice.oninput = () => {
   movePlane();
   draw();
 };
-for (const b of document.querySelectorAll('[data-axis]')) b.onclick = () => setPlane(b.dataset.axis === 'transverse');
-for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => setPlane(true,stations[b.dataset.zone]);
+// Switching presets inside the cutaway keeps the loaded scene and camera controls.
+function choosePlane(zone) {
+  history.replaceState(history.state,'',zone ? '#section/'+zone : '#section');
+  if (fit === powerView) select();
+  else setPlane(Boolean(zone),stations[zone]);
+}
+for (const b of document.querySelectorAll('[data-axis]')) b.onclick = () => choosePlane(b.dataset.axis === 'transverse' ? 'troops' : '');
+for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => choosePlane(b.dataset.zone);
 
 // Exploded inspection only. Displace each lander along its docking axis.
 // Live releases in the Mars simulator are independent of this preview.
@@ -306,6 +384,27 @@ const paper = new T.MeshLambertMaterial({ color:0xbac7cf, polygonOffset:true,
 const ink = new T.LineBasicMaterial({ color:0x111827, transparent:true, opacity:.56, depthWrite:false });
 const outlines = new Map();
 const surfaces = new Map();
+// A fracture swaps a mesh's triangle buffer and compacts its index on
+// subsequent hits. Rebuild only the outlines whose triangles changed.
+function outline(geo) {
+  let cache = outlines.get(geo);
+  if (!cache) {
+    cache = {};
+    outlines.set(geo,cache);
+    geo.addEventListener('dispose', () => {
+      cache.edges.dispose();
+      outlines.delete(geo);
+    });
+  }
+  const version = geo.index?.version ?? -1;
+  if (cache.version !== version) {
+    cache.edges?.dispose();
+    cache.edges = new T.WireframeGeometry(geo);
+    cache.version = version;
+  }
+  return cache.edges;
+}
+
 function showStructure() {
   const enabled = wireframe.ariaPressed === 'true';
   lights.visible = !enabled && !workLight.visible;
@@ -316,17 +415,17 @@ function showStructure() {
     }
     return;
   }
-  for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
-    if (!part.isMesh || part === lights) return;
+  for (const root of [ship, decks, cabins, embarking, boat?.craft]) root?.traverseVisible(part => {
+    if (!part.isMesh || part === lights || part.userData.sealOverlay) return;
+    const edges = outline(part.geometry);
     if (!surfaces.has(part)) {
-      const geo = part.geometry;
-      if (!outlines.has(geo)) outlines.set(geo,new T.WireframeGeometry(geo));
-      const lines = new T.LineSegments(outlines.get(geo),ink);
+      const lines = new T.LineSegments(edges,ink);
       lines.raycast = () => {};
       part.add(lines);
       surfaces.set(part,{lines, original:part.material});
     }
     const surface = surfaces.get(part);
+    surface.lines.geometry = edges;
     surface.lines.visible = true;
     part.material = paper;
   });
@@ -339,12 +438,25 @@ wireframe.onclick = () => {
 
 const deckPanel = $('#deck-controls');
 const systemPanel = $('#system-controls');
+const damagePanel = $('#damage-controls');
+const damageSection = $('#damage-section');
+damageSection.onchange = select;
 const buttons = document.querySelectorAll('[data-view]');
 const names = new Set(Array.from(buttons, button => button.dataset.view));
 const context = {ship, assembly, aim, draw, canvas, camera, renderer,
   baseMaterial:mesh => surfaces.get(mesh)?.original ?? mesh.material};
 
-function select() {
+function updateHull(parts) {
+  // The cutaway adds a separate cabin to each docked Chariot. Remove it
+  // with the airframe, then restore it on repair or leaving the drill.
+  cabins?.children.forEach((cabin,i) => {
+    cabin.visible = parts?.get('dropship'+(i+1))?.health !== 0;
+  });
+  renderer.shadowMap.needsUpdate = true;
+  if (parts && wireframe.ariaPressed === 'true') showStructure();
+}
+
+function select(event) {
   // Gallery links include the state pictured in the still.
   const [hash, detail] = location.hash.slice(1).split('/');
   const name = names.has(hash) ? hash : 'overview';
@@ -354,21 +466,27 @@ function select() {
   active?.hide();
   active = undefined;
   const cut = name === 'section', reactor = name === 'reactor';
+  const exposed = name === 'damage' && damageSection.checked;
   const tour = name === 'stack' || name === 'plan';
   const equipment = name === 'propulsion' || name === 'pdc';
-  const interior = cut || reactor || tour;
-  const inside = name === 'cabin', landing = name === 'landing' || inside;
-  const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, landing:landingView,
+  const trainer = name==='trainer', inHull = trainer && detail==='hull';
+  const interior = cut || exposed || reactor || tour || trainer;
+  const inside = name === 'cabin' || name === 'kit';
+  const landing = name === 'landing' || name === 'squad' || inside;
+  const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, kit:kitView, squad:squadView, landing:landingView,
     'skiff-plan':skiffPlanView, 'skiff-mount':mountView}[name];
   const isolated = !!skiffView;
   cancelAnimationFrame(liftAnimation);
+  $('#climb').hidden = !inside;
   skiffPDC.hidden = !isolated || inside;
   $('#boat-controls').hidden = !isolated && name !== 'bay';
   $('#bay-return').ariaPressed = String(name === 'bay');
-  annotations.select(name === 'boat' ? 'boat' : null);
+  markup.reset();
+  review.hidden = !(cut || tour || trainer || reactor || isolated || exposed);
+  annotations.select(null);
   camera = landing ? groundCamera : planCamera;
   orbit.object = camera;
-  orbit.minDistance = inside ? .04 : 12;
+  orbit.minDistance = inside ? .04 : landing ? 2.5 : 12;
   orbit.maxDistance = inside ? .04 : landing ? 85 : 650;
   orbit.rotateSpeed = inside ? -.35 : 1;
   orbit.enableZoom = !inside;
@@ -386,13 +504,17 @@ function select() {
   }
   if (boat) boat.root.visible = boat.craft.visible = isolated;
   $('#tools').hidden = !cut;
+  $('#trainer-controls').hidden = !trainer;
+  $('#trainer-compare').textContent = inHull ? 'Isolate bay' : 'Show in hull';
+  $('#trainer-compare').onclick = () => navigate(inHull ? 'trainer' : 'trainer/hull');
   deckPanel.hidden = !tour;
   systemPanel.hidden = !equipment;
+  damagePanel.hidden = name !== 'damage';
   deploy.hidden = name !== 'bay' || !dropships.length;
   separate(name === 'bay' && detail === 'separated',false);
   $('.meta').hidden = !['overview','profile','night'].includes(name);
   for (const [paint,originalSide] of hullPaint) {
-    const side = cut || reactor ? T.DoubleSide : originalSide;
+    const side = cut || exposed || reactor || inHull ? T.DoubleSide : originalSide;
     if (paint.side !== side) {
       paint.side = side;
       paint.needsUpdate = true;
@@ -412,22 +534,63 @@ function select() {
     // slider gives a literal slice through the walls at all other offsets.
     const reveal = [new T.Plane(new T.Vector3(1,0,0),-5.45)];
     for (const section of decks.children) {
-      if (/^(Crew quarters|Marine quarters)/.test(section.name)) {
+      if (/^(Crew quarters|Marine quarters|Chariot ready rooms)/.test(section.name)) {
         section.traverse(part => { if (part.isMesh) part.material.clippingPlanes = reveal; });
       }
     }
     pressure.add(decks);
+    seals = createSealOverlay(decks);
   }
-  if (cut && !cabins) {
+  if (cut && !embarking) {
+    embarking = dockedCabins(dropships, finish);
+    assembly.add(embarking);
+  }
+  if (embarking) embarking.visible = cut;
+  for (const craft of dropships) craft.visible = !cut;
+  if (exposed && !cabins) {
     cabins = dockedCabins(dropships);
     assembly.add(cabins);
   }
-  if (cabins) cabins.visible = cut;
-  ship.visible = !tour && !isolated;
+  if (cabins) cabins.visible = exposed;
+  ship.visible = !tour && !isolated && (!trainer || inHull);
+  if (cut && detail === 'power') {
+    const hidden = decks.children.filter(g => g.visible && g.name !== 'Power distribution' && g.name !== 'Reactor');
+    for (const group of hidden) group.visible = false;
+    ship.visible = embarking.visible = false;
+    active = {
+      show() {
+        transverse = false;
+        for (const b of document.querySelectorAll('[data-axis],[data-zone],#waterButton')) b.ariaPressed = 'false';
+        $('#tools .station').hidden = true;
+        inspect.value = 'section/power';
+        aim(powerView);
+      },
+      hide() { for (const group of hidden) group.visible = true; },
+    };
+  }
+  if (trainer) {
+    const others = inHull ? [] : decks.children.filter(g=>g.visible && g.name!=='Mosquito boarding trainer');
+    for (const group of others) group.visible = false;
+    // Turn the thrust axis upright and cut through the pod aisle. Leave
+    // the positive-Y half of the compartment behind the inspection plane.
+    renderer.clippingPlanes = [new T.Plane(new T.Vector3(0,0,-1),.45-bay.offsetY)];
+    active = {hide() { for (const group of others) group.visible = true; }};
+  }
   if (decks) decks.visible = interior;
   if (name === 'overview' && detail === 'wireframe') wireframe.ariaPressed = 'true';
   showStructure();
-  if (tour) {
+  if (name === 'damage') {
+    // Cut the armor and cabins at the keel. The hit-test copies keep
+    // both sides, so exposing a deck never changes the simulated shot.
+    if (exposed) {
+      renderer.localClippingEnabled = true;
+      renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
+    }
+    damage ??= createDamagePanel({...context, controls:damagePanel, updateHull});
+    active = damage;
+    damage.show(event?.target === damageSection);
+    return;
+  } else if (tour) {
     deckTour ??= createDeckTour({...context, assembly:pressure, decks, showStructure, controls:deckPanel});
     active = deckTour;
   } else if (equipment) {
@@ -435,12 +598,23 @@ function select() {
     active = systems;
   }
   if (reactor) renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0), .01)];
-  if (active) active.show(name,detail);
+  if (trainer) {
+    const station = layout.deckOffsetM + bay.station;
+    aim({bowUp:true,dir:inHull ? [.32,-1,.21] : [.17,-1,.165],
+      at:[0,bay.offsetY,station+2*bay.pitch],w:inHull?92:48,h:inHull?69:22,
+      title:'Boarding trainer  /  '+station+'–'+(station+4*bay.pitch)+' m',
+      note:'The gangway leads to Mosquito 01. Three target decks stand over the service pit.'});
+  } else if (active) active.show(name,detail);
+  else if (cut && detail==='water') waterOverview();
   else if (cut) setPlane(Object.hasOwn(stations,detail),stations[detail]);
   else if (isolated) {
     if (name === 'boat') renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
     aim(skiffView);
   } else aim(hullView(exteriorViews[name]));
+  if (trainer || reactor || name === 'boat') {
+    annotations.select(inHull ? 'trainer/hull' : name);
+    annotations.update(camera,canvas);
+  }
 }
 
 function navigate(name) {
@@ -461,7 +635,7 @@ for (const nav of document.querySelectorAll('nav')) nav.onkeydown = e => {
   next.focus();
   next.click();
 };
-$('#reset').onclick = () => $('#tools').hidden ? select() : setPlane(transverse);
+$('#reset').onclick = () => select();
 canvas.onkeydown = e => { if (e.key === 'Escape') $('#reset').click(); };
 window.addEventListener('hashchange',select);
 
@@ -474,9 +648,13 @@ canvas.addEventListener('pointerup', e => {
   const pt = new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
   const ray = new T.Raycaster();
   ray.setFromCamera(pt,camera);
+  if (active?.shoot) {
+    if (e.isPrimary && e.button === 0) active.shoot(ray.ray);
+    return;
+  }
   // Raycaster also visits hidden children. Inspect only parts actually drawn.
   const parts = [];
-  for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
+  for (const root of [ship, decks, cabins, embarking, boat?.craft]) root?.traverseVisible(part => {
     if (part.isMesh && part !== lights) parts.push(part);
   });
   const hit = ray.intersectObjects(parts,false).find(({ point,object }) =>
@@ -485,6 +663,6 @@ canvas.addEventListener('pointerup', e => {
   active?.pick?.(hit);
   label.value = hit?.object.parent.name ?? '';
 });
-orbit.addEventListener('change',draw);
+orbit.addEventListener('change',() => { markup.reset(); draw(); });
 select();
 new ResizeObserver(() => portrait() === upright ? frame() : aim(fit)).observe(canvas);

@@ -2,6 +2,9 @@ import { ExtrudeGeometry, Group, Mesh, Path, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { stencil, strip } from './panels.mjs';
 import { rake, shoulder } from './section.mjs';
+import { hullScale } from './scale.mjs';
+import { dorsalOpenings } from './dorsalLayout.mjs';
+import layout from './layout.json' with { type:'json' };
 
 const sides = [-1, 1];
 const foot = { x: 17.7, y: 17.7 };
@@ -12,7 +15,42 @@ const foreBelt = (gunCovers[0] + gunCovers[1]) / 2;
 const knuckle = 192.15, setback = 6.75;
 const lip = { width: 7.25, top: 2.25 };
 export const crownHeight = 30.4;
+export const lightHoist = { halfWidth: 1.15, aft: 151.8, fore: 155.2 };
 const rise = crownHeight - foot.y;
+
+// The passages and light hoist all pierce the floor, neck and troop hull.
+// Preserve the tapered outline of each armor plate surrounding the holes.
+const openings = [lightHoist, ...dorsalOpenings.map(({ halfWidth, aft, fore }) => ({
+  halfWidth:halfWidth/hullScale,
+  aft:(aft+layout.deckOffsetM)/hullScale, fore:(fore+layout.deckOffsetM)/hullScale,
+}))];
+export function hoistPlate(g, paint, corners, depth) {
+  const start = corners[0][2], end = corners[2][2];
+  const outline = corners.map(([x,,z]) => new Vector2(x,z));
+  const holes = [];
+  // The forward pair straddles the flare. Notch both adjoining plates
+  // back to the same side walls instead of leaving a seam in the passage.
+  function notch(i,half,z) {
+    const { x, y } = outline[i], edge = Math.sign(x)*half;
+    outline.splice(i+1,0,new Vector2(edge,y),new Vector2(edge,z),
+      new Vector2(-edge,z),new Vector2(-edge,y));
+  }
+  for (const { halfWidth, aft, fore } of openings) {
+    if (fore <= start || aft >= end) continue;
+    if (aft < start) notch(0,halfWidth,fore);
+    else if (fore > end) notch(2,halfWidth,aft);
+    else holes.push(new Path().moveTo(-halfWidth,aft).lineTo(halfWidth,aft)
+      .lineTo(halfWidth,fore).lineTo(-halfWidth,fore).closePath());
+  }
+  const shape = new Shape(outline);
+  shape.holes.push(...holes);
+  const plate = new Mesh(new ExtrudeGeometry(shape, {
+    depth:Math.abs(depth), bevelEnabled:false,
+  }), material(paint));
+  plate.rotation.x = Math.PI / 2;
+  plate.position.y = corners[0][1] + Math.max(0,-depth);
+  g.add(plate);
+}
 
 // The aft trunk has parallel rails. At the flare the foot steps out and
 // both edges of the sloped armor begin their long taper toward the bow.
@@ -185,7 +223,10 @@ function armor(deck, a, b, paint) {
 function join(deck, a, b) {
   // Keep the floor inside both sloping cheeks, even on the forward bevel.
   const inset = ([x,y,z]) => [x - Math.sign(x)*.84, y+.02, z];
-  strip(deck, 'black', inset(a[0]), inset(a[1]), inset(b[1]), inset(b[0]), [0,-.78,0]);
+  const floor = [inset(a[0]), inset(a[1]), inset(b[1]), inset(b[0])];
+  if (openings.some(({ aft, fore }) => a[0][2] < fore && b[0][2] > aft)) {
+    hoistPlate(deck, 'black', floor, -.78);
+  } else strip(deck, 'black', ...floor, [0,-.78,0]);
   armor(deck, a, b, 'plate');
 }
 
@@ -236,10 +277,14 @@ function neck(deck) {
   const low = shoulder.y - .1, high = foot.y + .1;
   const x = foot.x + offset(rake(high)) - .85;
   // Extend into the deck and tuck the forward end behind the launcher lintel.
-  strip(deck, 'black', [x,low,59], [x,high,59],
+  hoistPlate(deck, 'black', [[x,high,59], [-x,high,59], [-x,high,180], [x,high,180]], high-low);
+  strip(deck, 'black', [x,low,180], [x,high,180],
     [x,high,rake(high) - .04], [x,low,rake(low) - .04], [2*x,0,0]);
+  // Follow the shorter shoulder taper. At the first tank saddle the
+  // neck rests on the outer skin, leaving the inner face for the feet.
+  const seat = (z,base,cut) => [z,0,(high+base)/2,x,(high-base)/2,cut];
   loft(deck, 'black', [
-    [51,0,14.5,12,.78,.2], [54,0,16.35,x,1.45,.25], [59,0,17.35,x,.45,.15],
+    [51,0,14.5,12,.78,.2], seat(54,16.1,.25), seat(layout.tankAftM,low,.15), seat(59,low,.15),
   ]);
 }
 

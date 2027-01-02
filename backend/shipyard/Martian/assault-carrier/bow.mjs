@@ -1,5 +1,6 @@
 import { ExtrudeGeometry, Group, Mesh, Path, Shape } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import layout from './layout.json' with { type: 'json' };
 import { shell, strip } from './panels.mjs';
 import { angle, bowBeacon, chine, keel, rake, shoulder } from './section.mjs';
 
@@ -7,29 +8,20 @@ const sides = [-1, 1];
 const sill = { x: 21.2, y: 5.65 }, lintel = { x: 15.6, y: 15.1 };
 const flankX = y => chine.x - (y - chine.y) * Math.tan(angle);
 
-// A flat across the top and bottom lets each hatch sit just above the sill.
-// The six apertures expose the dark seal behind the silver face.
-function hatchFace() {
+// Rotate one quadrant around the central boss, leaving the gasket visible
+// between leaves and through the recessed lock over each cell.
+function hatchLeaf(offset) {
   const face = new Shape();
-  for (let i = 0; i < 8; i++) {
-    const a = (i + .5) * Math.PI / 4;
-    const x = 2.54 * Math.cos(a), y = 2.54 * Math.sin(a);
-    if (i === 0) face.moveTo(x, y);
-    else face.lineTo(x, y);
+  face.moveTo(.07, .62);
+  for (const [x, y] of [[.62, .07], [2.19, .07], [2.35, .23], [2.35, .97],
+    [.97, 2.35], [.23, 2.35], [.07, 2.19]]) {
+    face.lineTo(x, y);
   }
   face.closePath();
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    const c = Math.cos(a), s = Math.sin(a);
-    const slot = new Path();
-    slot.moveTo(.56 * c, .56 * s);
-    for (const [x, y] of [[.89, .31], [1.63, .59], [1.99, .32], [1.99, -.32], [1.63, -.59], [.89, -.31]]) {
-      slot.lineTo(x * c - y * s, x * s + y * c);
-    }
-    slot.closePath();
-    face.holes.push(slot);
-  }
-  return new ExtrudeGeometry(face, { depth: .18, bevelEnabled: false });
+  const lock = new Path();
+  lock.absarc(offset, offset, .62, 0, 2 * Math.PI);
+  face.holes.push(lock);
+  return new ExtrudeGeometry(face, { depth: .16, bevelEnabled: false, curveSegments: 4 });
 }
 
 function launchers(ship) {
@@ -41,13 +33,14 @@ function launchers(ship) {
   const opening = [
     [-sill.x, sill.y], [-lintel.x, lintel.y], [lintel.x, lintel.y], [sill.x, sill.y],
   ];
-  const back = opening.map(([x, y]) => [x, y, 180.9]);
+  const backZ = 180.9;
+  const back = opening.map(([x, y]) => [x, y, backZ]);
   const lip = opening.map(([x, y]) => [x, y, rake(y) + .16]);
   // Run the bulkhead under the cheek and sill seams at all four corners.
   const bulkhead = back.map(([x, y, z]) => [
     x + Math.sign(x) * .32, y + (y === sill.y ? -.25 : .25), z,
   ]);
-  strip(bank, 'black', ...bulkhead.reverse(), [0, 0, .9]);
+  strip(bank, 'black', ...bulkhead.reverse(), [0, 0, .1]);
   shell(bank, [back, lip], ['slate', 'black', 'slate', 'steel'], .36);
 
   for (const side of sides) {
@@ -59,21 +52,29 @@ function launchers(ship) {
     drum(bank, 'lamp', x, y, z-.125, .52, .25, 10, .42);
   }
 
-  const face = hatchFace();
+  const { main, light } = layout.launchers;
+  const face = hatchLeaf(main.offset);
   for (let i = -2; i <= 2; i++) {
-    const x = i * 6.5, y = 8.9;
+    const x = i * main.pitch, y = main.y;
     loft(bank, 'steel', [
-      [180.8, x, y, 2.96, 2.96, 1.73], [183.75, x, y, 2.96, 2.96, 1.73],
+      [backZ, x, y, 2.96, 2.96, 1.73], [183.75, x, y, 2.96, 2.96, 1.73],
       [184.07, x, y, 2.72, 2.72, 1.59],
     ]);
     drum(bank, 'black', x, y, 184.06, 2.77, .22, 8).rotation.z = Math.PI / 8;
-    const lid = new Mesh(face, material('edge'));
-    lid.position.set(x, y, 184.15);
-    bank.add(lid);
-    drum(bank, 'steel', x, y, 184.36, .42, .14, 6);
+    for (const sx of sides) for (const sy of sides) {
+      const direction = Math.atan2(sy, sx);
+      const leaf = new Mesh(face, material('edge'));
+      leaf.position.set(x, y, 184.17);
+      leaf.rotation.z = direction - Math.PI / 4;
+      bank.add(leaf);
+      const cx = x + sx * main.offset, cy = y + sy * main.offset;
+      drum(bank, 'plate', cx, cy, 184.225, .45, .11, 8, .39);
+      block(bank, 'oxide', cx, cy, 184.31, .59, .16, .06, direction);
+    }
+    drum(bank, 'steel', x, y, 184.3, .42, .26, 6);
 
-    const u = i * 5.26, v = 13.48;
-    loft(bank, 'plate', [[180.8, u, v, 1.32, 1.48, .38], [184.67, u, v, 1.12, 1.39, .3]]);
+    const u = i * light.pitch, v = light.y;
+    loft(bank, 'plate', [[backZ, u, v, 1.32, 1.48, .38], [184.67, u, v, 1.12, 1.39, .3]]);
     block(bank, 'black', u, v, 184.7, 1.59, 2.39, .14);
     block(bank, 'steel', u, v, 184.8, 1.14, 2.04, .16);
     block(bank, 'edge', u, v+.14, 184.92, .43, 1.44, .1);

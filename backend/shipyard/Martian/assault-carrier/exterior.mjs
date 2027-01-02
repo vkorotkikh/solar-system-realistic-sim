@@ -1,4 +1,7 @@
 import { flankPoint, podSlot, podT } from './section.mjs';
+import layout from './layout.json' with { type: 'json' };
+
+const { stations, powerW } = layout.reactors;
 
 // Eye directions and targets in the ship frame (+Z forward). The orthographic
 // window fits at least w × h metres and swaps axes for bow-up portrait views.
@@ -67,12 +70,13 @@ export const exteriorViews = {
   cells: {
     dir: [-.115, -.09, 1], at: [0, 10.4, 185], w: 48, h: 23,
     title: 'Bow launch cells',
-    note: 'Five small rectangular cells sit above five octagonal hatches.',
+    note: 'Five octagonal covers each protect four launch tubes. Five smaller single cells sit above them.',
   },
+  // Look across the bores so the two halves left by the port cut read as arcs.
   reactor: {
-    dir: [-1, .22, .32], at: [0, 0, 30], w: 56, h: 38,
-    title: 'Reactor cutaway',
-    note: 'This model places the reactor in the thrust frame, 39.75 m forward of the nozzles.',
+    dir: [-1, .14, .96], at: [2.3, 0, (stations[0]+stations[1])/2], w: 32, h: 21, portrait: true,
+    title: 'Twin fusion reactors',
+    note: `Each ring supplies up to ${powerW/1e15} PW. Four outlets on each ring feed the drives, with separate lines to the railguns and ship systems.`,
   },
   bay: {
     dir: [-1, -1.6, -.72], at: [0, -33, 111], w: 80, h: 51,

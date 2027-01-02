@@ -5,7 +5,7 @@ import { createSolarSystemCatalog } from '../../../sim/catalog';
 import { SolarSystemModel } from '../../../sim/solarSystemModel';
 import { MarsFlight, solarField } from './marsFlight';
 import { crewMassKg, massProperties } from './massProperties';
-import { scirocco } from './vehicles';
+import { carrierStructure, DROPSHIP_STATIONS, scirocco } from './vehicles';
 
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
 
@@ -39,42 +39,70 @@ it('loads the carrier with crew and marines on their own decks and no additional
   expect(rollMoment / 55_000).toBeCloseTo((40 ** 2 + 29 ** 2) / 12 + offset, 7);
 });
 
-it('balances the dry carrier with outboard railguns and six pairs of recessed pods', () => {
-  // Independent two-point Gauss quadrature per box axis. Each battery
-  // sits at (±43.3050, 29.2482, 95.4) m. The pods extend 13.25 m inward.
-  // The three 22 × 17.6 m dropships extend down from seals at y = −29.415 m.
+it('balances both rings, tank shells, water banks, service decks and four Chariots', () => {
+  // Independent quadrature with two Gauss points per box axis, four azimuths
+  // per shell and four tube points at r/√2 weighted by distance from the axis
+  // for each torus. Sample each water cylinder at four azimuths at r/√2.
+  // Only the staggered freshwater stores contribute to the xz product.
+  const xz = -131_917 * 18 * (117 - 144 + 161 - 183);
   const { dryComM: [x, y, z], dryInertiaKgM2: tensor } = scirocco;
   expect(x).toBe(0);
-  expect(y).toBeCloseTo(1.080089767, 8);
-  expect(z).toBeCloseTo(114.212595708, 8);
+  expect(y).toBeCloseTo(1.043804512, 8);
+  expect(z).toBeCloseTo(113.741758298, 8);
   const expected = [
-    [515_878_923_186, 0, 0],
-    [0, 525_458_510_791, 1_403_612_898],
-    [0, 1_403_612_898, 59_210_999_146],
+    [515_213_817_760, 0, xz],
+    [0, 523_475_645_824, 1_906_547_646],
+    [xz, 1_906_547_646, 57_057_426_153],
   ];
   tensor.forEach((row, i) => row.forEach((value, j) => expect(value).toBeCloseTo(expected[i][j], 0)));
 });
 
-it('balances four CO₂ tanks between the drive axes as the load settles aft', () => {
-  const capacity = 1_000 * Math.PI * 8.28125 ** 2 * 37.1;
-  expect(scirocco.propellantKg).toBeCloseTo(4 * capacity, 6);
+it('retains the forward spare after releasing all three launchable boats', () => {
+  expect(DROPSHIP_STATIONS).toHaveLength(3);
+  const empty = carrierStructure([true, true, true]);
+  expect(empty.dryMassKg).toBe(87_100_000);
+  expect(empty.dryComM[1]).toBeCloseTo(1.472196292, 8);
+  expect(empty.dryComM[2]).toBeCloseTo(113.423108269, 8);
+});
+
+it('preserves the CO₂ load across four outboard main tanks and four fixed nacelle buffers', () => {
+  const original = 4 * 1_000 * Math.PI * 8.28125 ** 2 * 37.1;
+  expect(scirocco.propellantKg).toBeCloseTo(original, 6);
   const aftEnds = [
-    [11.925, 10.6, 74.2], [-11.925, 10.6, 74.2], [-11.925, -10.6, 74.2], [11.925, -10.6, 74.2],
+    [14.24375, 11.66, 72.875], [-14.24375, 11.66, 72.875], [-14.24375, -11.66, 72.875], [14.24375, -11.66, 72.875],
+    [24.5125, 0, 21.2], [0, 24.5125, 21.2], [-24.5125, 0, 21.2], [0, -24.5125, 21.2],
   ];
-  expect(scirocco.tanks).toHaveLength(4);
-  scirocco.tanks.forEach(({ aftEndM }, i) =>
-    expect(new Vector3(...aftEndM).distanceTo(new Vector3(...aftEnds[i]))).toBeLessThan(1e-10));
+  expect(scirocco.tanks).toHaveLength(8);
+  scirocco.tanks.forEach(({ aftEndM, radiusM, lengthM, capacityKg }, i) => {
+    expect(new Vector3(...aftEndM).distanceTo(new Vector3(...aftEnds[i]))).toBeLessThan(1e-10);
+    expect(radiusM).toBeCloseTo(i < 4 ? 8.28125 : 4.140625, 10);
+    expect(lengthM).toBeCloseTo(i < 4 ? 31.8 : 21.2, 10);
+    expect(capacityKg).toBeCloseTo(original * (i < 4 ? 6 : 1) / 28, 6);
+  });
+  expect(() => massProperties(original + 1, 0, 0, true, scirocco)).toThrow(RangeError);
+});
+
+it('balances the settling CO₂ columns at half and full load', () => {
   const empty = massProperties(0, 0, 0, true, scirocco);
-  const half = massProperties(2 * capacity, 0, 0, true, scirocco);
-  const wet = massProperties(4 * capacity, 0, 0, true, scirocco);
-  for (const [state, tankCentre] of [[half, 83.475], [wet, 92.75]] as const) {
+  // Specific moments about the stern origin, weighted 6:1 by main and buffer capacity.
+  function moments({ mass, com: { x, y, z }, inertia: { elements: i } }: typeof empty) {
+    return [i[0] + mass * (y*y + z*z), i[4] + mass * (x*x + z*z), i[8] + mass * (x*x + y*y)];
+  }
+  const dryMoments = moments(empty);
+  for (const [fill, tankCentre, xx, yy] of [
+    [.5, 73.064285714, 5893.91740824, 5951.28496315],
+    [1, 80.635714286, 7151.94812252, 7209.31567743],
+  ]) {
+    const fuel = fill * scirocco.propellantKg;
+    const state = massProperties(fuel, 0, 0, true, scirocco);
     const fuelMoment = state.mass * state.com.z - empty.mass * empty.com.z;
-    expect(fuelMoment / (state.mass - empty.mass)).toBeCloseTo(tankCentre, 8);
+    expect(fuelMoment / fuel).toBeCloseTo(tankCentre, 8);
     for (const axis of ['x', 'y'] as const) {
       expect(state.com[axis] * state.mass).toBeCloseTo(empty.com[axis] * empty.mass, 6);
     }
     expect(state.inertia.determinant()).toBeGreaterThan(0);
-    for (const i of [0, 4, 8]) expect(state.inertia.elements[i]).toBeGreaterThan(empty.inertia.elements[i]);
+    const expected = [xx, yy, 406.88749043];
+    moments(state).forEach((moment, i) => expect((moment - dryMoments[i]) / fuel).toBeCloseTo(expected[i], 7));
   }
 });
 
@@ -95,6 +123,29 @@ it('sustains the carrier’s 8 g limit on full tanks and charges the shared CO�
   expect(flight.mass).toBeCloseTo(initialMass * Math.exp(-dv / (10 * scirocco.exhaustMps)), 5);
   flight.refillPropellant();
   expect(flight.properties.mass).toBe(initialMass);
+});
+
+it.each(['reactor1', 'reactor2'])('holds 4 g after losing only %s and coasts after losing both', id => {
+  const flight = new MarsFlight(J2000_JD, free, scirocco);
+  flight.steer('manual');
+  flight.demand = 8;
+  const damage = flight.damage!;
+  // Isolate the plant fault from the momentum, hull damage and leaks of a shot.
+  const rings = damage.compartments.filter(part => /^reactor[12]$/.test(part.id));
+  expect(rings).toHaveLength(2);
+  rings.find(part => part.id === id)!.health = 0;
+  expect(flight.sustainedGravity).toBe(4);
+  expect(flight.driveLimit).toBe('damage');
+  expect(flight.thermal.instruments(flight.nozzleThrust).generation).toBeLessThan(82.5e15);
+  flight.advance(600);
+  expect(flight.spentDv).toBeCloseTo(4 * scirocco.standardGravity * 600, 6);
+  rings.find(part => part.id !== id)!.health = 0;
+  expect(flight.driveOffline).toBe(true);
+  const fuel = flight.propellant;
+  flight.advance(60);
+  expect(flight.propellant).toBe(fuel);
+  flight.repairDamage();
+  expect(flight.sustainedGravity).toBe(8);
 });
 
 it('turns under jet power and coasts with the main engines off', () => {

@@ -42,11 +42,13 @@ try {
   await expect(page.locator('#aboard-deck')).toHaveValue('9');
   await capture('aboard');
   for (const [label, name] of [['Watch','gallery-watch'],['Operations','operations'],['Capsule','capsule'],
-      ['Flight','pilot'],['Helm','helm'],['Director','director'],['Prep','prep'],['Boarding','boarding']]) {
+      ['Flight','pilot'],['Helm','helm'],['Navigator','navigator'],['Director','director']]) {
     const stop = page.locator('#aboard-stations').getByRole('button',{name:label,exact:true});
     await stop.click();
     await expect(stop).toHaveAttribute('aria-pressed','true');
+    if (name === 'navigator') await page.click('#aboard-strap');
     await capture(name);
+    if (name === 'navigator') await page.click('#aboard-strap');
   }
   await onboard('Deck stack');
   await page.selectOption('#aboard-deck','11');
@@ -62,12 +64,13 @@ try {
       const label = await stop.textContent();
       await stop.click();
       await expect(stop).toHaveAttribute('aria-pressed','true');
-      await capture(label.toLowerCase());
+      if (deck === 8 && !['Water','Controls'].includes(label)) await capture('life-'+label.toLowerCase());
+      else if (['Hall','Exercises','Chariot'].includes(label)) await capture(label.toLowerCase()+'-'+deck);
+      else if (label !== 'Spine' || deck === 19) await capture(label.toLowerCase().replaceAll(' ','-'));
       if (deck === 13 && label === 'Goliath') {
         const equip = page.locator('#aboard-equip');
         await equip.click();
-        const canvas = page.locator('#aboard-canvas');
-        await canvas.dragTo(canvas, {sourcePosition:{x:690,y:300},targetPosition:{x:180,y:300}});
+        // The chase camera follows the Marine's heading down the aisle.
         await expect(page.locator('#aboard-suit-status')).toContainText('Third person');
         await capture('goliath-worn');
         await equip.click();
@@ -81,6 +84,30 @@ try {
       await page.click('#aboard-strap');
     }
   }
+  for (let deck = 21; deck <= 25; deck++) {
+    await page.selectOption('#aboard-deck',String(deck));
+    await expect(page.locator('#aboard-title')).toContainText('D' + deck);
+    await capture('aboard-d'+deck);
+  }
+  for (const deck of [17,9]) {
+    await page.selectOption('#aboard-deck',String(deck));
+    for (const label of ['Hall','Exercises','Chariot']) {
+      const stop = page.locator('#aboard-stations').getByRole('button',{name:label,exact:true});
+      await stop.click();
+      await expect(stop).toHaveAttribute('aria-pressed','true');
+      await capture(label.toLowerCase()+'-'+deck);
+    }
+  }
+  await page.selectOption('#aboard-deck','13');
+  await page.locator('#aboard-stations').getByRole('button',{name:'Chariot',exact:true}).click();
+  const canvas = page.locator('#aboard-canvas');
+  await canvas.focus();
+  await page.keyboard.down('w');
+  await page.locator('#aboard-ladder').waitFor({timeout:25000});
+  await page.keyboard.up('w');
+  await canvas.press('f');
+  await expect(page.locator('#aboard-group')).toContainText('Chariot 02 · Flight deck',{timeout:45000});
+  await capture('chariot-flight-deck');
   await page.locator('#aboard-close').click();
   await flight('reset').click();
   await flight('rate').selectOption('1');
