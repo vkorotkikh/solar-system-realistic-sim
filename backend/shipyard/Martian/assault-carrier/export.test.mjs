@@ -1208,7 +1208,14 @@ test('the crew and marines have dedicated berths, washrooms and enough dining pl
   const seats = count(layout.messDeck, .72, .44, .095);
   assert.equal(seats, 240, 'places per sitting');
   assert.equal(Math.ceil((layout.crew + layout.marines) / seats), 3, 'mess sittings');
-  assert.equal(count(layout.infirmaryDeck, 2.19, 1.04, .16), 16, 'ward mattresses');
+});
+
+test('the cutaway mounts the ICU and long-term ward on D07 and the secondary clinic on D19', () => {
+  const primary = fittings(layout.infirmaryDeck, 2.19, 1.04, .16);
+  assert.equal(primary.length, 36, 'D07 patient mattresses');
+  assert.equal(primary.filter(p => p.y > 0).length, layout.marines / 4, 'ICU including isolation');
+  assert.equal(primary.filter(p => p.x < 0 && p.y < 0).length, 6, 'long-term care');
+  assert.equal(count(90, 2.19, 1.04, .16), 6, 'D19 aid station');
 });
 
 test('each Marine room has four crash bunks with shoulder and lap belts on the mattress', () => {
@@ -1359,9 +1366,9 @@ test('four dorsal storerooms have clear passages through the hull and floors up 
 
 test('D19 cargo stacks leave both crane aisles clear and the cold stores separate', () => {
   const stores = decks.getObjectByName('Medical, services and engineering').getObjectByName('D19');
-  const lockers = fittings(90, 3.31, 2.5, 3.12);
+  const lockers = fittings(90, 3.31, 1.24, 3.12);
   assert.equal(lockers.length, 10);
-  assert.ok(lockers.every(p => p.y > 0));
+  assert.ok(lockers.every(p => p.x < 0 && p.y - 3.31 / 2 > 10.25), 'behind the port cold aisle');
   const corners = fittings(90, .26, .21, .98);
   assert.equal(corners.length, 48 * 4, 'four twist-lock corners per container');
   assert.ok(corners.every(p => p.y < 0));

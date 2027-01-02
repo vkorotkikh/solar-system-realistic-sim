@@ -132,14 +132,14 @@ places flight control beside the armored combat information center (CIC) on D09,
 | D03–04 | [Crew quarters](views/quarters.jpg) house 96 people in 24 twin cabins per deck, each with a desk, lockers and a private washroom. |
 | D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
 | D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
-| D07 | In the [infirmary](views/medical.jpg), stretcher lanes connect triage to two scanners, two operating rooms and a 16-bed ward with isolation bays. |
+| D07 | The [infirmary](views/medical-plan.jpg) has 30 intensive care beds, including four isolation bays, and six long-term recovery beds. Triage serves one imaging scanner and two operating rooms. |
 | D08 | Two [life support](views/life-support.jpg) equipment lines treat air and recover water. Twelve decks also have local backup stations. |
 | D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) behind the port bulkhead and an isolated transit passage to Chariot 03. Communications, damage control and backup air and water for D08–10 occupy 443 m² around the CIC. |
 | D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
 | D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
 | D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon), [Marine prep](index.html#section/prep) and the [embarkation hall for Chariot 02](index.html#section/ready). |
 | D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding hall on D17](index.html#section/ready1) serves Chariot 01. |
-| D19 | [Stores](index.html#plan/D19) holds 48 pallet loads and 108 hand cases. Two cranes and roller tracks serve the freight lift beside the workshop and cold lockers. |
+| D19 | Two cranes and roller tracks serve [48 pallets and 108 hand cases](index.html#plan/D19). A six-bed [aid station](views/aid-station.jpg) sits on the port side between the lifts and cold lockers. |
 | D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
 | D21 | [Repair stores](index.html#plan/D21) carry 42 hull patches and 20 shoring jacks. |
 | D22 | [Filter stores](index.html#plan/D22) hold water cartridges and air filter drawers. |
@@ -200,13 +200,32 @@ The raised watch, linked consoles and lit stair follow
 [Lee Fitzgerald’s Scirocco command study](https://leefitzgerald.artstation.com/projects/Z5Lg41).
 The [set designers’ discussion of Martian interiors](https://www.inverse.com/article/27137-the-expanse-ships-design-season-2)
 informed the restraint frames, work lights and gray and red finishes. Deck assignments,
-room dimensions and access routes are reconstruction choices. The ward has a clear lane
-from the lift. The Recon cabins open behind the racks, and engineering access skirts
-the plant wells.
+room dimensions and access routes are reconstruction choices. The Recon cabins
+open behind the racks, and engineering access skirts the plant wells.
+
+### Casualty reception
+
+The ship has **42 patient beds** shared by 430 sailors and 120 Marines. The
+[30 ICU beds](views/icu.jpg) on D07 can take the equivalent of a quarter of
+the Marine complement. That count includes the [four filtered isolation bays](views/ward.jpg).
+The six [long-term beds](views/recovery.jpg) occupy the old port scanner bay.
+The [starboard scanner](views/imaging.jpg) and both [operating tables](views/medical.jpg)
+remain available for procedures and are excluded from the bed count.
+
+From the central lift on [D07](index.html#plan/D07), follow the stretcher
+lane toward the dorsal side for intensive care. Cross to the ventral side
+for triage, imaging, surgery and recovery. On [D19](index.html#plan/D19),
+choose **Aid station** in Walk to enter the backup clinic near engineering.
+It has its own gas bottles and battery reserve. The ten cold lockers now
+share one bank. Each is 1.24 m wide, down from 2.5 m.
+
+These are modeled treatment spaces. The bedside displays show test traces.
+The simulation does not assign patients, staff the rooms or predict outcomes.
 
 | Deck | Views |
 | --- | --- |
 | D01 | [Receivers](views/avionics.jpg) · [Tracking](views/tracking.jpg) · [Diagnostics](views/diagnostics.jpg) · [Deck plan](views/flight-plan.jpg) |
+| D07 | [Plan](views/medical-plan.jpg) · [ICU](views/icu.jpg) · [Recovery](views/recovery.jpg) · [Surgery](views/medical.jpg) |
 | D09 command | [Armored capsule](views/capsule.jpg) · [Operations](views/operations.jpg) · [Raised watch](views/gallery-watch.jpg) |
 | D09 flight | [Port compartment](views/flight-control.jpg) · [Flight stations](views/pilot.jpg) · [Helm](views/helm.jpg) · [Director](views/director.jpg) |
 | D13 boarding | [Prep area](views/prep-plan.jpg) · [Equipment](views/prep.jpg) · [Boarding hatch](views/boarding.jpg) |

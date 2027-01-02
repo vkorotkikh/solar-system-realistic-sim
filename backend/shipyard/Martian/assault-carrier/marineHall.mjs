@@ -1,5 +1,5 @@
 import { Mesh, PlaneGeometry } from 'three';
-import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { marineHall as hall } from './marineHallLayout.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -60,6 +60,8 @@ export function hallShell(g,floor,index) {
   beam(g,0,center,floor+apronTop-wall/2,2*apron,depth,wall);
   for (const s of sides) {
     lighting(g,s,floor,roof);
+    apronWall(g,s,floor);
+    landing(g,s,floor,roof);
     dockFrame(g,s,floor);
     if (roof > apronTop) highReturn(g,s,floor);
     crossAisle(g,s,floor);
@@ -79,25 +81,49 @@ export function hallShell(g,floor,index) {
 const cover = material('slate').clone(), lamp = material('lamp').clone();
 cover.name = 'Hall overhead';
 lamp.name = 'Hall lighting';
-function beam(g,x,y,z,w,d,h,lit = false) {
-  block(g,'slate',x,y,z,w,d,h).material = lit ? lamp : cover;
+function beam(g,x,y,z,w,d,h) {
+  block(g,'slate',x,y,z,w,d,h).material = cover;
+}
+
+function light(g,x,y,z,w,d) {
+  const lens = marking(g,'lamp',x,y,z,w,d);
+  lens.rotation.x = Math.PI;
+  lens.material = lamp;
 }
 
 function lighting(g,s,floor,roof) {
-  const { innerY, outerY, apronTop, wall } = hall;
+  const { innerY, outerY, dockY, apronTop, wall } = hall;
   const head = floor+roof-wall, apron = floor+apronTop-wall;
-  // Three independent lighting circuits run along either side of the lane.
-  for (const x of [5,11.1]) {
-    beam(g,s*x,(innerY+outerY)/2,head-.123,.49,innerY-outerY,.246);
-    beam(g,s*x,-20,head-.26,.245,5.42,.032,true);
-    for (const t of sides) beam(g,s*x,-20+t*3.79,head-.26,.245,1.31,.032,true);
+  // Recess replaceable diffuser lengths between two projecting guards.
+  function channel(x,y,top,length) {
+    beam(g,s*x,y,top-.108,.49,length,.216);
+    for (const t of sides) beam(g,s*x+t*.177,y,top-.246,.066,length,.06);
+    const n = Math.round(length/1.7), span = length/n;
+    for (let i=0;i<n;i++) {
+      light(g,s*x,y+(i+.5-n/2)*span,top-.222,.225,span-.15);
+    }
   }
-  beam(g,s*4.55,-26.5,apron-.123,.49,2.96,.246);
-  beam(g,s*4.55,-26.5,apron-.26,.245,2.65,.032,true);
-  for (const y of [-16.8,-20,-23.2]) {
+  const ribs = [-16.8,-20,-23.2], back = dockY+wall;
+  for (const x of [5,11.1]) channel(x,(innerY+outerY)/2,head,innerY-outerY);
+  channel(4.55,(outerY+back)/2,apron,outerY-back);
+  for (const y of ribs) {
     beam(g,s*8.91,y,head-.069,17.78,.24,.138);
-    beam(g,s*1.033,y,head-.153,1.81,.105,.03,true);
+    beam(g,s*.986,y,head-.174,1.882,.215,.072);
+    light(g,s*.986,y,head-.216,1.71,.096);
   }
+
+  // Paired service mains feed the ramp. Their collars bridge the ribs
+  // above the lane, with a separate run under the lower D09 deckhead.
+  function mains(top,a,b,brackets) {
+    for (const x of [2.31,2.49]) {
+      const pipe = drum(g,'slate',s*x,(a+b)/2,top-.186,.074,a-b,8,.074,true);
+      pipe.rotation.x = Math.PI/2;
+      pipe.material = cover;
+    }
+    for (const y of brackets) beam(g,s*2.4,y,top-.147,.435,.154,.294);
+  }
+  mains(head,innerY,outerY,ribs);
+  mains(apron,outerY,back,[outerY,-27.62]);
 }
 
 // D09 draws return air high on the wall. The grilles follow the
@@ -116,6 +142,52 @@ function highReturn(g,s,floor) {
   }
 }
 
+// The ramp narrows between two removable service trunks. Their
+// recessed rail sockets keep a passing sling from catching on an end.
+function apronWall(g,s,floor) {
+  const { apronHalf, outerY, dockY, wall, apronTop } = hall;
+  const length = outerY-dockY-wall, mid = outerY-length/2;
+  const wallX = apronHalf-.088, h = apronTop-wall;
+  const face = (finish,y,u,w,d,depth=.006) => {
+    marking(g,finish,s*(wallX-depth),y,floor+u,d,w).rotation.y = -s*Math.PI/2;
+  };
+  block(g,'slate',s*(wallX+.044),mid,floor+h/2,.088,length,h);
+  for (const v of [-1,0,1]) {
+    const y = mid+v*1.27;
+    face('plate',y,1.56,1.225,2.31);
+    // Short louvres at the foot of each panel and a glove latch.
+    for (let j=0;j<4;j++) face('black',y,.52+j*.067,.784,.04,.011);
+    face('black',y+.451,1.34,.088,.226,.011);
+    face('oxide',y+.451,1.34,.043,.121,.015);
+    face('lamp',y,2.846,1.081,.049);
+  }
+  const rail = s*(apronHalf-.247);
+  drum(g,'edge',rail,mid,floor+1.061,.029,3.504,8,.029,true).rotation.x = Math.PI/2;
+  for (const t of sides) {
+    const y = mid+t*1.717;
+    block(g,'steel',s*(apronHalf-.209),y,floor+1.061,.263,.1,.142);
+    block(g,'plate',s*(apronHalf-.482),y,floor+h-.448,.251,.163,1.026).rotation.y = -s*.681;
+  }
+  block(g,'oxide',s*(apronHalf-.158),mid,floor+.219,.155,length,.118);
+}
+
+// The inboard jambs leave both retracting leaves and the sign clear.
+function landing(g,s,floor,roof) {
+  const { innerY, gateHalf, gateJamb, wall } = hall;
+  const x = s*(gateHalf+gateJamb+.206);
+  block(g,'slate',x,innerY-.133,floor+1.71,.412,.266,3.42);
+  block(g,'steel',x,innerY-.298,floor+1.716,.31,.092,3.269);
+  for (const h of [.31,2.67]) {
+    marking(g,'oxide',x,innerY-.348,floor+h,.272,.179).rotation.x = Math.PI/2;
+  }
+  drum(g,'edge',x,innerY-.479,floor+1.452,.031,1.551,8,.031,true);
+  for (const t of sides) {
+    block(g,'plate',x,innerY-.415,floor+1.452+t*.776,.147,.203,.098);
+  }
+  block(g,'slate',s*6.868,innerY-.115,floor+(roof-wall)/2,.316,.23,roof-wall);
+  block(g,'steel',s*6.868,innerY-.5,floor+roof-wall-.569,.218,.215,1.245).rotation.x = .57;
+}
+
 function dockFrame(g,s,floor) {
   const { dockY, dockHalf, dockHead } = hall;
   // Expose the recessed status glass and seal dogs on the ramp jambs.
@@ -129,6 +201,20 @@ function dockFrame(g,s,floor) {
     block(g,'edge',jamb,dockY+.526,floor+h,.162,.092,.074);
   }
   block(g,'lamp',s*(dockHalf+.294),dockY+.471,floor+1.59,.029,.059,1.28);
+  // Back the dogs with a braced jamb. The angled shoulder sits
+  // outside the sliding leaf, with a fixed handhold over the sill.
+  const grip = s*(dockHalf+.604);
+  block(g,'steel',grip,dockY+.363,floor+1.215,.337,.329,2.43);
+  block(g,'steel',s*(dockHalf+.468),dockY+.363,floor+2.771,.337,.329,.964).rotation.y = -s*.322;
+  block(g,'plate',grip,dockY+.563,floor+.343,.379,.218,.686);
+  marking(g,'black',grip,dockY+.531,floor+1.491,.265,1.312).rotation.x = -Math.PI/2;
+  drum(g,'edge',grip,dockY+.646,floor+1.495,.034,1.106,8,.034,true);
+  for (const t of sides) {
+    block(g,'oxide',grip,dockY+.601,floor+1.495+t*.551,.154,.163,.1);
+  }
+  for (let i=0;i<3;i++) {
+    marking(g,'slate',grip,dockY+.678,floor+.269+i*.084,.262,.044).rotation.x = -Math.PI/2;
+  }
   if (s>0) {
     block(g,'plate',0,dockY+.303,floor+dockHead+.352,5.3,.207,.704);
     block(g,'black',0,-28.746,floor+2.96,4.68,.132,.5);
@@ -162,6 +248,10 @@ function callStation(g,s,floor) {
   block(g,'slate',call,innerY-.168,floor+1.33,1.449,.336,2.66);
   block(g,'plate',call,innerY-.392,floor+1.317,1.258,.142,2.432);
   block(g,'black',call,innerY-.467,floor+1.521,.834,.053,.672);
+  marking(g,'black',call,innerY-.47,floor+2.08,.934,.311).rotation.x = Math.PI/2;
+  for (let i=0;i<5;i++) {
+    marking(g,'slate',call,innerY-.469,floor+.41+i*.084,.821,.046).rotation.x = Math.PI/2;
+  }
   for (const t of sides) {
     const key = call+t*.162;
     block(g,'steel',key,innerY-.54,floor+1.483,.253,.137,.237);
@@ -179,7 +269,7 @@ function stationSigns(g,s,floor,index) {
   block(g,'black',s*11.1,-24.586,floor+2.97,6.06,.072,.48);
   block(g,'lamp',s*11.1,-24.59,floor+2.693,4.87,.128,.034);
   for (let i=0;i<=index;i++) {
-    block(g,'hot',s*(13.984-i*.157),-24.54,floor+3.084,.076,.027,.163);
+    marking(g,'hot',s*(13.984-i*.157),-24.624,floor+3.245,.076,.038).rotation.x = -Math.PI/2;
   }
   // Reinforced plates close the cheeks between the launch guides.
   for (const x of [8.14,11.1,14.06]) {
@@ -190,23 +280,54 @@ function stationSigns(g,s,floor,index) {
 
 function bench(g,s,floor) {
   // The apron carries two tip-up team benches clear of the ramp sweep.
-  block(g,'steel',s*5.21,-28.76,floor+.721,4.19,.36,1.442);
+  // Reinforced channels retain the hand rails and individual kit bins.
+  const y = hall.dockY+hall.wall;
+  block(g,'steel',s*5.21,y+.19,floor+.721,4.19,.38,1.442);
+  for (const x of [3.21,5.21,7.21]) {
+    block(g,'slate',s*x,y+.104,floor+2.454,.189,.208,2.132);
+    for (const h of [1.64,2.31]) block(g,'plate',s*x,y+.307,floor+h,.154,.319,.142);
+  }
+  for (const h of [1.64,2.31]) {
+    drum(g,'edge',s*5.21,y+.43,floor+h,.034,4.08,8,.034,true).rotation.y = Math.PI/2;
+    for (const t of sides) {
+      drum(g,'oxide',s*5.21+t*1.821,y+.43,floor+h,.041,.125,6,.041,true).rotation.y = Math.PI/2;
+    }
+  }
+  block(g,'slate',s*5.21,y+.33,floor+2.58,4.201,.66,.134);
+  for (const t of sides) {
+    marking(g,'lamp',s*5.21+t*1.017,y+.665,floor+2.57,1.847,.034).rotation.x = -Math.PI/2;
+  }
   for (let n=0;n<layout.dropshipSeats/2;n++) {
     const x = s*(3.51+n*.68);
     marking(g,'cream',x,-27.065,floor+.012,.491,.074);
     block(g,'slate',x,-28.296,floor+.412,.634,.62,.154);
     block(g,'edge',x,-28.056,floor+.329,.527,.104,.078);
-    block(g,'black',x,-28.484,floor+.94,.569,.186,.856);
+    // Tapered bolsters leave elbow room. The shoulder straps fasten to
+    // the release plate just above the folding seat, clear of its hinge.
+    loft(g,'black',[
+      [floor+.495,x,-28.484,.299,.093,.046],
+      [floor+1.335,x,-28.484,.254,.093,.046],
+    ]);
     for (const t of sides) {
-      block(g,'oxide',x+t*.139,-28.379,floor+.923,.057,.033,.71).rotation.y = t*.14;
+      marking(g,'oxide',x+t*.131,-28.386,floor+.923,.057,.71)
+        .rotation.set(-Math.PI/2,0,t*.14);
     }
-    block(g,'edge',x,-28.351,floor+.633,.167,.041,.117);
-  }
-  for (const h of [1.64,2.31]) {
-    drum(g,'steel',s*5.21,-28.52,floor+h,.057,4.14,8).rotation.y = Math.PI/2;
-    for (const x of [3.21,5.21,7.21]) {
-      block(g,'plate',s*x,-28.723,floor+h,.164,.447,.162);
-    }
+    block(g,'edge',x,-28.37,floor+.633,.199,.049,.117);
+    marking(g,'black',x,-28.341,floor+.633,.084,.07).rotation.x = -Math.PI/2;
+    block(g,'slate',x,-28.487,floor+1.438,.392,.2,.219);
+    // Return grilles below each bin. A short inventory strip and a
+    // flush glove catch let the crew find and release each kit.
+    block(g,'steel',x,y+.294,floor+2.957,.665,.588,.631);
+    const face = (finish,u,h,w,d,offset) => {
+      marking(g,finish,x+u,y+offset,floor+h,w,d).rotation.x = -Math.PI/2;
+    };
+    face('slate',0,1.977,.476,.472,.006);
+    for (const h of [1.884,1.967,2.05]) face('black',0,h,.348,.042,.011);
+    face('plate',0,2.96,.612,.578,.593);
+    face('black',0,2.801,.193,.079,.597);
+    face('edge',0,2.813,.148,.028,.601);
+    face('cream',-.154,3.121,.195,.049,.597);
+    face('oxide',-.031,3.121,.023,.049,.597);
   }
 }
 

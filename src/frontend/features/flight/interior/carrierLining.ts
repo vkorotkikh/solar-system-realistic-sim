@@ -1,6 +1,6 @@
 import {
   BackSide, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, Shape, ShapeGeometry, Vector2,
+  Path, PlaneGeometry, RedFormat, RGFormat, Shape, ShapeGeometry, Vector2,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dorsalOutline, hasDorsal } from '../../../../../backend/shipyard/Martian/assault-carrier/dorsalRooms.mjs';
@@ -8,29 +8,78 @@ import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier
 import { isAftDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { pressureRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/interior.mjs';
 import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
+import { lift } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHall.mjs';
 import { engineeringFloor } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { chariotIndex, slab, type CarrierDeck } from './carrierDeck';
 import type { Obstacle } from './crew';
 import { overheadMap, paintBulkhead, panelMap, treadMap } from './carrierPanels';
 
-// The high spots of the ribs polish first. Vary the length of the
-// exposed strips on each tread without filling in the grip channels.
+// Keep the steel pressure sill and both lift covers exposed. The hall
+// and pressure room use the same metre grid either side of the sill.
+function boardingFloor() {
+  const { half, innerY, outerY, apronHalf, dockY } = marineHall;
+  const hall = new Shape([
+    [-half,innerY], [-half,outerY], [-apronHalf,outerY], [-apronHalf,dockY],
+    [apronHalf,dockY], [apronHalf,outerY], [half,outerY], [half,innerY],
+  ].map(([x,y]) => new Vector2(x,y)));
+  for (const side of [-1,1]) {
+    const x = side*lift.x, y = lift.y, w = lift.width/2, d = lift.depth/2;
+    hall.holes.push(new Path([
+      new Vector2(x-w,y-d), new Vector2(x-w,y+d), new Vector2(x+w,y+d), new Vector2(x+w,y-d),
+    ]));
+  }
+  return new ShapeGeometry([new Shape(pressureRoom), hall]);
+}
+
+// The high spots of the ribs polish first. Keep the grip channels dark
+// and the surrounding tread coarse, with bare metal along the latch lips.
 function wornTreads() {
   const map = treadMap();
   const p = map.image.getContext('2d')!;
   for (let i=0; i<4; i++) {
     const x = (i%2)*256, y = (i>>1)*256;
+    for (const u of [10,246]) {
+      p.fillStyle = '#1e2936';
+      p.fillRect(x+u-3,y+70,6,116);
+      p.fillStyle = '#71808c';
+      for (const v of [74,150]) p.fillRect(x+u-2,y+v,4,32);
+      p.fillStyle = '#394653';
+      p.fillRect(x+u-2,y+108,4,40);
+    }
     for (let row=0; row<20; row++) {
       const grain = Math.sin(31*i+row*7);
       const u = x+32+67*((row+i)%3)+12+10*grain;
       const v = y+35+10*row;
-      p.fillStyle = '#bcc4cc42';
+      p.fillStyle = '#bcc4cc69';
       p.fillRect(u,v,22+10*grain,1);
-      p.fillStyle = '#c8d7e01c';
-      p.fillRect(u+6,v+1,9,1);
+      p.fillStyle = '#c8d7e02c';
+      p.fillRect(u+6,v+1,9,2);
     }
   }
-  return map;
+  // Pack linear height and roughness in RG. The polished rib crests
+  // catch the lamp without making all the dark recesses mirror-smooth.
+  const relief = new CanvasTexture(document.createElement('canvas'));
+  const size = map.image.width;
+  relief.image.width = relief.image.height = size;
+  relief.format = RGFormat;
+  relief.wrapS = relief.wrapT = map.wrapS;
+  relief.anisotropy = map.anisotropy;
+  relief.repeat.copy(map.repeat);
+  const paint = p.getImageData(0,0,size,size);
+  const profile = p.createImageData(size,size);
+  let seed = 933;
+  for (let i=0; i<paint.data.length; i+=4) {
+    seed = Math.imul(seed,1664525)+1013904223 >>> 0;
+    const grit = (seed/4294967296-.5)*14;
+    const base = paint.data[i];
+    for (let c=0;c<3;c++) paint.data[i+c] += grit;
+    profile.data[i] = (base-12)*2.75 + grit;
+    profile.data[i+1] = Math.max(91,262-1.16*base-grit*2);
+    profile.data[i+3] = 255;
+  }
+  relief.image.getContext('2d')!.putImageData(profile,0,0);
+  p.putImageData(paint,0,0);
+  return { map, relief };
 }
 
 // ShapeGeometry UVs are metres. Repeat the grip surface independently of
@@ -40,21 +89,25 @@ function treadPlates(standard:ShapeGeometry) {
   const mask = document.createElement('canvas');
   const density = 32;
   floor.width = mask.width = 40 * density;
-  const height = 50, bottom = 16;
+  const height = 50;
   floor.height = mask.height = height * density;
   const pen = floor.getContext('2d')!, shade = mask.getContext('2d')!;
   const aoMap = new CanvasTexture(floor);
+  aoMap.format = RedFormat;
   aoMap.repeat.set(1 / 40, 1 / height);
-  aoMap.offset.set(.5,bottom/height);
-  const map = wornTreads();
+  const { map, relief } = wornTreads();
   const material = new MeshStandardMaterial({
-    map, aoMap, bumpMap:map, bumpScale:1.25, roughness:.72, metalness:.16,
+    map, aoMap, bumpMap:relief, bumpScale:.68, roughnessMap:relief, roughness:.95, metalness:.24,
   });
   const mesh = new Mesh(standard, material);
   mesh.position.z = .004;
   mesh.receiveShadow = true;
-  function paint(solids: Obstacle[], geometry:ShapeGeometry) {
+  function paint(solids: Obstacle[], geometry:ShapeGeometry, boarding:boolean) {
     mesh.geometry = geometry;
+    // No deck has both a dorsal room and a ventral hall. Slide the
+    // contact map towards the active extension without losing texel density.
+    const bottom = boarding ? 32 : 16;
+    aoMap.offset.set(.5,bottom/height);
     pen.fillStyle = '#fff';
     pen.fillRect(0,0,floor.width,floor.height);
     shade.clearRect(0,0,mask.width,mask.height);
@@ -80,7 +133,7 @@ function treadPlates(standard:ShapeGeometry) {
   return {
     mesh, paint,
     dispose() {
-      material.dispose(); map.dispose(); aoMap.dispose();
+      material.dispose(); map.dispose(); relief.dispose(); aoMap.dispose();
     },
   };
 }
@@ -102,9 +155,9 @@ function wallGeometry(room:Vector2[], gate = 0) {
     // Fold each panel back to the gasket. Leave a continuous flat span
     // under the four-bay deck identification plate.
     const pitch = width/bays;
-    // Centre the aft placards on each arm. The four-bay lift returns
-    // show plain panels so the doors cannot cut through any lettering.
-    const offset = room === aftRoom ? (bays > 4 ? 4 : 0) : a.x === b.x ? Math.sign(a.x) : 0;
+    // One complete placard per short arm, including either side of the
+    // boarding gate. Show plain panels on bevels and short lift returns.
+    const offset = bays <= 4 ? 0 : bays <= 12 ? 4 : a.x === b.x ? Math.sign(a.x) : 0;
     const profile = [0,.025,.065,pitch-.065,pitch-.025];
     const columns = bays*profile.length+1;
     const face = new PlaneGeometry(width,1,columns-1);
@@ -134,6 +187,34 @@ function wallGeometry(room:Vector2[], gate = 0) {
 function accessCovers(p: CanvasRenderingContext2D) {
   const bottom = p.canvas.height;
   p.save();
+  // Recessed kick grilles have a narrow return on each blade. The two
+  // mullions and panel seams continue under the deck identification plate.
+  for (let x=0;x<p.canvas.width;x+=192) {
+    const y = bottom-67;
+    p.fillStyle = '#101b26';
+    p.fillRect(x+38,y,116,25);
+    for (let row=0;row<4;row++) {
+      p.fillStyle = '#293541';
+      p.fillRect(x+40,y+2+row*6,112,3);
+      p.fillStyle = '#5f7180';
+      p.fillRect(x+40,y+2+row*6,112,1);
+    }
+    for (const u of [76,114]) {
+      p.fillStyle = '#182531';
+      p.fillRect(x+u,y,4,25);
+    }
+    p.fillStyle = '#90aab74a';
+    p.fillRect(x+14,bottom-301,1,170);
+    p.fillStyle = '#10171c55';
+    p.fillRect(x+176,bottom-301,3,170);
+  }
+  // Captive screws sit in the narrow margin clear of the lettering.
+  for (const x of [402,1134]) for (const y of [bottom-238,bottom-170]) {
+    p.fillStyle = '#9aabb5';
+    p.fillRect(x-2,y-2,4,4);
+    p.fillStyle = '#131d25';
+    p.fillRect(x-2,y,4,1);
+  }
   for (const bay of [0,1,6,7]) {
     const x = bay*192, y = bottom-222;
     // The raised face catches light over the recessed access strip.
@@ -177,12 +258,40 @@ function accessCovers(p: CanvasRenderingContext2D) {
 function serviceTrays() {
   const map = overheadMap();
   const p = map.image.getContext('2d')!;
+  // The same frame surrounds a solid cable cover or a removable filter.
+  // Keep everything inside the tray, clear of the central light channel.
+  for (const x of [0,302]) for (const y of [0,256]) {
+    const wash = p.createLinearGradient(x,0,x+210,0);
+    wash.addColorStop(x === 0 ? 0 : 1,'#060d1926');
+    wash.addColorStop(.5,'#060d1900');
+    wash.addColorStop(x === 0 ? 1 : 0,'#9ddcfe28');
+    p.fillStyle = wash;
+    p.fillRect(x+8,y+10,194,236);
+    p.fillStyle = '#526171';
+    p.fillRect(x+32,y+23,146,1);
+    for (const u of [48,134]) {
+      p.fillStyle = '#121f2b';
+      p.fillRect(x+u,y+176,28,9);
+      p.fillStyle = '#748695';
+      p.fillRect(x+u+4,y+177,20,4);
+      p.fillStyle = '#b66842';
+      p.fillRect(x+u+4,y+177,4,4);
+    }
+    p.fillStyle = '#83939e';
+    p.fillRect(x+43,y+33,25,2);
+    p.fillRect(x+43,y+37,16,1);
+  }
   // A staggered pair of return-air grilles between diffuser strips.
   for (const [x,y] of [[0,0],[302,256]]) {
     p.fillStyle = '#151e29';
     p.fillRect(x+42,y+50,126,112);
-    p.fillStyle = '#38444f';
-    for (let row=0; row<14; row++) p.fillRect(x+45,y+54+row*7.5,120,4);
+    for (let row=0; row<14; row++) {
+      const v = y+54+row*7.5;
+      p.fillStyle = '#38444f';
+      p.fillRect(x+45,v,120,4);
+      p.fillStyle = '#6b7c8a';
+      p.fillRect(x+45,v,120,1);
+    }
     p.fillStyle = '#222c36';
     for (const u of [84,122]) p.fillRect(x+u,y+50,4,112);
     p.fillStyle = '#677380';
@@ -201,6 +310,7 @@ export function carrierLining() {
   });
   const main = lining(pressureRoom), aft = lining(aftRoom);
   const boardingWalls = wallGeometry(pressureRoom,marineHall.gateHalf + marineHall.gateJamb);
+  const embark = boardingFloor();
   const dorsal = lining([...pressureRoom.slice(0,4), ...dorsalOutline, ...pressureRoom.slice(4)]);
   const catwalks = new ShapeGeometry(engineeringFloor(pressureRoom));
   const bulkhead = new Mesh(main.walls, new MeshStandardMaterial({
@@ -217,10 +327,11 @@ export function carrierLining() {
     const height = deck.height - slab;
     const room = isAftDeck(deck) ? aft : hasDorsal(deck.z) ? dorsal : main;
     root.position.z = deck.z;
-    floor.paint(solids,deck.id === 'D20' ? catwalks : room.surface);
+    const boarding = chariotIndex(deck) >= 0;
+    floor.paint(solids,boarding ? embark : deck.id === 'D20' ? catwalks : room.surface,boarding);
     roof.geometry = room.surface;
     roof.position.z = height - .01;
-    bulkhead.geometry = chariotIndex(deck) >= 0 ? boardingWalls : room.walls;
+    bulkhead.geometry = boarding ? boardingWalls : room.walls;
     bulkhead.scale.z = height;
     const lounge = deck.name === 'R&R lounge';
     const quarters = deck.name.endsWith('quarters') || deck.name === 'Chow hall';
@@ -236,7 +347,7 @@ export function carrierLining() {
         part.material.map?.dispose();
         part.material.dispose();
       }
-      for (const geometry of [main.walls,main.surface,boardingWalls,aft.walls,aft.surface,dorsal.walls,dorsal.surface,catwalks]) geometry.dispose();
+      for (const geometry of [main.walls,main.surface,boardingWalls,embark,aft.walls,aft.surface,dorsal.walls,dorsal.surface,catwalks]) geometry.dispose();
       floor.dispose();
     },
   };

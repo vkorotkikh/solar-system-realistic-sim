@@ -1,6 +1,7 @@
 export default {
   'plan/D19': [
-    ['Cold lockers', -9.6, 12.32, 121.26, 'Two rows of five refrigerated lockers line the port side.'],
+    ['Cold lockers', -10.25, 12.32, 121.268, 'Ten refrigerated lockers line the port side across the aisle from the aid station.'],
+    ['Aid station', -10.68, 6.01, 119.01, 'Six monitored beds give sailors and Marines a second medbay aft of the D07 infirmary.'],
     ['Workbenches', 9.6, 13.13, 119.12, 'Each of the three benches has a vise, tool board and drawer chests.'],
     ['Machine tools', 13.12, 6.21, 121.08, 'The starboard wall rack holds raw stock for the two machines.'],
     ['Small cases', -18.95, 6.6, 120.75, 'Open shelves hold supplies the crew can fetch without a crane.'],

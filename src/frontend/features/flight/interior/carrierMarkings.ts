@@ -2,6 +2,8 @@ import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   Shape, ShapeGeometry, SRGBColorSpace, Vector2,
 } from 'three';
+import { marineMarkings } from './marineMarkings';
+import { icuBeds, medicalMarkings } from './medicalMarkings';
 import { chariotIndex, type CarrierDeck } from './carrierDeck';
 import { marineHall } from '../../../../../backend/shipyard/Martian/assault-carrier/marineHallLayout.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
@@ -46,7 +48,10 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
   const plane = new PlaneGeometry();
   const lanes = aftLanes();
   const materials: MeshBasicMaterial[] = [];
+  let instruments: ReturnType<typeof marineMarkings> | undefined;
   function clear() {
+    instruments?.dispose();
+    instruments = undefined;
     root.clear();
     for (const material of materials) {
       material.map?.dispose();
@@ -56,10 +61,10 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
   }
 
   // Decals face -Y before rotation about the ship's thrust axis.
-  function face(x:number,y:number,z:number,w:number,h:number,angle:number,pitch=Math.PI/2) {
+  function face(x:number,y:number,z:number,w:number,h:number,angle:number,pitch=Math.PI/2,pixels=1024) {
     const paper = document.createElement('canvas');
-    paper.width = 1024;
-    paper.height = Math.round(1024*h/w);
+    paper.width = pixels;
+    paper.height = Math.round(pixels*h/w);
     const map = new CanvasTexture(paper);
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 8;
@@ -77,9 +82,12 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     p.textBaseline = 'middle';
     return p;
   }
-  function label(text:string,code:string,x:number,y:number,z:number,w:number,h:number,angle=0,accent='#e26737',pitch=Math.PI/2) {
-    const p = face(x,y,z,w,h,angle,pitch);
-    const height = p.canvas.height;
+  function label(text:string,code:string,x:number,y:number,z:number,w:number,h:number,angle=0,accent='#e26737',pitch=Math.PI/2,pixels=1024) {
+    const p = face(x,y,z,w,h,angle,pitch,pixels);
+    // Small Marine headers use a half-size texture. Keep the lettering
+    // in the same 1024-unit coordinate system as the larger signs.
+    p.scale(pixels/1024,pixels/1024);
+    const height = p.canvas.height*1024/pixels;
     p.fillStyle = accent;
     p.fillRect(0,0,170,height);
     p.fillStyle = '#0e1d28';
@@ -199,6 +207,8 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     const quarters = deck.name === 'Crew quarters' || deck.name === 'Watch quarters';
     const banks = aftBanks[deck.id];
     const berth = chariotIndex(deck);
+    instruments = deck.id==='D07' || deck.id==='D19' ? medicalMarkings(deck) : marineMarkings(deck,berth,docked);
+    root.add(instruments.screens);
     if (berth >= 0) {
       const number = '0' + (berth+1);
       const header = deck.z + marineHall.gateHead + .19;
@@ -261,14 +271,28 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
         case 'D06':
           label('GALLEY     /     MESS   •   3   SITTINGS',bank,s*9.4,-9.975,deck.z+2.7,11.44,.36,back);
           break;
-        case 'D07':
-          if (s>0) for (let i=0; i<4; i++) {
-            label('ISOLATION','0'+(i+1),4.65+i*3.3,9.702,deck.z+2.703,2.6,.281,0,teal);
+        case 'D07': {
+          const beds = icuBeds.filter(b => b.x*s>0);
+          label('INTENSIVE CARE    /    '+line+'01–'+line+beds.length,'ICU',s*9.6,2.913,deck.z+2.76,4.48,.37,0,teal);
+          for (const bed of beds) if (bed.isolated) {
+            label('ISOLATION',bed.id,bed.x,7.122,deck.z+2.703,1.96,.281,back,'#f6ae4d',Math.PI/2,512);
           }
-          label('IMAGING',bank,s*6.35,-12.98,deck.z+3.28,3.3,.37,back,teal);
-          label('TRAUMA',bank,s*13.55,-12.98,deck.z+3.28,3.3,.37,back,teal);
+          // Offset the headers to clear the scanner ring and theatre lamps.
+          if (s>0) label('IMAGING',bank,8.6,-12.98,deck.z+3.28,1.8,.31,back,teal,Math.PI/2,512);
+          else label('LONG-TERM RECOVERY',bank,-6.35,-12.98,deck.z+3.28,3.3,.37,back,teal);
+          label('TRAUMA',bank,s*12.96,-12.98,deck.z+3.28,2.8,.37,back,teal);
+          label('OPERATING ROOM',bank,s*12.54,-6.487,deck.z+3.04,2.4,.375,back,teal,Math.PI/2,512);
+          label('SCRUB',bank,s*15.66,-6.487,deck.z+2.18,.89,.205,back,teal,Math.PI/2,384);
           label('TRIAGE',bank,s*5.73,-3.067,deck.z+3.15,3,.26,back,teal);
           label('PATHOLOGY',bank,s*15.66,-3.067,deck.z+3.15,3,.26,back,teal);
+          break;
+        }
+        case 'D19':
+          if (s<0) {
+            label('AID STATION','D19',-9.66,2.166,deck.z+2.746,2.26,.36,0,teal,Math.PI/2,512);
+            label('AID STATION','D19',-3.128,3.61,deck.z+2.746,1.86,.31,inward,teal,Math.PI/2,512);
+            label('AID STATION   /   C01–06','D19',-16.028,4.39,deck.z+3.216,2.4,.35,inward,teal,Math.PI/2,512);
+          }
           break;
         case 'D08':
           label('AIR RETURN',line+'1',s*4.28,9.105,deck.z+3.04,3.47,.26,0,teal);
@@ -290,8 +314,19 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           if (deck.id === 'D13') {
             label(s>0?'HELMET SEAL TEST':'MAG BOOT PULL TEST',line,s*10.7,-2.717,deck.z+2.191,2.53,.124,0,teal);
             label('MARINE PREP   /   '+(s>0?'01–06':'07–12'),line,s*5.59,-4.85,deck.z+3.12,3.69,.35,inward);
+            for (let i=0;i<6;i++) {
+              const p = face(s*(6.72+i*1.06),-6.557,deck.z+2.408,.435,.127,back,Math.PI/2,192);
+              p.fillStyle = '#dc774b';
+              p.fillRect(0,0,8,56);
+              p.font = 'bold 26px monospace';
+              p.fillText('KIT',22,30);
+              p.fillStyle = '#e1eef3';
+              p.font = 'bold 49px monospace';
+              p.fillText(number(i+(s>0?1:7)),85,31);
+              for (let j=0;j<6;j++) p.fillRect(155+j*5,10,j%2?2:4,36);
+            }
             for (const i of [0,1]) {
-              label('GOLIATH   /   PREP',number(i+(s>0?1:3)),s*12.575,-3.34-1.8*i,deck.z+2.95,1.54,.22,inward,teal);
+              label('GOLIATH   /   PREP',number(i+(s>0?1:3)),s*12.575,-3.34-1.8*i,deck.z+2.95,1.54,.22,inward,teal,Math.PI/2,512);
             }
           }
           label(recon?'FORCE RECON':'MARINE QUARTERS',deck.id,s*16.304,5.95,deck.z+1.61,3.15,.39,-s*Math.PI/2);
@@ -302,10 +337,10 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
             if (!reserve && !recon) musterBoard(deck,s,f,zone);
             const kind = reserve ? 'RESERVE' : recon ? 'RECON' : 'BUNKS';
             for (let i=0;i<3;i++) {
-              label(kind+'  '+number(4*i+1)+'–'+number(4*i+4),zone,s*(4.445+i*4.66),f*9.685,deck.z+2.8,1.83,.261,angle);
+              label(kind+'  '+number(4*i+1)+'–'+number(4*i+4),zone,s*(4.445+i*4.66),f*9.685,deck.z+2.8,1.83,.261,angle,undefined,Math.PI/2,512);
             }
             if (recon) for (let i=0;i<6;i++) {
-              label('GOLIATH / RECON',number(i+(f>0?1:7)),5.55+i*1.77,5.95+f*1.23,deck.z+2.92,1.36,.2,angle,teal);
+              label('GOLIATH / RECON',number(i+(f>0?1:7)),5.55+i*1.77,5.95+f*1.23,deck.z+2.92,1.36,.2,angle,teal,Math.PI/2,512);
             }
           }
           break;
@@ -329,7 +364,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           break;
         }
         case 'D10':
-          label('STRENGTH    /    FLYWHEEL',bank,s*10.5,-14.5,129.23,5.6,.38,back);
+          label('STRENGTH    /    FLYWHEEL',bank,s*10.5,-14.5,129.45,5.6,.316,back);
           label('DRILL COURT',bank,s*10.4,14.5,129.27,4.7,.38);
           break;
       }

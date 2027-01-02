@@ -109,7 +109,7 @@ const groups = [
     ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Twin reactor section'],['pdc','PDC layout'],
     ['power-feeds','Power distribution','section/power'],['battery-backup','Emergency power','section/reserve'],
     ['dorsal-stores','Dorsal cable runs','section/cables'],['reserve-chariot','Reserve Chariot','section/spare'],
-    ['stores-plan','D19 · Stores','plan/D19'],['power-plan','D23 · Power switching','plan/D23'],
+    ['medical-plan','D07 · Infirmary','plan/D07'],['stores-plan','D19 · Stores and aid station','plan/D19'],['power-plan','D23 · Power switching','plan/D23'],
     ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],
     ['flight-plan','D01 · Avionics','plan/D01'],['filters','D08 · Air filtration','section/filters'],
     ['recon-plan','D13 · Force Recon','plan/D13'],
@@ -130,8 +130,9 @@ const groups = [
     ['avionics','D01 · Receivers',1],['tracking','D01 · Tracking',1,true],
     ['diagnostics','D01 · Diagnostics',1,true],['briefing','D02 · Briefing',2],
     ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
-    ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
-    ['imaging','D07 · Imaging',7,true],['ward','D07 · Recovery and isolation',7,true],
+    ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Trauma surgery',7],
+    ['imaging','D07 · Imaging',7,true],['ward','D07 · Isolation bays',7,true],
+    ['icu','D07 · Intensive care',7,true],['recovery','D07 · Long-term care',7,true],
     ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
     ['controls','D08 · Life support controls',8,true],
     ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
@@ -171,6 +172,7 @@ const groups = [
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=20&station='+station])
   ]],
   ['Walk · Dorsal and aft stores', [
+    ['aid-station','D19 · Secondary medbay',flight+'&aboard=walk&deck=19&station=aid%20station'],
     ['spine','D19 · Spine annex',flight+'&aboard=walk&deck=19&station=spine'],
     ...['Repair stores','Filter stores','Power switching','Pump service','Recovery'].map((title,i) =>
       ['aboard-d'+(21+i),'D'+(21+i)+' · '+title,flight+'&aboard=walk&deck='+(21+i)])

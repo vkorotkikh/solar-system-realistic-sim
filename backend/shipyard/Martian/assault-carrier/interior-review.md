@@ -100,7 +100,7 @@ Follow the keel toward the bow. Two heavy frames separate the [repair depot](ind
 | 221.0 m | Workshop benches, six rotary fixtures, diagnostic panels and tool drawers |
 | 227.6–234.1 m | Two inspection drones on charging cradles and service cabinets |
 
-Separate stores on [D19](index.html#plan/D19) include 48 pallet loads, 108 hand cases and ten cold lockers beside the freight lift. Three [embarkation halls](index.html#section/ready) have another 120 cases below them. The hoists are static. The model does not simulate moving cargo between these spaces.
+Separate stores on [D19](index.html#plan/D19) include 48 pallet loads, 108 hand cases and ten cold lockers in a single port bank. The [secondary medbay](views/aid-station.jpg) replaces the second bank and has doors to the cross passage and central lift. Three [embarkation halls](index.html#section/ready) have another 120 cases below them. The hoists are static. The model does not simulate moving cargo between these spaces.
 
 ## Does a spare Chariot fit?
 

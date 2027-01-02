@@ -29,7 +29,7 @@ export function display(width: number, height: number) {
 
 type Glass = { x:number; y:number; z:number; tilt?:number; yaw?:number };
 
-function instrumentMounts() {
+export function instrumentMounts() {
   const screens = new Group();
   const meshes: InstancedMesh<PlaneGeometry,MeshBasicMaterial>[] = [];
   // Match texture pitch to the physical glass. A degree ring must stay

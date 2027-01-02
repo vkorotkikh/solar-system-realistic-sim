@@ -22,6 +22,8 @@ import { SuitCamera } from './suitCamera';
 import { SuitPhysics } from './suitPhysics';
 import { wornGoliath } from './wornGoliath';
 import { carrierFinishes } from './carrierFinishes';
+import { indexCarrierGeometry } from './indexCarrierGeometry';
+import { marineOverhead } from './marineOverhead';
 import { carrierLining } from './carrierLining';
 
 import { bridgeDisplays, flightDeckDisplays } from './carrierInstruments';
@@ -38,6 +40,7 @@ export function carrierScene(
 ) {
   const { root, cabin, flightScreens, enter, obstacles, racks, ladder } = carrierInterior();
   const finishes = carrierFinishes(root);
+  indexCarrierGeometry(root);
   let display: ReturnType<typeof bridgeDisplays> | undefined;
   let instruments: ReturnType<typeof flightDeckDisplays> | undefined;
   let plant: ReturnType<typeof manifoldDisplays> | undefined;
@@ -45,6 +48,7 @@ export function carrierScene(
   const markings = carrierMarkings(cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0)));
   let cinema: ReturnType<typeof cinemaScreen> | undefined;
   const lining = carrierLining();
+  const overhead = marineOverhead();
   const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
   const scene = new Scene();
@@ -84,7 +88,7 @@ export function carrierScene(
   const { dockHalf, dockHead, dockY, wall } = marineHall;
   const gate = new Mesh(new BoxGeometry(dockHalf*2,wall,dockHead),
     new MeshStandardMaterial({color:0x8f3e2e,metalness:.35,roughness:.58}));
-  scene.add(root, cabin, gate, markings.root, lining.root, doors, ambient, key, rim, torch, ...lamps);
+  scene.add(root, cabin, gate, markings.root, lining.root, overhead.root, doors, ambient, key, rim, torch, ...lamps);
   const steady = matchMedia('(prefers-reduced-motion: reduce)');
   let stance: CarrierStance;
   let deck: CarrierDeck;
@@ -239,10 +243,12 @@ export function carrierScene(
       cabin.position.z = deck.z;
       markings.show(deck,walk,docked);
       lining.show(deck,walk,obstacles.get(deck)!);
+      overhead.show(deck,walk);
     }
     const bridge = deck === commandDeck;
     const lounge = deck.name === 'R&R lounge';
     const warm = lounge || deck.name.endsWith('quarters') || deck.name === 'Chow hall';
+    const medical = deck.id === 'D07';
     if (bridge && !stack && !display) {
       display = bridgeDisplays(flight);
       scene.add(display.screens);
@@ -287,11 +293,24 @@ export function carrierScene(
       } else if (deck.id === 'D08') {
         light.position.x = s*8.68;
         light.color.setHex(i < 2 ? 0x89c7ff : 0x91ffef);
+      } else if (medical) {
+        light.position.set(s*(i<2 ? 13.55 : 9.6),i<2 ? -9.58 : 8.5,deck.z+3.04);
+        light.color.setHex(i<2 ? 0xf6ffff : 0xc9efff);
+        light.intensity = i<2 ? 29 : 25;
+      } else if (deck.id === 'D19' && i===2) {
+        light.color.setHex(0xd0efff);
+        light.intensity = 26;
+      } else if (overhead.root.visible) {
+        const prep = deck.id === 'D13' && i<2;
+        light.position.set(s*9.1,i<2 ? (prep ? -4.28 : -6.05) : 6.05,deck.z+3.22);
+        light.color.setHex(warm ? 0xffd6a1 : prep ? 0x98dbff : 0xd0eeff);
+        light.intensity = warm ? 29 : 27;
+        light.distance = 9.5;
       }
     });
     if (boarding && walk) boardingFixtures(bridge,docked);
     ambient.color.setHex(walk && warm ? 0xffe5d0 : 0xe6eeff);
-    ambient.intensity = walk ? bridge || lounge ? .68 : 1.06 : 2.1;
+    ambient.intensity = walk ? bridge || lounge ? .68 : overhead.root.visible ? .88 : 1.06 : 2.1;
     key.color.setHex(walk && warm ? 0xffd39e : 0xffefdb);
     key.castShadow = walk;
     if (walk && changeRoom) renderer.shadowMap.needsUpdate = true;
@@ -300,7 +319,7 @@ export function carrierScene(
     key.intensity = walk ? bridge || lounge ? 1.1 : engineering ? 1.65 : 2.18 : 2.7;
     rim.intensity = walk ? .64 : 1.7;
     torch.visible = walk;
-    torch.intensity = bridge ? 3 : lounge ? 5 : 7;
+    torch.intensity = bridge ? 3 : lounge || medical || overhead.root.visible ? 5 : 7;
     controls.enabled = !walk;
     camera.fov = walk ? (bridge ? 65 : 75) : 37;
     camera.updateProjectionMatrix();
@@ -472,7 +491,8 @@ export function carrierScene(
         boardingLighting(x,y,z);
         // Ease off the helmet lamp as the walls close in beyond the hatch.
         const cabinLight = Math.max(0, Math.min(1,(cabinLayout.aftDoorY-y)/3));
-        torch.intensity = (deck === commandDeck ? 3 : 7)*(1-cabinLight) + .82*cabinLight;
+        const lamp = deck === commandDeck ? 3 : overhead.root.visible && y > -14 ? 5 : 7;
+        torch.intensity = lamp*(1-cabinLight) + .82*cabinLight;
         // Chariot's two decks share the same opening in the carrier.
         // Keep the adjacent carrier deck clipped when back in the hall.
         top.constant = deck.z + (cabin.visible && y < cabinLayout.aftDoorY
@@ -482,7 +502,8 @@ export function carrierScene(
         // Shift the two dorsal lamps from the cabins to the passage and
         // repair bench as the observer approaches the pressure hatch.
         const spine = crew.position.y > dorsalRoom.wallY-1.5;
-        lamps[2].position.set(spine ? 0 : -9,spine ? 19 : 8,deck.z+3.28);
+        const aftClinic = deck.id === 'D19';
+        lamps[2].position.set(spine ? 0 : aftClinic ? -9.66 : -9,spine ? 19 : aftClinic ? 4.7 : 8,deck.z+3.28);
         lamps[3].position.set(spine ? 0 : 9,spine ? dorsalRoom.end-3 : 8,deck.z+3.28);
       }
       const follow = crew.suit && !climbing && !ladder.upper && suitCamera.follow(camera,crew,yaw,pitch,stance.eye);
@@ -562,6 +583,7 @@ export function carrierScene(
       cinema?.material.map?.dispose();
       cinema?.material.dispose();
       lining.dispose();
+      overhead.dispose();
       doors.geometry.dispose();
       doors.material.dispose();
       gate.geometry.dispose();

@@ -15,7 +15,7 @@ function locker(g, s, y, floor) {
   block(g,'slate',s*16.57,y,floor+.46,1.12,1.24,.08);
   block(g,'edge',s*15.99,y,floor+.28,.045,.29,.063);
   block(g,'plate',s*16.71,y,floor+2.56,.39,1.26,.53);
-  block(g,'lamp',s*16.48,y,floor+2.33,.09,.79,.044);
+  marking(g,'lamp',s*16.51,y,floor+2.33,.044,.79).rotation.y = -s*Math.PI/2;
   for (const t of sides) block(g,'steel',s*16.68,y+t*.63,floor+1.41,.64,.065,2.82);
 
   const u = s*16.58, v = y+.18;
@@ -26,12 +26,14 @@ function locker(g, s, y, floor) {
   for (const t of sides) block(g,'slate',s*16.415,v+t*.131,floor+1.14,.056,.074,.91);
   block(g,'black',s*16.4,v,floor+1.03,.061,.445,.116);
   block(g,'edge',s*16.36,v,floor+1.03,.034,.147,.089);
-  drum(g,'steel',u,v,floor+1.675,.145,.094,10);
-  drum(g,'cream',u,v,floor+1.904,.196,.37,10);
+  // Collar and bottle terminate inside their shoulders. Keep those
+  // ends open on all 36 sets of gear, including the seat-mounted base.
+  drum(g,'steel',u,v,floor+1.675,.145,.094,8,.145,true);
+  drum(g,'cream',u,v,floor+1.904,.196,.37,8);
   block(g,'black',s*16.42,v,floor+1.91,.136,.351,.155);
   block(g,'steel',s*16.72,y-.34,floor+1.28,.271,.28,1.51);
-  drum(g,'edge',u,y-.34,floor+1.22,.132,1.28,8);
-  drum(g,'oxide',u,y-.34,floor+1.922,.108,.124,8,.045);
+  drum(g,'edge',u,y-.34,floor+1.18,.132,1.36,8,.132,true);
+  drum(g,'oxide',u,y-.34,floor+1.922,.132,.124,8,.045);
   for (const h of [.81,1.58]) block(g,'slate',u,y-.34,floor+h,.32,.29,.086);
 }
 
@@ -47,16 +49,16 @@ function suitCheck(g, x, floor) {
     block(g,'black',x+t*.21,y-.1,floor+.146,.31,.83,.034);
     block(g,'oxide',x+t*.21,y-.516,floor+.19,.31,.08,.119);
     block(g,'edge',x+t*.22,y+.45,floor+1.56,.138,.32,.94);
-    drum(g,'oxide',x+t*.22,y+.237,floor+1.85,.091,.124,8).rotation.x = Math.PI/2;
+    drum(g,'oxide',x+t*.22,y+.237,floor+1.85,.091,.124,6).rotation.x = Math.PI/2;
     block(g,'steel',x+t*.72,y+.2,floor+1.36,.165,.88,2.58);
-    block(g,'lamp',x+t*.72,y-.25,floor+1.55,.077,.059,1.56);
-    drum(g,'steel',x+t*.43,y+1.23,floor+1.37,.28,2.49,10);
-    drum(g,'edge',x+t*.43,y+1.23,floor+2.682,.28,.15,10,.08);
+    marking(g,'lamp',x+t*.72,y-.246,floor+1.55,.077,1.56).rotation.x = Math.PI/2;
+    drum(g,'steel',x+t*.43,y+1.23,floor+1.305,.28,2.61,8,.28,true);
+    drum(g,'edge',x+t*.43,y+1.23,floor+2.682,.28,.15,8,.08);
     for (const h of [.48,2.25]) block(g,'oxide',x+t*.43,y+1.19,floor+h,.62,.68,.122);
   }
   block(g,'black',x-.72,y-.372,floor+1.46,.358,.32,.58);
   for (const [i,w] of [.22,.16,.094].entries()) {
-    block(g,i===2?'hot':'ion',x-.85+w/2,y-.545,floor+1.59-i*.116,w,.035,.042);
+    marking(g,i===2?'hot':'ion',x-.85+w/2,y-.539,floor+1.59-i*.116,w,.042).rotation.x = Math.PI/2;
   }
 }
 
@@ -119,13 +121,13 @@ function chargingSkid(g, s, z) {
         block(g,'black',x-s*1.07,y,z+1.84,.062,2.32,2.73);
         for (let row=0;row<3;row++) {
           block(g,'steel',x-s*1.15,y,z+.956+row*.88,.14,2.19,.77);
-          block(g,'ion',x-s*1.23,y+.71,z+1.06+row*.88,.03,.46,.084);
+          marking(g,'ion',x-s*1.224,y+.71,z+1.06+row*.88,.084,.46).rotation.y = -s*Math.PI/2;
         }
       } else {
         for (const t of sides) {
           const u = y+t*.72;
-          drum(g,'edge',x,u,z+1.62,.56,2.64,10);
-          drum(g,'steel',x,u,z+3.16,.56,.45,10,.21);
+          drum(g,'edge',x,u,z+1.62,.56,2.64,8,.56,true);
+          drum(g,'steel',x,u,z+3.16,.56,.45,8,.21);
         }
         for (const h of [.75,2.51]) block(g,'slate',x,y,z+h,1.29,2.75,.163);
       }

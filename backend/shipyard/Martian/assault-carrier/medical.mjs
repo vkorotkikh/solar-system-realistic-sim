@@ -1,11 +1,24 @@
 import { CatmullRomCurve3, LatheGeometry, Mesh, TubeGeometry, Vector2, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import { criticalCare } from './criticalCare.mjs';
+import { recoveryWard } from './recoveryWard.mjs';
+import { theatreRooms } from './theatreRooms.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 // D07. A stretcher can leave either lift door, pass the triage islands and
 // roll straight down the open spine between the two treatment suites.
 const deck = layout.infirmaryDeck, sides = [-1, 1];
+
+// Beds and life support share the headwall datum. Each rank faces the
+// stretcher lane. Widen the first two bays per bank for isolation doors.
+export const icuStations = sides.flatMap(s => [
+  ...[4.3, 6.6, 8.95, 10.8, 12.65, 14.5, 16.35, 18.2].map((x, i) =>
+    ({ x: s*x, head: 3.17, toward: 1, isolated: i < 2 })),
+  ...Array.from({ length: 7 }, (_, i) =>
+    ({ x: s*(4+i*1.9), head: 13.67, toward: -1, isolated: false })),
+]);
+
 const trim = new RoundedBoxGeometry(1, 1, 1, 1, .085);
 const paints = {
   enamel: 0xc4d4d9, sea: 0x147578, foam: 0x2c545f, amber: 0xf49339,
@@ -65,8 +78,15 @@ function scope(g, x, y, z, toward) {
   }
 }
 
-// Narrow equipment spine above each berth. The moving plinth has a lift
-// ram and scuff guard. Straps cross the bedding and pin into the rail.
+// Trim inside a solid bed or panel does not need a separate Walk collider.
+function detail(g, name, ...dims) {
+  const part = box(g, name, ...dims);
+  part.userData.walkSurface = true;
+  return part;
+}
+
+// Two telescoping rams support the platform. Keep rails inside a 1.162 m
+// envelope, leaving room for a medic on either side in the isolation bays.
 function berth(g, x, head, toward) {
   const y = head + toward * 1.68;
   loft(g, 'slate', [[0,0,0,.55,1.1,.12],[.135,0,0,.55,1.1,.12],[.245,0,0,.44,.95,.09]])
@@ -74,102 +94,122 @@ function berth(g, x, head, toward) {
   for (const s of sides) {
     box(g, 'steel', x, y+s*.536, .39, .68, .51, .38);
     box(g, 'edge', x, y+s*.536, .61, .57, .39, .24);
+    detail(g, 'slate', x, y+s*.536, .56, .695, .52, .067);
   }
-  shell(g, 'enamel', x, y, .76, 1.21, 2.34, .18);
+  shell(g, 'enamel', x, y, .76, 1.16, 2.34, .18);
   box(g, 'foam', x, y, .93, 1.04, 2.19, .16);
-  shell(g, 'enamel', x, y - toward * .76, 1.087, .8, .48, .16).rotation.x = -toward * .11;
+  shell(g, 'enamel', x, y - toward * .78, 1.087, .8, .48, .16).rotation.x = -toward * .11;
   for (const side of sides) {
-    const rail = x + side * .578;
+    const rail = x + side * .551;
     for (const t of sides) {
-      box(g, 'steel', rail, y + t * .6, .99, .05, .072, .36).rotation.x = -t*.36;
-      box(g, 'black', x+side*.529, y+t*.4, .927, .024, .1, .204);
+      detail(g, 'steel', rail, y + t * .6, .99, .05, .072, .36).rotation.x = -t*.36;
+      detail(g, 'black', x+side*.529, y+t*.4, .927, .024, .1, .204);
     }
-    box(g, 'enamel', rail, y, 1.16, .076, 1.42, .078);
-    box(g, 'sea', rail, y, 1.16, .083, .69, .087);
-    box(g, 'black', x, y + side * .4, 1.019, 1.08, .1, .018);
-    box(g, 'edge', x + .25, y + side * .4, 1.036, .128, .125, .024);
-    box(g, 'amber', x + .25, y + side * .4, 1.054, .071, .073, .015);
+    box(g, 'enamel', rail, y, 1.16, .055, 1.42, .078);
+    detail(g, 'sea', rail, y, 1.16, .060, .69, .087);
+    detail(g, 'black', x, y + side * .4, 1.019, 1.08, .1, .018);
+    detail(g, 'edge', x + .25, y + side * .4, 1.036, .128, .125, .024);
+    detail(g, 'amber', x + .25, y + side * .4, 1.054, .071, .073, .015);
   }
   // The footboard doubles as a transfer handle. Its open centre gives a
   // second attendant a grip clear of the bed brake and the release tabs.
   const foot = y+toward*1.114;
   for (const s of sides) {
     box(g, 'sea', x+s*.39, foot, 1.004, .093, .096, .414).rotation.y = -s*.24;
-    box(g, 'amber', x+s*.322, foot-toward*.042, .154, .128, .064, .065);
+    detail(g, 'amber', x+s*.322, foot-toward*.042, .154, .128, .064, .065);
   }
   box(g, 'sea', x, foot, 1.207, .746, .096, .064);
-  box(g, 'enamel', x, foot, 1.207, .443, .104, .072);
-  box(g, 'steel', x, foot+toward*.08, .804, .66, .054, .17);
-  box(g, 'ion', x, foot+toward*.111, .81, .413, .012, .026);
-  box(g, 'steel', x, head + toward * .29, 1.64, 2.76, .18, 1.41);
-  box(g, 'sea', x, head + toward * .39, 1.2, 2.59, .04, .18);
-  scope(g, x, head + toward * .44, 1.76, toward);
-  for (const s of sides) {
-    const u = x + s * .93;
-      box(g, 'enamel', u, head + toward * .44, 1.72, .62, .16, .64);
-    for (const j of sides) {
-      box(g, 'slate', u + j*.119, head + toward * .53, 1.78, .147, .07, .22);
-      box(g, j < 0 ? 'hot' : 'ion', u + j*.119, head + toward * .57, 1.81, .068, .016, .031);
-    }
+  detail(g, 'enamel', x, foot, 1.207, .443, .104, .072);
+  box(g, 'steel', x, foot+toward*.074, .84, .8, .056, .183);
+  detail(g, 'black', x, foot+toward*.106, .84, .58, .008, .133);
+  for (const s of sides) detail(g, 'ion', x+s*.339, foot+toward*.106, .84, .026, .008, .096);
+
+  // Shielded task light over the hook-up panel. Leave a finger gap
+  // below its lip for the paired infusion bags.
+  box(g, 'enamel', x, head + toward*.63, 2.425, 1.78, .96, .15);
+  detail(g, 'steel', x, head + toward*.859, 2.344, 1.65, .383, .012);
+  detail(g, 'lamp', x, head + toward*.872, 2.329, 1.49, .192, .018);
+}
+
+// A filtered return spans each pair of telescoping doors.
+// The leaves are parked against the jambs with 1.48 m between seals.
+function isolation(g, x) {
+  box(g, 'enamel', x, 6.98, 3.09, 2.30, .28, 1.30);
+  detail(g, 'black', x, 7.136, 3.262, 2.03, .045, .587);
+  for (let i = -2; i <= 2; i++) {
+    detail(g, 'plate', x, 7.18, 3.267+i*.106, 1.944, .065, .043).rotation.x = -.29;
   }
-  shell(g, 'enamel', x, head + toward*.59, 2.39, 2.76, 1.03, .13);
-  box(g, 'lamp', x, head + toward*.96, 2.319, 2.18, .12, .025);
+  detail(g, 'steel', x, 7.123, 2.468, 2.27, .019, .05);
+  detail(g, 'black', x, 6.827, 3.25, 1.82, .026, .498);
+  for (let i = -2; i <= 2; i++) {
+    detail(g, 'plate', x, 6.794, 3.25+i*.095, 1.73, .055, .041).rotation.x = .29;
+  }
+  for (const t of sides) {
+    // Washable liners and recessed night lighting stay flush with the
+    // side partitions to preserve the narrow bedside working space.
+    detail(g, 'sea', x+t*1.118, 5.106, 1.25, .008, 3.47, .162);
+    detail(g, 'steel', x+t*1.118, 5.106, .218, .008, 3.47, .128);
+    detail(g, 'ion', x+t*1.112, 5.39, .218, .004, .64, .027);
+    const u = x+t*.938;
+    box(g, 'enamel', u, 6.942, 1.22, .40, .162, 2.44);
+    box(g, 'steel', x+t*.977, 7.058, 1.22, .322, .078, 2.44);
+    detail(g, 'foam', x+t*.98, 7.1, 1.64, .23, .018, .81);
+    detail(g, 'amber', x+t*.766, 7.029, 1.22, .041, .022, 2.44);
+    detail(g, 'edge', x+t*.875, 7.127, 1.079, .037, .072, .254);
+    detail(g, 'ion', x+t*.971, 7.109, 2.218, .24, .028, .036);
+    detail(g, 'ion', x+t*.971, 6.855, .212, .24, .028, .036);
+  }
+  box(g, 'steel', x, 6.98, .011, 1.48, .176, .022);
+  box(g, 'amber', x, 6.98, .026, 1.48, .025, .008);
 }
 
 function ward(g, s) {
-  const x = s * 9.6;
-  // Two ranks of four, served by a common evacuation aisle. On the
-  // starboard dorsal rank each isolation room has its own filtered return
-  // and a sliding partition, shown retracted for access.
-  for (const f of sides) {
-    const isolated = s > 0 && f > 0;
-    // Set the nearer service wall back from the lift corner. Its old
-    // position left a gap barely wider than one suited Marine.
-    const head = f > 0 ? 13.67 : 3.17;
-    const setback = f < 0 ? .32 : 0;
-    const mid = x+s*setback/2;
-    box(g, 'slate', mid, head, 1.84, 13.4-setback, .4, 3.68);
-    box(g, 'enamel', mid, head + f*.2, 1.43, 13.3-setback, .043, 2.73);
-    box(g, 'sea', mid, head + f*.24, 1.09, 13.31-setback, .061, .31);
-    for (let i = 0; i < 4; i++) {
-      const cx = s * (4.65 + i*3.3);
-      berth(g, cx, head, -f);
-      const wall = cx - s * (1.65 - (i === 0 ? setback : 0));
-      const depth = isolated ? 3.85 : 2.86;
-      box(g, 'plate', wall, head - f*depth/2, isolated ? 1.87 : 1.04,
-        .096, depth, isolated ? 3.74 : 2.08);
-      box(g, 'enamel', wall, head - f*depth, 1.05, .137, .14, 2.1);
-      box(g, 'sea', wall, head - f*depth, 1.41, .145, .145, .3);
-      if (isolated) {
-        box(g, 'enamel', cx, 9.86, 3.09, 3.3, .27, 1.28);
-        box(g, 'black', cx, 9.71, 3.12, 2.8, .08, .46);
-        for (const t of [-1, 0, 1]) box(g, 'plate', cx, 9.65, 3.12+t*.11, 2.7, .065, .04);
-        for (const t of sides) {
-          box(g, 'enamel', cx+t*1.23, 9.85, 1.22, .79, .14, 2.44);
-          box(g, 'foam', cx+t*1.23, 9.75, 1.59, .58, .074, .72);
-          box(g, 'amber', cx+t*.88, 9.74, 1.18, .045, .09, 2.36);
-          box(g, 'steel', cx+t*1.033, 9.727, 1.065, .052, .073, .31);
-          box(g, 'ion', cx+t*1.24, 9.763, 2.177, .47, .047, .027);
-        }
-      }
-    }
-    box(g, 'edge', x, 8.12 + f*1.15, .017, 13.4, .062, .034);
+  // The dorsal wall stops short of the chine. Keep the inboard end of
+  // the ventral wall clear of the lift corner and the pressure shutter.
+  for (const [head, toward, start, end] of [[3.17,1,3.12,19.15], [13.67,-1,3.05,16.34]]) {
+    const mid = s*(start+end)/2, width = end-start;
+    box(g, 'slate', mid, head, 1.84, width, .36, 3.68);
+    box(g, 'enamel', mid, head-toward*.2, 1.43, width-.08, .043, 2.73);
+    detail(g, 'sea', mid, head-toward*.24, 1.09, width-.09, .061, .31);
+    detail(g, 'sea', mid, head+toward*.188, .61, width-.09, .016, .22);
+    detail(g, 'edge', mid, head+toward*.191, 2.79, width-.09, .022, .06);
   }
-  box(g, 'plate', s * 16.2, 8.42, 1.86, .14, 10.9, 3.72);
+  // Two isolation rooms share a central partition. The remaining beds
+  // are open on the sides so adjacent stations share a working aisle.
+  for (const u of [3.15,5.45,7.75]) {
+    box(g, 'plate', s*u, 5.215, 1.87, .056, 3.73, 3.74);
+    box(g, 'steel', s*u, 7.068, 1.22, .078, .149, 2.44);
+  }
+
+  const x = s*9.6;
+  box(g, 'sea', x, 2.914, 1.18, 1.18, .076, 1.11);
+  badge(g, x, 2.86, 1.18, .72);
+  box(g, 'sea', x, 2.95, 2.76, 4.76, .07, .5);
+
+  // Overhead stretcher rail, guide lines and a flush first-aid marker.
+  box(g, 'slate', s*11.1, 8.12, 3.53, 16, 1.5, .38);
   for (const t of sides) {
-    box(g, 'enamel', s*16.05, 8.12+t*1.17, 1.87, .24, .24, 3.73);
-    box(g, 'ion', s*15.91, 8.12+t*1.17, 1.63, .04, .069, 1.34);
-    box(g, 'enamel', s*16.04, 8.12+t*.5, 1.55, .22, .95, 2.85);
-    box(g, 'foam', s*15.9, 8.12+t*.5, 1.72, .12, .66, .80);
-    box(g, 'sea', s*15.9, 8.12+t*.5, 1.13, .12, .95, .24);
+    detail(g, 'lamp', s*11.1, 8.12+t*.53, 3.32, 15.9, .085, .04);
+    detail(g, 'steel', s*11.1, 8.12+t*.129, 3.29, 15.9, .099, .131);
+    box(g, 'edge', s*11.1, 8.12+t*.97, .009, 16, .056, .018);
   }
-  box(g, 'sea', x, 8.12, .017, 1.95, 1.95, .034);
-  for (const t of sides) box(g, 'enamel', x, 8.12, .05+t*.004, t > 0 ? .48 : 1.5, t > 0 ? 1.5 : .48, .022);
-  // Low-level light at the doors and continuous service rail over the aisle.
-  box(g, 'slate', x, 8.12, 3.53, 13.30, 1.5, .38);
-  for (const t of sides) box(g, 'lamp', x, 8.12+t*.53, 3.32, 13.2, .085, .04);
-  box(g, 'sea', x, 2.91, 1.13, 1.18, .08, 1.11);
-  badge(g, x, 2.86, 1.13, .72);
+  box(g, 'sea', x, 8.12, .011, 1.79, 1.79, .022);
+  for (const t of sides) {
+    box(g, 'enamel', x, 8.12, .025+t*.001, t > 0 ? .44 : 1.41, t > 0 ? 1.41 : .44, .004);
+  }
+  // Recessed emergency cabinet across the far end of the lane.
+  box(g, 'slate', s*19.36, 8.12, 1.71, .52, 2.61, 3.42);
+  for (const t of sides) {
+    const y = 8.12+t*.603;
+    box(g, 'enamel', s*19.045, y, 1.55, .11, 1.162, 2.85);
+    detail(g, 'foam', s*18.98, y, 1.82, .02, .948, .88);
+    detail(g, 'enamel', s*18.967, y, 1.82, .006, .588, .177);
+    detail(g, 'enamel', s*18.966, y, 1.82, .008, .177, .588);
+    detail(g, 'sea', s*18.977, y, 1.13, .026, 1.16, .22);
+    detail(g, 'edge', s*18.924, 8.12+t*.139, 1.17, .06, .054, .369);
+    for (const h of [1.018,1.323]) detail(g, 'steel', s*18.96, 8.12+t*.139, h, .06, .05, .041);
+    detail(g, 'ion', s*18.973, y, 2.75, .034, .739, .04);
+  }
 }
 
 // A cantilevered instrument cart, secured to a floor socket when parked.
@@ -207,8 +247,8 @@ const iris = new LatheGeometry([
 const guide = new LatheGeometry([
   [.921,-.007], [.962,-.007], [.962,.007], [.921,.007], [.921,-.007],
 ].map(([r,y]) => new Vector2(r,y)), 40);
-function imaging(g, s) {
-  const x = s*6.35, y = -10.98;
+function imaging(g) {
+  const x = 6.35, y = -10.98;
   const ring = (geometry, paint, offset, scale) => {
     const m = new Mesh(geometry, finish(paint));
     m.position.set(x, y + offset, deck+1.74);
@@ -250,7 +290,7 @@ function imaging(g, s) {
     box(g, 'amber', x+.168, v, 1.202, .109, .114, .039);
     for (const t of sides) box(g, 'sea', x+t*.406, v, 1.076, .027, .09, .192);
   }
-  cart(g, x+s*2.44, -8.58);
+  cart(g, x+2.44, -8.58);
 }
 
 // Articulated theatre light. Both arms terminate at a joint, and the five
@@ -482,7 +522,14 @@ export function infirmary(g) {
     ward(g, s);
     intake(g, s);
     treatmentWall(g, s);
-    imaging(g, s);
     theatre(g, s);
   }
+  for (const {x, head, toward, isolated} of icuStations) {
+    berth(g, x, head, toward);
+    if (isolated) isolation(g, x);
+  }
+  criticalCare(g, icuStations, finish);
+  imaging(g);
+  recoveryWard(g, finish);
+  theatreRooms(g, finish);
 }

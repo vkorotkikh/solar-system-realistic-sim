@@ -89,7 +89,9 @@ export const walkStations: Record<string, Station[]> = {
   D07: [
     { name:'Trauma', x:11.64, y:-5.49, yaw:-1.21, pitch:-.06 },
     { name:'Imaging', x:7.95, y:-5.56, yaw:-1.88, pitch:-.1 },
-    { name:'Ward', x:3.84, y:7.86, yaw:.02, pitch:-.08 },
+    { name:'Ward', x:4.97, y:10.1, yaw:-1.28, pitch:-.025 },
+    { name:'ICU', x:-8.98, y:7.84, yaw:2.05, pitch:-.17 },
+    { name:'Recovery', x:-6.35, y:-5.48, yaw:-Math.PI/2, pitch:-.12 },
   ],
   D08: [
     { name:'Air', x:6.21, y:2.56, yaw:1.29, pitch:-.025 },
@@ -134,6 +136,7 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Loading', x:17.8, y:1.22, yaw:-1.72, pitch:-.13 },
     { name:'Racks', x:-13.65, y:-8, yaw:.71, pitch:-.06 },
     { name:'Cold', x:-3.08, y:8.81, yaw:2.68, pitch:-.04 },
+    { name:'Aid station', x:-4.38, y:3.48, yaw:2.52, pitch:-.16 },
   ],
   D20: [
     { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },
