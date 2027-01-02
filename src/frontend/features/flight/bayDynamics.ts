@@ -23,7 +23,7 @@ const DOOR_S = 12;
 
 const CLAMP_S = 16; // Retract the boarding bridge and clamps before the turn.
 // Opposed jets rotate Kite in place, reversing torque halfway through the
-// turn. A 40 s quarter-turn requires 1.43 MN·m about the corvette's X axis.
+// turn. A 40 s quarter-turn requires 1.46 MN·m about the corvette's X axis.
 const VENTRAL_RAD = Math.PI / 2;
 const TURN_S = 40;
 const PITCH_ACCEL = 4 * VENTRAL_RAD / TURN_S ** 2;

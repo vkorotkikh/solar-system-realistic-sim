@@ -1,11 +1,42 @@
-import { Box3, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, type Group, Mesh, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Crew } from './crew';
+import { commandEntryX, commandOffset, commandSpawnX, hallEnd, hallStart } from './commandLayout';
 import { createDeck } from './deck';
 import { createFittings } from './fittings';
 
-const { root, ceiling, obstacles } = createDeck(17);
-const sectors = Array.from({ length: 8 }, (_, i) => i * Math.PI / 4);
+// D17 adds a receiving room and a view into the command hall above.
+const { root, ceiling, obstacles } = createDeck(18);
+const up = new Vector3(0, 0, 1), down = new Vector3(0, 0, -1);
+// Independent measurements for a 56 m square with 9 m cut off each corner.
+// Moving one metre inboard shortens both ends of every flat by tan(π/8) m.
+const inset = Math.tan(Math.PI / 8);
+const sectors = Array.from({ length: 8 }, (_, i) => {
+  const angle = i * Math.PI / 4;
+  return {
+    angle, lift: i % 4 === 0,
+    radius: i % 2 ? 47 / Math.SQRT2 : 28,
+    halfSpan: i % 2 ? 9 / Math.SQRT2 : 19,
+    point: (x: number, y: number, z = 1.65) => new Vector3(x, y, z).applyAxisAngle(up, angle),
+  };
+});
+const liftDoor = 24.5, landingX = 24.05;
+const zero = new Vector3(), thrust = new Vector3(0, 0, -9.81);
+const burn = () => thrust, coast = () => zero;
+
+function walkLeg(person: Crew, direction: Vector3, length: number) {
+  // Several straight runs now exceed Crew.step's ten-second catch-up limit.
+  for (let t = length / 2.5; t > 0; t -= 8) person.step(Math.min(t, 8), direction, burn);
+  person.step(.5, zero, burn);
+}
+
+// Three's raycaster includes hidden objects. Capture the actual plan or walk view.
+function visibleGeometry(view: Group) {
+  const meshes: Mesh[] = [];
+  view.traverseVisible(o => { if (o instanceof Mesh) meshes.push(o); });
+  return (start: Vector3, direction: Vector3, far = Infinity) =>
+    new Raycaster(start, direction, 0, far).intersectObjects(meshes, false)[0];
+}
 
 // Distance from the centre of a walker to the nearest rotated wall rectangle.
 function clearance(radius: number, angle: number, offset = 0, head = 1.85) {
@@ -21,12 +52,16 @@ function clearance(radius: number, angle: number, offset = 0, head = 1.85) {
 }
 
 describe('Hyperion pressure deck', () => {
+  root.updateMatrixWorld();
+  const plan = visibleGeometry(root);
+  const hit = (start: Vector3, direction: Vector3) => new Raycaster(start, direction).intersectObject(root)[0];
+
   it('fits the pressure vessel, with the finished floor at zero and removable overhead', () => {
     expect(ceiling.parent).toBe(root);
     expect(ceiling.visible).toBe(false);
     const { min, max } = new Box3().setFromObject(root);
-    expect(max.x - min.x).toBeCloseTo(44);
-    expect(max.y - min.y).toBeCloseTo(44);
+    expect(max.x - min.x).toBeCloseTo(56);
+    expect(max.y - min.y).toBeCloseTo(56);
     expect(min.z).toBeCloseTo(-.16);
     expect(max.z).toBeCloseTo(3.34);
   });
@@ -37,104 +72,188 @@ describe('Hyperion pressure deck', () => {
     expect(createDeck(32).root.name).toBe('D32');
   });
 
-  it('leaves room for a walker on the inner ring, all eight flats and through all sixteen doors', () => {
-    for (const angle of sectors) {
+  it('opens the two inner lift approaches and keeps the other fourteen doorways and perimeter clear', () => {
+    for (const [index, { angle, radius, halfSpan, lift }] of sectors.entries()) {
       for (let i = 0; i <= 45; i++) {
-        expect(clearance(4.8, angle + i * Math.PI / 180)).toBeGreaterThan(.3);
-        expect(clearance(21, angle, (2 * i / 45 - 1) * 21 * Math.tan(Math.PI / 8))).toBeGreaterThan(.3);
+        expect(clearance(3.5, angle + i * Math.PI / 180)).toBeGreaterThan(.3);
+        const y = (2 * i / 45 - 1) * (halfSpan - inset);
+        const landing = lift && Math.abs(y) < 2.2;
+        expect(clearance(landing ? landingX : radius - 1, angle, y)).toBeGreaterThan(.3);
       }
-      expect(clearance(6.34, angle)).toBeCloseTo(.85);
-      expect(clearance(13.175, angle)).toBeCloseTo(1);
-      expect(clearance(6.34, angle, 1.2)).toBe(0);
-      expect(clearance(13.175, angle, 1.2)).toBe(0);
+      if (lift) {
+        expect(clearance(6.34, angle)).toBeGreaterThan(2);
+        for (const y of [-1.2, 1.2]) expect(clearance(6.34, angle, y)).toBeGreaterThan(.5);
+      } else {
+        // All six inner doorways face into two straight rows. Their centres
+        // also lie on the original radial routes to the outer hatches.
+        const row = index < 4 ? Math.PI / 2 : -Math.PI / 2;
+        const offset = (index % 4 - 2) * 4.2;
+        expect(clearance(4.2, row, offset)).toBeCloseTo(1);
+        for (const s of [-1, 1]) expect(clearance(4.2, row, offset + s * 1.2)).toBe(0);
+      }
+      expect(clearance(15.175, angle)).toBeCloseTo(1);
+      expect(clearance(15.175, angle, 1.2)).toBe(0);
       expect(clearance(10, angle + Math.PI / 8)).toBe(0);
-      expect(clearance(20.19 / Math.cos(Math.PI / 8), angle + Math.PI / 8)).toBe(0);
-      expect(clearance(3, angle)).toBe(0);
-      expect(clearance(21.8, angle)).toBe(0);
-      expect(clearance(21.8, angle, 8.5)).toBe(0);
+      expect(clearance(26.19 / Math.cos(Math.PI / 8), angle + Math.PI / 8)).toBe(0);
+      expect(clearance(26.25 / Math.cos(Math.PI / 8), angle + Math.PI / 8)).toBeGreaterThan(0);
+      expect(clearance(3, angle)).toBeGreaterThan(.3);
+      expect(clearance(radius - .2, angle)).toBe(0);
+      expect(clearance(radius - .2, angle, halfSpan - .5)).toBe(0);
     }
   });
 
-  it('closes the floor, marked aisle, overhead and hull at each corner', () => {
-    root.updateMatrixWorld();
-    const up = new Vector3(0, 0, 1), down = new Vector3(0, 0, -1);
-    for (const angle of sectors) {
-      const point = (x: number, y: number, z = 1.65) => new Vector3(x, y, z).applyAxisAngle(up, angle);
-      const hit = (start: Vector3, direction: Vector3) => new Raycaster(start, direction).intersectObject(root)[0];
-      expect(hit(point(21.99, 9, -1), up).point.z).toBeCloseTo(-.16);
-      expect(hit(point(22.01, 9, -1), up)).toBeUndefined();
-      expect(hit(point(20.39, 8.1), down).point.z).toBeCloseTo(0, 3);
-      expect(hit(point(20.41, 8.1), down).point.z).toBeCloseTo(.02, 3);
-      expect(hit(point(20.52, 8.1), down).point.z).toBeCloseTo(.02, 3);
-      expect(hit(point(20.54, 8.1), down).point.z).toBeCloseTo(.015, 3);
-      const corner = point(21, 21 * Math.tan(Math.PI / 8));
+  it('mitres the floor, marked aisle, overhead and hull at all eight corners', () => {
+    for (const { point, radius, halfSpan } of sectors) {
+      // Probe either side of the vertex, including the adjacent face.
+      expect(hit(point(radius - .01, halfSpan, -1), up).point.z).toBeCloseTo(-.16);
+      expect(hit(point(radius + .01, halfSpan, -1), up)).toBeUndefined();
+      expect(hit(point(radius - .01, halfSpan + .02, -1), up)).toBeUndefined();
+      const y = halfSpan - 1.5;
+      expect(hit(point(radius - 1.61, y), down).point.z).toBeCloseTo(0, 3);
+      expect(hit(point(radius - 1.59, y), down).point.z).toBeCloseTo(.02, 3);
+      expect(hit(point(radius - 1.48, y), down).point.z).toBeCloseTo(.02, 3);
+      expect(hit(point(radius - 1.46, y), down).point.z).toBeCloseTo(.015, 3);
+      const corner = point(radius - 1, halfSpan - inset);
       expect(hit(corner, down).point.z).toBeCloseTo(.015, 3);
       expect(hit(corner, up).point.z).toBeCloseTo(3.34);
-      const outward = corner.clone().setZ(0).normalize();
-      const hull = hit(corner, outward).point.dot(outward) * Math.cos(Math.PI / 8);
-      expect(hull).toBeGreaterThan(21.5);
-      expect(hull).toBeLessThanOrEqual(22);
+      expect(plan(corner.clone().setZ(5), down).point.z).toBeCloseTo(.015, 3);
+      expect(plan(corner, up)).toBeUndefined();
+      const outward = point(1, inset, 0).normalize();
+      const gap = hit(corner, outward).distance * Math.cos(Math.PI / 8);
+      expect(gap).toBeGreaterThan(.5);
+      expect(gap).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('centres the outer hatches on the 550 mm sills in all eight sectors', () => {
+    for (const { point } of sectors) {
+      const level = (x: number) => hit(point(x, .4), down).point.z;
+      expect(level(14.89)).toBeLessThan(.03);
+      expect(level(14.91)).toBeCloseTo(.04, 3);
+      expect(level(15.44)).toBeCloseTo(.04, 3);
+      expect(level(15.46)).toBeLessThan(.03);
+      // Above the trim the pressure wall itself spans 15.10–15.25 m.
+      for (const side of [-1, 1]) {
+        const start = point(15.175 + side * .5, 1.8, 3.3);
+        const wall = hit(start, point(-side, 0, 0));
+        expect(wall.distance).toBeCloseTo(.425, 3);
+      }
+    }
+  });
+
+  it('turns the aisle markings around each car and keeps both strips out of its shaft', () => {
+    for (const side of [-1, 1]) for (const s of [-1, 1]) {
+      const surface = (x: number, y: number) => hit(new Vector3(side * x, s * y, .1), down)?.point.z;
+      expect(surface(26.47, 2.5)).toBeCloseTo(.02, 3);
+      expect(surface(26.47, 2)).toBeCloseTo(.015, 3);
+      expect(surface(26.47, 1)).toBeUndefined();
+      expect(surface(25.2, 2.2)).toBeCloseTo(.026, 3);
+      expect(surface(landingX, 1.7)).toBeCloseTo(.026, 3);
+    }
+  });
+
+  it('keeps overhead panels and lamps clear of the plan along all eight extended walkways', () => {
+    for (const { point, radius, lift } of sectors) {
+      const x = lift ? 23 : radius - 2.65;
+      for (const [y, height] of [[0, 3.25], [1.27, 3.228]]) {
+        const crew = new Crew(obstacles);
+        crew.position.copy(point(x, y));
+        expect(plan(crew.position, up)).toBeUndefined();
+        expect(hit(crew.position, up).point.z).toBeCloseTo(height);
+        crew.step(2, up, coast);
+        expect(crew.position.z).toBeCloseTo(height - .2, 3);
+      }
     }
   });
 
   const regularDecks = Array.from({ length: 32 }, (_, i) => i + 1).filter(n => n < 14 || n > 16);
-  it.each(regularDecks)('walks the full octagonal perimeter of furnished deck %i', n => {
-    const gravity = new Vector3(0, 0, -9.81);
+  it.each(regularDecks)('walks the perimeter of furnished deck %i and reaches both lift doors', n => {
     const fittings = createFittings(n), deck = createDeck(n, fittings.rooms);
     deck.root.add(fittings.root);
     deck.root.updateMatrixWorld();
     const person = new Crew([...deck.obstacles, ...fittings.obstacles]);
-    const halfSide = 21 * Math.tan(Math.PI / 8);
-    person.position.set(21, -halfSide, 1.65);
-    for (const angle of sectors) {
-      const tangent = new Vector3(-Math.sin(angle), Math.cos(angle), 0);
-      const corner = new Vector3(21, halfSide, 1.65).applyAxisAngle(new Vector3(0, 0, 1), angle);
-      const sightline = new Raycaster(person.position, tangent, 0, 2 * halfSide);
-      expect(sightline.intersectObject(deck.root)).toHaveLength(0);
-      person.step(2 * halfSide / 2.5, tangent, () => gravity);
-      person.step(.5, new Vector3(), () => gravity);
-      expect(person.position.distanceTo(corner)).toBeLessThan(.05);
+    person.position.set(27, -19 + inset, 1.65);
+    for (const { point, radius, halfSpan, lift } of sectors) {
+      function walk(x: number, y: number) {
+        const target = point(x, y);
+        const direction = target.clone().sub(person.position);
+        const length = direction.length();
+        const sightline = new Raycaster(person.position, direction.normalize(), 0, length);
+        expect(sightline.intersectObject(deck.root)).toHaveLength(0);
+        walkLeg(person, direction, length);
+        expect(person.position.distanceTo(target), `Walking to ${target.x}, ${target.y}`).toBeLessThan(.05);
+      }
+      if (lift) {
+        // The islands leave a cross aisle in front of each car.
+        walk(27, -2.2);
+        walk(landingX, -2.2);
+        walk(landingX, 2.2);
+        walk(27, 2.2);
+      }
+      walk(radius - 1, halfSpan - inset);
+    }
+    for (const side of [-1, 1]) {
+      const start = n === 17 ? 5.55 : 0;
+      person.position.set(side * start, 0, 1.65);
+      const outward = new Vector3(side, 0, 0);
+      // A wider load can pass either former inner hatch, even off the centre line.
+      for (const y of [-1.2, 1.2]) {
+        const sideLane = new Raycaster(new Vector3(side * start, y, 1.65), outward, 0, 7 - start);
+        expect(sideLane.intersectObject(deck.root)).toHaveLength(0);
+      }
+      const door = new Raycaster(person.position, outward).intersectObject(deck.root)[0];
+      expect(door.point.x * side).toBeCloseTo(liftDoor, 1);
+      walkLeg(person, outward, liftDoor - start);
+      expect(person.position.x * side).toBeCloseTo(liftDoor - .25);
     }
   });
 
-  it('lets a crew member walk from each lobby entrance to the perimeter rail', () => {
-    const gravity = new Vector3(0, 0, -9.81);
-    for (const [index, angle] of sectors.entries()) {
-      const person = new Crew(obstacles, index);
+  it('lets a crew member walk from the centre to each rail or lift', () => {
+    for (const { angle, radius, lift } of sectors) {
+      const person = new Crew(obstacles);
+      person.position.set(0, 0, 1.65);
       const forward = new Vector3(Math.cos(angle), Math.sin(angle), 0);
-      person.step(8, forward, () => gravity);
-      expect(person.position.dot(forward)).toBeCloseTo(21.61 - .25);
+      walkLeg(person, forward, radius);
+      expect(person.position.dot(forward)).toBeCloseTo((lift ? liftDoor : radius - .39) - .25);
+    }
+  });
+
+  it('keeps both leaves of each lift closed to floating crew', () => {
+    for (const side of [-1, 1]) for (const y of [-.5, .5]) {
+      const person = new Crew(obstacles);
+      person.position.set(side * (liftDoor - 1), y, 2.05);
+      const outward = new Vector3(side, 0, 0);
+      const door = hit(person.position, outward);
+      expect(door.point.x * side).toBeCloseTo(liftDoor);
+      person.step(1, outward, coast);
+      expect(person.position.x * side).toBeCloseTo(liftDoor - .25);
     }
   });
 
   it('blocks floating crew at the lintels and their sloping corners', () => {
-    for (const r of [6.34, 13.175]) {
-      expect(clearance(r, 0, 0, 2.2)).toBeGreaterThan(.3);
-      expect(clearance(r, 0, .69, 2.2)).toBe(0);
-      expect(clearance(r, 0, 0, 2.4)).toBe(0);
+    for (const r of [4.2, 15.175]) {
+      const angle = Math.PI / 2;
+      expect(clearance(r, angle, 0, 2.2)).toBeGreaterThan(.3);
+      expect(clearance(r, angle, .69, 2.2)).toBe(0);
+      expect(clearance(r, angle, 0, 2.4)).toBe(0);
     }
   });
 
-  it('keeps floating crew below the D16 sump in the D17 triage aisle', () => {
-    root.updateMatrixWorld();
-    const person = new Crew(obstacles);
-    person.position.set(9, .2, 1.65);
-    const up = new Vector3(0, 0, 1);
-    const overhead = new Raycaster(person.position, up).intersectObject(ceiling)[0];
-    expect(overhead.point.z).toBeCloseTo(3.5 - .5 - .16);
-    person.step(2, up, () => new Vector3());
-    expect(person.position.z).toBeCloseTo(overhead.point.z - .2);
-    expect(person.velocity.z).toBe(0);
-  });
-
-  it('has actual openings in the visible structure all the way to the hull', () => {
-    root.updateMatrixWorld();
-    for (const angle of sectors) {
+  it('has an unbroken central floor and open sightlines through all eight sectors', () => {
+    const start = new Vector3(0, 0, 1.8);
+    // Sample the old spokes, both edges of the old lift ring and its entire width.
+    for (const x of [0, 2.58, 4.21, 4.9, 5.52]) {
+      const floor = hit(new Vector3(x, .18, 1.8), down);
+      expect(floor.point.z).toBeCloseTo(0, 4);
+    }
+    for (const { angle, radius, lift } of sectors) {
       const direction = new Vector3(Math.cos(angle), Math.sin(angle), 0);
-      const start = direction.clone().multiplyScalar(4.8).setZ(1.8);
-      const hits = new Raycaster(start, direction).intersectObject(root);
-      expect(hits[0].distance + 4.8).toBeGreaterThan(21.5);
-      expect(hits[0].distance + 4.8).toBeLessThan(22);
+      const { distance } = hit(start, direction);
+      if (lift) expect(distance).toBeCloseTo(liftDoor, 1);
+      else {
+        expect(distance).toBeGreaterThan(radius - .5);
+        expect(distance).toBeLessThan(radius);
+      }
     }
   });
 });
@@ -148,16 +267,10 @@ describe('Hyperion command decks', () => {
     deck.root.add(fittings.root);
     deck.obstacles.push(...fittings.obstacles);
     deck.root.updateMatrixWorld();
-    function visibleGeometry() {
-      const meshes: Mesh[] = [];
-      deck.root.traverseVisible(o => { if (o instanceof Mesh) meshes.push(o); });
-      return (start: Vector3, direction: Vector3, far = Infinity) =>
-        new Raycaster(start, direction, 0, far).intersectObjects(meshes, false)[0];
-    }
     const cutaway = !deck.ceiling.visible;
-    const plan = visibleGeometry();
+    const plan = visibleGeometry(deck.root);
     deck.ceiling.visible = true;
-    return { ...deck, number, approach, cutaway, hull, plan, hit: visibleGeometry() };
+    return { ...deck, number, approach, cutaway, hull, plan, hit: visibleGeometry(deck.root) };
   }
 
   const cic = walkView(16, 0), gunneryAndGnc = walkView(15, 8.4), intelligence = walkView(14, -8.4);
@@ -167,14 +280,12 @@ describe('Hyperion command decks', () => {
     { deck: intelligence, height: 7, limit: .7 },
   ];
   const pods = [
-    { room: 'Gunnery', crossing: 11.6, front: 12.55, back: 17.55, door: -6.35 },
-    { room: 'GNC', crossing: 18.7, front: 19.65, back: 23.6, door: 3.05 },
+    { room: 'Gunnery', crossing: 19.35, front: 20.3, back: 30.2, door: -5.95 },
+    { room: 'GNC', crossing: 16.95, front: 17.9, back: 27.8, door: 5.95 },
   ];
-  const down = new Vector3(0, 0, -1), up = new Vector3(0, 0, 1);
-  const zero = new Vector3(), thrust = new Vector3(0, 0, -9.81);
-  const burn = () => thrust, coast = () => zero;
   // Distances along the approach use the same datum as the hatches and gallery plans.
-  const eye = (x: number, y: number) => new Vector3(x - 8.7, y, 1.65);
+  const eye = (x: number, y: number) => new Vector3(x + commandOffset, y, 1.65);
+  const entry = commandSpawnX - commandOffset, exit = -commandSpawnX - commandOffset;
 
   function crewAt(deck: typeof cic, x: number, y: number) {
     const person = new Crew(deck.obstacles);
@@ -183,7 +294,7 @@ describe('Hyperion command decks', () => {
   }
 
   function walk(deck: typeof cic, route: [number, number][]) {
-    const person = crewAt(deck, 3.85, deck.approach);
+    const person = crewAt(deck, entry, deck.approach);
     for (const [x, y] of route) {
       const target = eye(x, y);
       const leg = target.clone().sub(person.position);
@@ -195,20 +306,21 @@ describe('Hyperion command decks', () => {
         const start = person.position.clone().setZ(z);
         expect(deck.hit(start, forward, length)?.distance, `D${deck.number} clear route to ${x}, ${y} at ${z}`).toBeUndefined();
       }
-      person.step(length / 2.5, forward, burn);
-      person.step(.5, zero, burn);
+      walkLeg(person, forward, length);
       expect(person.position.distanceTo(target), `Walking to ${x}, ${y}`).toBeLessThan(.05);
     }
     return person;
   }
 
-  it.each(decks)('fits D$deck.number in the square hull with an open drop from vault to sump', ({ deck, height }) => {
+  it.each(decks)('fits D$deck.number between opposite hull flats with an open drop from vault to sump', ({ deck, height }) => {
     expect(deck.ceiling.parent).toBe(deck.root);
     expect(deck.cutaway).toBe(true);
     const { min, max } = deck.hull;
-    expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThanOrEqual(15.4 + 1e-5);
+    expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThanOrEqual(28 + 1e-5);
+    expect(min.x).toBeLessThanOrEqual(-27.69);
+    expect(max.x).toBeGreaterThanOrEqual(27.69);
     for (const s of [-1, 1]) {
-      for (const [x, y] of [[9, 6.5], [16, 9.9]]) {
+      for (const [x, y] of [[6, 6.5], [13, 9.9]]) {
         const start = eye(x, s * y);
         expect(deck.hit(start, down).point.z + height).toBeCloseTo(-.5, 1);
         const roof = deck.hit(start, up).point.z + height;
@@ -220,9 +332,9 @@ describe('Hyperion command decks', () => {
 
   it.each(decks)('shows the same three walkway levels from D$deck.number', ({ deck, height }) => {
     const floors = [
-      [9, 0, 0], [10.7, 3.5, 0], [17, -5.75, 0], [17, 5.75, 0], [22.775, 0, 0],
-      [9, 8.4, 3.5], [11.6, 0, 3.5], [18.7, 0, 3.5], [15, 8.4, 3.5],
-      [9, -8.4, 7], [11.95, -5, 7],
+      [-2, 0, 0], [2, 0, 0], [8.3, 3.5, 0], [10.7, 0, 0], [17, -5.75, 0], [17, 5.75, 0], [37.85, 0, 0],
+      [9, 8.4, 3.5], [16.95, 6, 3.5], [19.35, -6, 3.5], [23, 0, 3.5], [31.15, 6, 3.5], [36.5, 8.4, 3.5],
+      [9, -8.4, 7], [8.9, -5, 7], [36.5, -8.4, 7],
     ];
     for (const [x, y, z] of floors) {
       const start = eye(x, y).setZ(z + 1.65 - height);
@@ -233,49 +345,102 @@ describe('Hyperion command decks', () => {
 
   it('reveals only the active floor in each overhead deck plan', () => {
     const floor = (deck: typeof cic, x: number, y: number) => deck.plan(eye(x, y).setZ(12), down)?.point.z;
+    for (const { deck } of decks) for (const side of [-1, 1]) {
+      expect(floor(deck, side * 23.32 - commandOffset, 0)).toBeCloseTo(0, 1);
+      expect(floor(deck, side * 26.1 - commandOffset, 0)).toBeCloseTo(3.33, 1);
+    }
     expect(floor(cic, 17, 0)).toBeCloseTo(0, 1);
+    // The sight well exposes D17 only in walk mode.
+    for (const y of [-1.85, 1.85]) expect(floor(cic, 6.6, y)).toBeUndefined();
     for (const { front, door } of pods) {
       expect(floor(gunneryAndGnc, front + 1, door)).toBeCloseTo(0, 1);
       expect(floor(intelligence, front + 1, door)).toBeUndefined();
     }
-    expect(floor(intelligence, 11.95, -5)).toBeCloseTo(0, 1);
+    expect(floor(intelligence, 8.9, -5)).toBeCloseTo(0, 1);
   });
 
-  it.each(decks)('connects the D$deck.number hall lobby to both peripheral lifts', ({ deck }) => {
+  it.each([-1, 1])('looks through the grating into the D17 receiving hatch on side %i', side => {
+    const floor = -3.5;
+    // Sight lines in ship coordinates from a standing eye, through each
+    // opening to the floor inside and from the landing to the lit lintel.
+    const hatch = new Vector3(-4.95, side * 1.42, floor + 1.1);
+    const bridge = new Vector3(-10, .1, 1.65);
+    const inside = cic.hit(bridge, hatch.clone().sub(bridge).normalize()).point;
+    expect(inside.z).toBeCloseTo(floor, 1);
+    expect(inside.x).toBeGreaterThan(-4.85);
+    const landing = new Vector3(-8, side * 2.4, 1.65);
+    const lintel = cic.hit(landing, hatch.setZ(floor + 2.25).sub(landing).normalize()).point;
+    expect(lintel.x).toBeCloseTo(-4.95, 1);
+    expect(lintel.z).toBeCloseTo(floor + 2.25, 1);
+  });
+
+  it('shows the D17 passage to lift B when looking back through the well', () => {
     for (const side of [-1, 1]) {
-      const person = walk(deck, [[3.85, side * 14]]);
-      const towardLift = new Vector3(0, side, 0);
-      const door = deck.hit(person.position, towardLift);
-      expect(door.point.y * side).toBeCloseTo(14.9, 1);
-      person.step(1, towardLift, burn);
-      expect(person.position.y * side).toBeCloseTo(14.54);
+      const landing = new Vector3(-7.8, side * 1.85, 1.65);
+      const direction = new Vector3(-12.53, -side * .8, -.66).sub(landing).normalize();
+      const passage = cic.hit(landing, direction).point;
+      // Beyond the edge of the well the ray should reach the near face
+      // of the relocated outer hatch, just to one side of its opening.
+      expect(Math.abs(passage.x + 15.175)).toBeLessThan(.28);
+      expect(Math.abs(passage.y)).toBeGreaterThan(1);
+      expect(passage.z).toBeGreaterThan(-2.5);
+      expect(passage.z).toBeLessThan(-1.5);
     }
   });
 
-  it.each(decks)('holds crew between the D$deck.number approach rails under thrust and in free fall', ({ deck, limit }) => {
-    for (const s of [-1, 1]) {
+  it.each(decks)('crosses the full D$deck.number hall between the two side lift landings', ({ deck }) => {
+    const y = deck.approach;
+    const spawn = commandEntryX(deck.number);
+    expect(spawn).toBeCloseTo(deck.number === 16 ? -19.17 : -23.32);
+    const route: [number, number][] = [];
+    if (deck.number === 16) route.push([spawn - commandOffset, 0], [8.3, 0], [8.3, 5.75], [37.85, 5.75], [37.85, 0]);
+    if (deck.number === 15) route.push([16.95, y], [16.95, 0], [31.15, 0], [31.15, y]);
+    if (deck.number === 14) route.push([8, y], [16.85, y], [26, y]);
+    route.push([exit, y]);
+    if (y) route.push([exit, 0]);
+    // Reverse the full crossing as well. Each leg tests actual handrail/eye
+    // sight lines before walking through the collision geometry.
+    const back: [number, number][] = [...route.slice(0, -1).reverse(), [entry, y]];
+    if (y) back.push([entry, 0]);
+    for (const side of [-1, 1]) {
+      const person = walk(deck, side === 1 ? route : [...route, ...back]);
+      const towardLift = new Vector3(side, 0, 0);
+      const door = deck.hit(person.position, towardLift);
+      expect(door.point.x * side).toBeCloseTo(liftDoor, 1);
+      person.step(1, towardLift, burn);
+      expect(person.position.x * side).toBeCloseTo(liftDoor - .25);
+    }
+  });
+
+  it.each(decks)('holds crew between the D$deck.number bridge rails under thrust and in free fall', ({ deck, limit }) => {
+    const bridges = [[5, deck.approach]];
+    if (deck.number === 15) bridges.push([28, 0], [32.5, deck.approach]);
+    if (deck.number === 14) bridges.push([28, deck.approach]);
+    for (const [x, y] of bridges) for (const s of [-1, 1]) {
       const direction = new Vector3(0, s, 0);
-      const rail = deck.hit(eye(9, deck.approach).setZ(1.035), direction);
+      const rail = deck.hit(eye(x, y).setZ(1.035), direction);
       expect(rail.distance).toBeCloseTo(limit + .25, 1);
       for (const field of [burn, coast]) {
-        const person = crewAt(deck, 9, deck.approach);
+        const person = crewAt(deck, x, y);
         person.step(2, direction, field);
-        expect(s * (person.position.y - deck.approach)).toBeCloseTo(limit);
+        expect(s * (person.position.y - y)).toBeCloseTo(limit);
       }
     }
   });
 
-  it.each(decks)('stops rising crew at the D$deck.number entrance lintel', ({ deck }) => {
-    const person = crewAt(deck, 6.34, deck.approach);
-    person.step(2, up, coast);
-    expect(person.position.z).toBeCloseTo(2.34 - .2);
-    expect(person.velocity.z).toBe(0);
+  it.each(decks)('stops rising crew at both D$deck.number pressure door lintels', ({ deck }) => {
+    for (const x of [hallStart, hallEnd]) {
+      const person = crewAt(deck, x, deck.approach);
+      person.step(2, up, coast);
+      expect(person.position.z).toBeCloseTo(2.34 - .2);
+      expect(person.velocity.z).toBe(0);
+    }
   });
 
   it.each([
     { deck: cic, name: 'CIC front', x: 11.9, y: 0 },
-    { deck: cic, name: 'CIC rear', x: 21.8, y: 0 },
-    ...pods.map(pod => ({ deck: gunneryAndGnc, name: pod.room, x: pod.front + .25, y: pod.door })),
+    { deck: cic, name: 'CIC vestibule', x: 9.55, y: 0 },
+    ...pods.map(pod => ({ deck: gunneryAndGnc, name: pod.room, x: pod.front + .02, y: pod.door })),
   ])('matches the visible $name hatch to its lintel and jambs', ({ deck, x, y }) => {
     const person = crewAt(deck, x, y);
     expect(deck.hit(person.position, up).point.z).toBeCloseTo(2.34);
@@ -302,9 +467,10 @@ describe('Hyperion command decks', () => {
 
   it.each([
     { deck: cic, x: 16.8, y: 0, overhead: 3.04 },
-    { deck: cic, x: 11.6, y: 5.75, overhead: 3 },
-    { deck: cic, x: 18.7, y: -5.75, overhead: 3 },
-    { deck: gunneryAndGnc, x: 11.6, y: -4, overhead: 3 },
+    { deck: cic, x: 16.95, y: 5.75, overhead: 3 },
+    { deck: cic, x: 19.35, y: -5.75, overhead: 3 },
+    { deck: cic, x: 24, y: -5.75, overhead: 3.34 },
+    { deck: gunneryAndGnc, x: 16.95, y: -8.4, overhead: 3 },
     { deck: intelligence, x: 9, y: -8.4, overhead: 2.78 },
   ])('stops rising crew below the D$deck.number overhead', ({ deck, x, y, overhead }) => {
     const person = crewAt(deck, x, y);
@@ -313,22 +479,34 @@ describe('Hyperion command decks', () => {
     expect(person.velocity.z).toBe(0);
   });
 
-  it('connects both CIC hatches along the central aisle and guards the rear landing', () => {
-    const person = walk(cic, [[22.75, 0]]);
-    person.step(1, new Vector3(1, 0, 0), burn);
-    expect(person.position.x).toBeCloseTo(eye(23.4, 0).x);
+  it('shows the broad B landing, narrow bridge, two crossings and side walks in the D16 plan', () => {
+    const surface = (x: number, y: number) => cic.plan(eye(x, y).setZ(12), down).point.z;
+    for (const x of [-4.9, -2.32, -1.4]) {
+      for (const y of [-2.6, 0, 2.6]) expect(surface(x, y)).toBeCloseTo(0, 1);
+      for (const y of [-3.1, 3.1]) expect(surface(x, y)).toBeLessThan(-.25);
+    }
+    for (const x of [-1, 2, 5]) {
+      expect(surface(x, 0)).toBeCloseTo(0, 1);
+      for (const y of [-3, 3]) expect(surface(x, y)).toBeLessThan(-.25);
+      for (const y of [-1.2, 1.2]) {
+        if (x === 5) expect(cic.plan(eye(x, y).setZ(12), down)).toBeUndefined(); // open sight well
+        else expect(surface(x, y)).toBeLessThan(-.25);
+      }
+    }
+    for (const x of [8.3, 37.85]) for (const y of [-3, 0, 3]) expect(surface(x, y)).toBeCloseTo(0, 1);
+    for (const x of [22.8, 25.7, 28.7, 31.85, 35.5]) {
+      for (const y of [-3, 0, 3]) expect(surface(x, y)).toBeLessThan(-.25);
+      for (const y of [-5.75, 5.75]) expect(surface(x, y)).toBeCloseTo(0, 1);
+    }
   });
 
   it('completes a full exterior circuit of the CIC from the lobby and back', () => {
-    walk(cic, [[10.7, 0], [10.7, 5.75], [22.75, 5.75], [22.75, -5.75],
-      [10.7, -5.75], [10.7, 0], [3.85, 0]]);
+    walk(cic, [[8.3, 0], [8.3, 5.75], [37.85, 5.75], [37.85, -5.75],
+      [8.3, -5.75], [8.3, 0], [entry, 0]]);
     for (const side of [-1, 1]) for (const field of [burn, coast]) {
       const person = crewAt(cic, 17, side * 5.75);
       person.step(2, new Vector3(0, side, 0), field);
       expect(person.position.y * side).toBeCloseTo(6.55);
-      const landing = crewAt(cic, 10.7, side * 3.5);
-      landing.step(2, new Vector3(-1, 0, 0), field);
-      expect(landing.position.x).toBeCloseTo(eye(9.85, 0).x);
     }
   });
 
@@ -368,18 +546,19 @@ describe('Hyperion command decks', () => {
 
   it.each(pods)('connects the D15 lobby to $room and back', ({ crossing, door, back }) => {
     const y = gunneryAndGnc.approach;
-    walk(gunneryAndGnc, [
-      [crossing, y], [crossing, door], [back - 1, door], [crossing, door], [crossing, y], [3.85, y],
-    ]);
+    const approach: [number, number][] = [[16.95, y]];
+    if (door < 0) approach.push([16.95, 0], [crossing, 0]);
+    approach.push([crossing, door]);
+    walk(gunneryAndGnc, [...approach, [back - 1, door], ...approach.slice().reverse(), [entry, y]]);
   });
 
   it.each(pods)('encloses and furnishes both sides of the $room aisle', ({ front, back, door }) => {
     const x = (front + back) / 2;
     const person = crewAt(gunneryAndGnc, x, door);
     const roof = gunneryAndGnc.hit(person.position, up);
-    expect(roof.point.z).toBeCloseTo(2.98);
+    expect(roof.point.z).toBeCloseTo(3.04);
     person.step(2, up, coast);
-    expect(person.position.z).toBeCloseTo(2.98 - .2);
+    expect(person.position.z).toBeCloseTo(3.04 - .2);
     const towardDisplay = new Vector3(1, 0, 0);
     const display = gunneryAndGnc.hit(eye(x, door), towardDisplay);
     expect(display.point.x).toBeCloseTo(eye(back - .36, door).x, 1);
@@ -398,13 +577,14 @@ describe('Hyperion command decks', () => {
     }
   });
 
-  it.each(pods)('guards both sides and ends of the $room crossing', ({ crossing }) => {
-    for (const s of [-1, 1]) for (const field of [burn, coast]) {
-      const person = crewAt(gunneryAndGnc, crossing, 0);
-      person.step(7, new Vector3(0, s, 0), field);
-      expect(s * person.position.y).toBeCloseTo(11.05);
+  it.each([16.95, 19.35, 31.15])('guards the sides and ends of the crossing at x=%s', crossing => {
+    const ends = crossing === 19.35 ? [-1] : [-1, 1];
+    for (const s of ends) for (const field of [burn, coast]) {
+      const person = crewAt(gunneryAndGnc, crossing, -1);
+      person.step(9, new Vector3(0, s, 0), field);
+      expect(s * person.position.y).toBeCloseTo(14.4);
       for (const t of [-1, 1]) {
-        const crossingCrew = crewAt(gunneryAndGnc, crossing, 10 * s);
+        const crossingCrew = crewAt(gunneryAndGnc, crossing, 13 * s);
         const start = crossingCrew.position.x;
         crossingCrew.step(2, new Vector3(t, 0, 0), field);
         expect(t * (crossingCrew.position.x - start)).toBeCloseTo(.6);
@@ -413,7 +593,7 @@ describe('Hyperion command decks', () => {
   });
 
   it('connects the D14 Intelligence balcony to the lobby and guards its open end', () => {
-    const person = walk(intelligence, [[11.95, -8.4], [11.95, -4]]);
+    const person = walk(intelligence, [[8.9, -8.4], [8.9, -4]]);
     const towardHall = new Vector3(0, 1, 0);
     expect(intelligence.hit(person.position, towardHall).distance).toBeGreaterThan(10);
     expect(intelligence.hit(person.position.clone().setZ(1.035), towardHall).distance).toBeCloseTo(.93, 1);

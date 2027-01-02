@@ -63,27 +63,29 @@ it('keeps the same thrust rating at every load unless the ship specifies a const
   expect(driveBank(arsia, origin, true, NaN)).toBeUndefined();
 });
 
-it('uses the actual shoulder positions, inward force, axial component, and off-centre roll', () => {
+it.each([[166, 1], [225, -1]])('reconstructs shoulder thrust and off-centre roll at COM z = %i m', (z, side) => {
   const mass = 10_000;
   const vehicle = { ...arsia, brakes: { ...arsia.brakes!, ratedMassKg: mass } };
   const { maxG, axialFraction, mountsM } = arsia.brakes!;
   const rated = mass * arsia.standardGravity * maxG / axialFraction;
   const thrust = .65 * rated;
-  const com = new Vector3(1, -2, 166);
+  const com = new Vector3(1, -2, z);
   const f = createDriveMixer(vehicle, com, thrust, true, mass)!;
   const { torque, lateral, fractions } = f.allocate(new Vector3(0, 1e9, 0));
   expect(torque.y).toBeCloseTo(f.capacity(yaw), 6);
   expect(torque.y).toBeGreaterThan(0);
   expect(torque.x).toBeCloseTo(0, 6);
   expect(Math.abs(torque.z)).toBeGreaterThan(0);
-  expect(lateral.x).toBeLessThan(0);
+  // Positive yaw switches shoulders as the COM passes the point where
+  // the 18° reaction lines cross the axis.
+  expect(Math.sign(lateral.x)).toBe(side);
   expect(Math.max(...fractions) * thrust).toBeCloseTo(rated / mountsM.length, 6);
 
   const force = new Vector3(), moment = new Vector3();
   for (const [i, [x, y, z]] of mountsM.entries()) {
-    expect(Math.hypot(x, y)).toBeCloseTo(44);
+    expect(Math.hypot(x, y)).toBeCloseTo(44.2);
     expect(z).toBe(283.25);
-    const component = -Math.tan(10 * Math.PI / 180);
+    const component = -Math.tan(18 * Math.PI / 180);
     const jet = new Vector3(Math.sign(x) * component, Math.sign(y) * component, -1).setLength(thrust * fractions[i]);
     force.add(jet);
     moment.add(new Vector3(x, y, z).sub(com).cross(jet));

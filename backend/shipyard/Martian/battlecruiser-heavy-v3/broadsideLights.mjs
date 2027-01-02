@@ -57,15 +57,15 @@ export function broadsideLights({box, lamp}) {
     }
 
     // Alternate long and short apertures on individual trunk service covers.
-    slit(14.569, 37.35, 354.3, [4.1, 1.56]);
-    slit(14.569, 37.35, 374.5, [3.4]);
-    slit(14.569, -36, 364.4, [4.6]);
-    slit(14.569, -36, 388.7, [1.52, 3.15]);
+    slit(14.569, 38.25, 354.3, [4.1, 1.56]);
+    slit(14.569, 38.25, 374.5, [3.4]);
+    slit(14.569, -38.25, 364.4, [4.6]);
+    slit(14.569, -38.25, 388.7, [1.52, 3.15]);
 
     // Waist armour between the recessed channels and the corner longerons.
-    slit(31.5, 13.48, 310, [2.2, 6.5]);
-    slit(31.5, 13.48, 334.8, [3.6]);
-    slit(31.5, -13.48, 322.25, [4.2, 1.6]);
+    slit(35, 13.48, 310, [2.2, 6.5]);
+    slit(35, 13.48, 334.8, [3.6]);
+    slit(35, -13.48, 322.25, [4.2, 1.6]);
 
     // The lateral sockets are behind the gun bearings. Put the smaller
     // work lights on the fixed 45° casemate cheeks, |x| + |y| = 51.75.

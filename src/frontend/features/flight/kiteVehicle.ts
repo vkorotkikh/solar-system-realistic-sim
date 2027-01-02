@@ -36,7 +36,7 @@ const [xx, yy, zz] = corvette.specificInertiaM2.map(moment => moment * corvette.
 
 export const kite: FlightVehicle = {
   id: 'kite', name: 'Kite', vehicleId: 'kite-corvette', tier: 'fiction', hasHangar: false,
-  lengthM: corvette.lengthM, nozzles: [[0, 0]], nozzleRadiusM: 5.2, nozzleStationM: mid - 31.39,
+  lengthM: corvette.lengthM, nozzles: [[0, 0]], nozzleRadiusM: 4.45, nozzleStationM: corvette.nozzleStationM,
   crew, quartersM, quartersSizeM,
   dryMassKg, dryComM: [0, 0, dryZ],
   dryInertiaKgM2: [[xx - y2 - z2, 0, 0], [0, yy - x2 - z2, 0], [0, 0, zz - x2 - y2]],

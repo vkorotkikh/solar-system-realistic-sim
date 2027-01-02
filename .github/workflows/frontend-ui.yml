@@ -145,27 +145,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The one-worker WebGL suite now reaches the 25-minute job limit.
-          # Split files across runners, keeping each runner's GPU tests serial.
-          # Two runners were no longer enough: the second took 22 min 42 s on
-          # main and ran out of time twice once the satellite test joined it.
-          # Nor were three: with the Starship tab tests the third took 23 min
-          # and ran out of time twice.
+          # The flight and shipyard suites exceeded 25 minutes together on
+          # one of five runners. Keep WebGL tests serial on each runner.
           - project: chromium
             browser: chromium
-            shard: '1/5'
+            shard: '1/7'
           - project: chromium
             browser: chromium
-            shard: '2/5'
+            shard: '2/7'
           - project: chromium
             browser: chromium
-            shard: '3/5'
+            shard: '3/7'
           - project: chromium
             browser: chromium
-            shard: '4/5'
+            shard: '4/7'
           - project: chromium
             browser: chromium
-            shard: '5/5'
+            shard: '5/7'
+          - project: chromium
+            browser: chromium
+            shard: '6/7'
+          - project: chromium
+            browser: chromium
+            shard: '7/7'
           - project: chromium-tab-zoom
             browser: chromium
           - project: firefox

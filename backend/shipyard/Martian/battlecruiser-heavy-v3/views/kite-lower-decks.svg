@@ -1,0 +1,646 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:xlink="http://www.w3.org/1999/xlink" width="2100" height="1470" viewBox="0 0 2100 1470" font-family="DejaVu Sans,Arial,sans-serif" stroke-linejoin="round" role="img" aria-labelledby="title desc">
+<title id="title">Kite lower decks · D04–10 · 67.5 m as built</title>
+<desc id="desc">Seven fitted plans at the same scale, looking down the thrust axis. The airlock side is up and starboard is right. A transverse aisle links each room to the fixed stairs. Deck elevations decrease by 3.25 m from D04 to D10.</desc>
+<!-- In each floor layer, one local unit equals one metre. The origin is the ship axis.
+     Floor elevations and tapered aisle edges follow flight.json and cutter.ts.
+     Fittings are plan symbols. Stacked cases and berths share one footprint. -->
+<defs>
+<pattern id="grid" patternUnits="userSpaceOnUse" width="1" height="1"><path d="M1 0H0V1" stroke="#dbe6e9" stroke-width=".04" fill="none"/></pattern>
+<pattern id="grate" patternUnits="userSpaceOnUse" width=".122" height=".122"><path d="M.122 0H0V.122" stroke="#89bdba" stroke-width=".021" fill="none"/></pattern>
+<g id="landing">
+<path d="M-1.6 -2.24V-3.82H1.6V-2.24" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-1.57 -2.24H1.57" fill="none" stroke="#f2f6f7" stroke-width="0.084"/>
+<rect x="-1.485" y="-3.65" width="0.57" height="1.32" rx="0.025" fill="url(#grate)" stroke="#57727d" stroke-width="0.02"/>
+<rect x="0.915" y="-3.65" width="0.57" height="1.32" rx="0.025" fill="url(#grate)" stroke="#57727d" stroke-width="0.02"/>
+</g>
+<g id="stairs">
+<path d="M-.72 -2.53H.8V-3.39H-.72Z" fill="#ffffff" stroke="#ac411e" stroke-width="0.04"/>
+<path d="M-0.59333 -2.53v-.86M-0.46667 -2.53v-.86M-0.34 -2.53v-.86M-0.21333 -2.53v-.86M-0.08667 -2.53v-.86M0.04 -2.53v-.86M0.16667 -2.53v-.86M0.29333 -2.53v-.86M0.42 -2.53v-.86M0.54667 -2.53v-.86M0.67333 -2.53v-.86" fill="none" stroke="#ac411e" stroke-width="0.027"/>
+<path d="M-.6 -2.96H.6M.34 -2.76L.61 -2.96 .34 -3.16" fill="none" stroke="#ffffff" stroke-width="0.166"/>
+<path d="M-.6 -2.96H.6M.34 -2.76L.61 -2.96 .34 -3.16" fill="none" stroke="#ac411e" stroke-width="0.078"/>
+</g>
+</defs>
+<rect x="0" y="0" width="2100" height="1470" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
+<rect x="0" y="0" width="2100" height="146" rx="0" fill="#0e3041" stroke="none" stroke-width="0"/>
+<text x="51" y="49" font-size="21" fill="#95e5d1" font-weight="700" text-anchor="start">K I T E    /    S P A C E C R A F T    P L A N      •      R 2</text>
+<text x="48" y="111" font-size="48" fill="#ffffff" font-weight="700" text-anchor="start">Lower decks · D04–10</text>
+<text x="2048" y="58" font-size="28" fill="#ffffff" font-weight="700" text-anchor="end">67.5 m overall   /   Fitted layout</text>
+<text x="2048" y="106" font-size="23" fill="#bdd6de" font-weight="500" text-anchor="end">+Y toward airlock  ↑     +X starboard  →     Units in metres</text>
+<path d="M1050 173V1443M48 477H2052M48 808H2052M48 1139H2052" fill="none" stroke="#c9d9e0" stroke-width="2"/>
+<g id="Floor-D04" inkscape:groupmode="layer" inkscape:label="Floor D04" transform="translate(706 271) scale(47 -47)">
+<g id="D04-structure" inkscape:groupmode="layer" inkscape:label="D04 structure">
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<rect x="-0.85" y="-3.56" width="1.65" height="1.2" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.045"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96M1.12 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D04-fittings" inkscape:groupmode="layer" inkscape:label="D04 fittings">
+<rect x="-5.025" y="1.3325" width="3.65" height="0.445" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.935" y="1.445" width="1.11" height="0.35" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.535" y="1.373" width="0.31" height="0.054" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.755" y="1.445" width="1.11" height="0.35" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.355" y="1.373" width="0.31" height="0.054" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.575" y="1.445" width="1.11" height="0.35" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.175" y="1.373" width="0.31" height="0.054" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.18" y="1.625" width="1.74" height="0.21" rx="0.025" fill="#143849" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M-3.1 1.68H-2.65L-2.55 1.775 -2.43 1.65 -2.25 1.73H-1.55" fill="none" stroke="#d3eee6" stroke-width="0.03"/>
+<rect x="-3.83" y="0.1" width="2.22" height="0.8" rx="0.08" fill="#d3eee6" stroke="#007565" stroke-width="0.041"/>
+<rect x="-3.7215" y="0.225" width="0.339" height="0.55" rx="0.08" fill="#ffffff" stroke="#007565" stroke-width="0.027"/>
+<path d="M-2.93 .1V.9" fill="none" stroke="#007565" stroke-width="0.03"/>
+<rect x="-2.6645" y="0.127" width="0.089" height="0.746" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.016"/>
+<rect x="-2.6725" y="0.448" width="0.105" height="0.104" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.022"/>
+<rect x="-1.9845" y="0.127" width="0.089" height="0.746" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.016"/>
+<rect x="-1.9925" y="0.448" width="0.105" height="0.104" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.022"/>
+<rect x="-3.13" y="0.0415" width="0.86" height="0.071" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.5315" y="0.489" width="0.151" height="0.596" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.696" y="0.106" width="0.288" height="0.324" rx="0.064" fill="#d3eee6" stroke="#007565" stroke-width="0.033"/>
+<rect x="-3.13" y="0.8875" width="0.86" height="0.071" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.3175" y="0.489" width="0.151" height="0.596" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.016" y="0.106" width="0.288" height="0.324" rx="0.064" fill="#d3eee6" stroke="#007565" stroke-width="0.033"/>
+<rect x="1.3585" y="1.725" width="1.283" height="0.19" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.67" y="0.5285" width="0.66" height="0.563" rx="0.079" fill="#d3eee6" stroke="#007565" stroke-width="0.036"/>
+<rect x="1.6275" y="1.014" width="0.745" height="0.388" rx="0.093" fill="#d3eee6" stroke="#007565" stroke-width="0.036"/>
+<rect x="1.7795" y="1.099" width="0.441" height="0.226" rx="0.09" fill="#ffffff" stroke="#007565" stroke-width="0.028"/>
+<rect x="1.6685" y="0.026" width="0.663" height="0.256" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M1.67 .868H2.33" fill="none" stroke="#2b5268" stroke-width="0.074"/>
+<rect x="1.943" y="0.8115" width="0.114" height="0.113" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.02"/>
+<rect x="2.79" y="0.648" width="2.38" height="1.12" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.85" y="1.294" width="1.1" height="0.492" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.01" y="1.294" width="1.1" height="0.492" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.6835" y="0.846" width="0.653" height="0.21" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.465" y="0.6805" width="0.56" height="0.383" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="4.74" cy="0.888" r="0.127" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="4.645" cy="0.831" r="0.048" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="4.645" cy="0.945" r="0.048" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="3.192" cy="1.085" r="0.065" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="3.375" cy="1.085" r="0.065" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="3.558" cy="1.085" r="0.065" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+</g>
+</g>
+<g id="D04-key" inkscape:groupmode="layer" inkscape:label="D04 key">
+<text x="48" y="210" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D04</text>
+<text x="153" y="209" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  +5.75</text>
+<text x="48" y="257" font-size="30" fill="#0e3041" font-weight="700" text-anchor="start">Medbay and lab</text>
+<circle cx="63" cy="320" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="326.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="94" y="328" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Treatment couch</text>
+<circle cx="578.16" cy="286.51" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="578.16" y="293.01" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="63" cy="366" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="372.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="94" y="374" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Exam chair</text>
+<circle cx="800" cy="287.92" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="800" y="294.42" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="63" cy="412" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="418.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="94" y="420" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Lab bench and microscope</text>
+<circle cx="893.06" cy="260.66" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="893.06" y="267.16" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Floor-D05" inkscape:groupmode="layer" inkscape:label="Floor D05" transform="translate(1746 271) scale(47 -47)">
+<g id="D05-structure" inkscape:groupmode="layer" inkscape:label="D05 structure">
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<rect x="-0.85" y="-3.56" width="1.65" height="1.2" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.045"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96M1.12 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D05-fittings" inkscape:groupmode="layer" inkscape:label="D05 fittings">
+<rect x="-4.6785" y="1.333" width="0.821" height="0.458" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-4.268" cy="0.37" r="0.206" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-3.8465" y="1.333" width="0.821" height="0.458" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-3.436" cy="0.37" r="0.206" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-3.0145" y="1.333" width="0.821" height="0.458" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-2.604" cy="0.37" r="0.206" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-2.1825" y="1.333" width="0.821" height="0.458" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-1.772" cy="0.37" r="0.206" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-4.52 .597H-1.52L-1.3 .792V1.176L-1.52 1.371H-4.52L-4.74 1.176V.792Z" fill="#d3eee6" stroke="#007565" stroke-width="0.04"/>
+<rect x="-3.626" y="0.6645" width="0.38" height="0.263" rx="0.025" fill="#ffffff" stroke="#007565" stroke-width="0.019"/>
+<circle cx="-3.739" cy="0.796" r="0.073" fill="#ffffff" stroke="#007565" stroke-width="0.02"/>
+<rect x="-5.053" y="1.5955" width="0.18" height="0.263" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.794" y="1.0405" width="0.38" height="0.263" rx="0.025" fill="#ffffff" stroke="#007565" stroke-width="0.019"/>
+<circle cx="-2.301" cy="1.172" r="0.073" fill="#ffffff" stroke="#007565" stroke-width="0.02"/>
+<rect x="-1.167" y="1.5955" width="0.18" height="0.263" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.659" y="1.669" width="0.782" height="0.158" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.827" y="1.669" width="0.782" height="0.158" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.995" y="1.669" width="0.782" height="0.158" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.163" y="1.669" width="0.782" height="0.158" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.85" y="1.838" width="4.29" height="0.064" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.85" y="0.992" width="3.53" height="0.846" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.982" y="1.185" width="0.536" height="0.56" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="1.25" cy="1.343" r="0.13" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="1.673" y="1.067" width="0.974" height="0.632" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="1.938" cy="1.397" r="0.187" fill="#c9d9e0" stroke="#ffffff" stroke-width="0.035"/>
+<circle cx="2.393" cy="1.397" r="0.187" fill="#c9d9e0" stroke="#ffffff" stroke-width="0.035"/>
+<circle cx="1.938" cy="1.397" r="0.046" fill="#2b5268" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="2.7455" y="1.085" width="0.789" height="0.46" rx="0.04" fill="#ffffff" stroke="#57727d" stroke-width="0.022"/>
+<rect x="3.71" y="1.09" width="0.6" height="0.47" rx="0.05" fill="#9ebdce" stroke="#2b5268" stroke-width="0.034"/>
+<path d="M4.01 1.325L4.198 1.625" fill="none" stroke="#2b5268" stroke-width="0.057"/>
+<circle cx="4.01" cy="1.325" r="0.058" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="4.3935" y="1.008" width="0.733" height="0.89" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.3935" y="0.9975" width="0.733" height="0.115" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.4805" y="0.916" width="0.099" height="0.11" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+</g>
+</g>
+<g id="D05-key" inkscape:groupmode="layer" inkscape:label="D05 key">
+<text x="1088" y="210" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D05</text>
+<text x="1193" y="209" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  +2.50</text>
+<text x="1088" y="257" font-size="30" fill="#0e3041" font-weight="700" text-anchor="start">Galley and mess</text>
+<circle cx="1103" cy="320" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="326.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="1134" y="328" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Table for eight</text>
+<circle cx="1604.06" cy="276.64" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1604.06" y="283.14" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="1103" cy="366" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="372.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="1134" y="374" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Brewer and cooker</text>
+<circle cx="1847.52" cy="244.68" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1847.52" y="251.18" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="1103" cy="412" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="418.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="1134" y="420" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Prep, sink and fridge</text>
+<circle cx="1934.47" cy="244.68" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1934.47" y="251.18" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Floor-D06" inkscape:groupmode="layer" inkscape:label="Floor D06" transform="translate(706 602) scale(47 -47)">
+<g id="D06-structure" inkscape:groupmode="layer" inkscape:label="D06 structure">
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<rect x="-0.85" y="-3.56" width="1.65" height="1.2" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.045"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96M1.12 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D06-fittings" inkscape:groupmode="layer" inkscape:label="D06 fittings">
+<rect x="-4.875" y="0.6045" width="2.37" height="1.239" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.79" y="0.74" width="2.2" height="1.02" rx="0.1" fill="#d3eee6" stroke="#007565" stroke-width="0.035"/>
+<rect x="-5.108" y="0.527" width="0.216" height="1.362" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.728" y="0.932" width="0.476" height="0.636" rx="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.026"/>
+<rect x="-3.096" y="0.72" width="0.092" height="1.06" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="-3.116" y="0.6655" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.106" y="0.72" width="0.092" height="1.06" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="-4.126" y="0.6655" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.947" y="0.416" width="2.514" height="0.128" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M-2.54 0.447 -2.56917 0.543 -2.59833 0.447 -2.6275 0.543 -2.65667 0.447 -2.68583 0.543 -2.715 0.447 -2.74417 0.543 -2.77333 0.447 -2.8025 0.543 -2.83167 0.447 -2.86083 0.543 -2.89 0.447" fill="none" stroke="#ac411e" stroke-width="0.048"/>
+<path d="M-3.083 .835h.946v1.105h-.946Z" fill="none" stroke="#57727d" stroke-width="0.025" stroke-dasharray=".09 .06"/>
+<path d="M-4.063 .835h.946v1.105h-.946Z" fill="none" stroke="#57727d" stroke-width="0.025" stroke-dasharray=".09 .06"/>
+<path d="M-5.043 .835h.946v1.105h-.946Z" fill="none" stroke="#57727d" stroke-width="0.025" stroke-dasharray=".09 .06"/>
+<rect x="-1.95" y="1.152" width="1.12" height="0.676" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.659" y="1.222" width="0.538" height="0.338" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.6225" y="1.26" width="0.465" height="0.262" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.012"/>
+<rect x="-1.945" y="1.702" width="1.11" height="0.12" rx="0.025" fill="#143849" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-1.771" cy="1.421" r="0.09" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="2.505" y="0.6045" width="2.37" height="1.239" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.59" y="0.74" width="2.2" height="1.02" rx="0.1" fill="#d3eee6" stroke="#007565" stroke-width="0.035"/>
+<rect x="4.892" y="0.527" width="0.216" height="1.362" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.252" y="0.932" width="0.476" height="0.636" rx="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.026"/>
+<rect x="3.004" y="0.72" width="0.092" height="1.06" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="2.984" y="0.6655" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.014" y="0.72" width="0.092" height="1.06" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="3.994" y="0.6655" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.433" y="0.416" width="2.514" height="0.128" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M2.54 0.447 2.60333 0.543 2.66667 0.447 2.73 0.543 2.79333 0.447 2.85667 0.543 2.92 0.447 2.98333 0.543 3.04667 0.447 3.11 0.543 3.17333 0.447 3.23667 0.543 3.3 0.447" fill="none" stroke="#ac411e" stroke-width="0.048"/>
+<path d="M2.137 .835h.946v1.105h-.946Z" fill="none" stroke="#57727d" stroke-width="0.025" stroke-dasharray=".09 .06"/>
+<path d="M3.117 .835h.946v1.105h-.946Z" fill="none" stroke="#57727d" stroke-width="0.025" stroke-dasharray=".09 .06"/>
+<path d="M4.097 .835h.946v1.105h-.946Z" fill="none" stroke="#57727d" stroke-width="0.025" stroke-dasharray=".09 .06"/>
+<rect x="0.83" y="1.152" width="1.12" height="0.676" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.121" y="1.222" width="0.538" height="0.338" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.1575" y="1.26" width="0.465" height="0.262" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.012"/>
+<rect x="0.835" y="1.702" width="1.11" height="0.12" rx="0.025" fill="#143849" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="1.771" cy="1.421" r="0.09" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+</g>
+</g>
+<g id="D06-key" inkscape:groupmode="layer" inkscape:label="D06 key">
+<text x="48" y="541" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D06</text>
+<text x="153" y="540" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  −0.75</text>
+<text x="48" y="588" font-size="30" fill="#0e3041" font-weight="700" text-anchor="start">Officer quarters</text>
+<circle cx="63" cy="651" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="657.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="94" y="659" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Two single berths</text>
+<circle cx="532.57" cy="601.53" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="532.57" y="608.03" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="63" cy="697" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="703.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="94" y="705" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Fold-down desks</text>
+<circle cx="640.67" cy="566.75" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="640.67" y="573.25" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="63" cy="743" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="749.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="94" y="751" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Overhead lockers</text>
+<circle cx="879.43" cy="601.53" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="879.43" y="608.03" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Floor-D07" inkscape:groupmode="layer" inkscape:label="Floor D07" transform="translate(1746 602) scale(47 -47)">
+<g id="D07-structure" inkscape:groupmode="layer" inkscape:label="D07 structure">
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L5.25 -2.24H-5.25L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-5.25" y="-1.995" width="10.5" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<rect x="-0.85" y="-3.56" width="1.65" height="1.2" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.045"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96M1.12 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D07-fittings" inkscape:groupmode="layer" inkscape:label="D07 fittings">
+<rect x="-4.875" y="0.6045" width="2.37" height="1.239" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.79" y="0.8" width="2.2" height="0.9" rx="0.1" fill="#d3eee6" stroke="#007565" stroke-width="0.035"/>
+<rect x="-5.108" y="0.527" width="0.216" height="1.362" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.728" y="0.932" width="0.476" height="0.636" rx="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.026"/>
+<rect x="-3.096" y="0.78" width="0.092" height="0.94" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="-3.116" y="0.7305" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.106" y="0.78" width="0.092" height="0.94" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="-4.126" y="0.7305" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.947" y="0.416" width="2.514" height="0.128" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M-2.54 0.447 -2.61375 0.543 -2.6875 0.447 -2.76125 0.543 -2.835 0.447 -2.90875 0.543 -2.9825 0.447 -3.05625 0.543 -3.13 0.447 -3.20375 0.543 -3.2775 0.447 -3.35125 0.543 -3.425 0.447" fill="none" stroke="#007565" stroke-width="0.048"/>
+<rect x="-1.611" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="-1.831" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="-2.051" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="-2.271" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="-2.491" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="2.505" y="0.6045" width="2.37" height="1.239" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.59" y="0.8" width="2.2" height="0.9" rx="0.1" fill="#d3eee6" stroke="#007565" stroke-width="0.035"/>
+<rect x="4.892" y="0.527" width="0.216" height="1.362" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.252" y="0.932" width="0.476" height="0.636" rx="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.026"/>
+<rect x="3.004" y="0.78" width="0.092" height="0.94" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="2.984" y="0.7305" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.014" y="0.78" width="0.092" height="0.94" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.017"/>
+<rect x="3.994" y="0.7305" width="0.132" height="0.055" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.433" y="0.416" width="2.514" height="0.128" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M2.54 0.447 2.56692 0.543 2.59383 0.447 2.62075 0.543 2.64767 0.447 2.67458 0.543 2.7015 0.447 2.72842 0.543 2.75533 0.447 2.78225 0.543 2.80917 0.447 2.83608 0.543 2.863 0.447" fill="none" stroke="#007565" stroke-width="0.048"/>
+<rect x="1.391" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="1.611" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="1.831" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="2.051" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="2.271" y="1.178" width="0.22" height="0.722" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="-1.289" y="1.227" width="2.578" height="0.654" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.259" y="1.251" width="0.61" height="0.61" rx="0.088" fill="#9ebdce" stroke="#2b5268" stroke-width="0.031"/>
+<rect x="-1.259" y="1.763" width="0.61" height="0.11" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.623" y="1.251" width="0.61" height="0.61" rx="0.088" fill="#9ebdce" stroke="#2b5268" stroke-width="0.031"/>
+<rect x="-0.623" y="1.763" width="0.61" height="0.11" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.013" y="1.251" width="0.61" height="0.61" rx="0.088" fill="#9ebdce" stroke="#2b5268" stroke-width="0.031"/>
+<rect x="0.013" y="1.763" width="0.61" height="0.11" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.649" y="1.251" width="0.61" height="0.61" rx="0.088" fill="#9ebdce" stroke="#2b5268" stroke-width="0.031"/>
+<rect x="0.649" y="1.763" width="0.61" height="0.11" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.381" y="1.7675" width="0.88" height="0.045" rx="0.025" fill="#ac411e" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="1.501" y="1.7675" width="0.88" height="0.045" rx="0.025" fill="#ac411e" stroke="#ac411e" stroke-width="0.033"/>
+</g>
+</g>
+<g id="D07-key" inkscape:groupmode="layer" inkscape:label="D07 key">
+<text x="1088" y="541" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D07</text>
+<text x="1193" y="540" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  −4.00</text>
+<text x="1088" y="588" font-size="30" fill="#0e3041" font-weight="700" text-anchor="start">Crew bunks</text>
+<circle cx="1103" cy="651" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="657.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="1134" y="659" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Four berths in two stacks</text>
+<circle cx="1572.57" cy="601.53" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1572.57" y="608.03" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="1103" cy="697" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="703.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="1134" y="705" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Storage steps</text>
+<circle cx="1653.88" cy="566.28" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1653.88" y="572.78" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="1103" cy="743" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="749.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="1134" y="751" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Four-seat bench</text>
+<circle cx="1746" cy="565.81" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1746" y="572.31" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Floor-D08" inkscape:groupmode="layer" inkscape:label="Floor D08" transform="translate(706 933) scale(47 -47)">
+<g id="D08-structure" inkscape:groupmode="layer" inkscape:label="D08 structure">
+<path d="M-5.32 2.17H5.32V-1.02L4.77731 -2.24H-4.77731L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L4.77731 -2.24H-4.77731L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-4.77731" y="-1.995" width="9.55462" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-4.77731" y="-1.995" width="9.55462" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<rect x="-0.85" y="-3.56" width="1.65" height="1.2" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.045"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96M1.12 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D08-fittings" inkscape:groupmode="layer" inkscape:label="D08 fittings">
+<rect x="-5.12" y="0.42" width="3.12" height="1.44" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2" y="0.42" width="3.12" height="1.44" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-4.66" cy="0.84" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.66" cy="0.84" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-4.66" cy="0.84" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.11" cy="0.84" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.11" cy="0.84" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-4.11" cy="0.84" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.56" cy="0.84" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.56" cy="0.84" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-3.56" cy="0.84" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.01" cy="0.84" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.01" cy="0.84" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-3.01" cy="0.84" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-2.46" cy="0.84" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-2.46" cy="0.84" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-2.46" cy="0.84" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.385" cy="1.39" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.385" cy="1.39" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-4.385" cy="1.39" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.835" cy="1.39" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.835" cy="1.39" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-3.835" cy="1.39" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.285" cy="1.39" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.285" cy="1.39" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-3.285" cy="1.39" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-2.735" cy="1.39" r="0.23" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-2.735" cy="1.39" r="0.158" fill="#ffffff" stroke="#2b5268" stroke-width="0.021"/>
+<circle cx="-2.735" cy="1.39" r="0.059" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.005" y="0.509" width="2.89" height="0.084" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.865" y="1.791" width="1.38" height="0.142" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.4" y="0.765" width="2.4" height="1.09" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.2" y="0.9" width="2" height="0.9" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.034" y="0.8825" width="0.112" height="0.935" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.454" y="0.8825" width="0.112" height="0.935" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.335" y="0.7205" width="2.27" height="0.119" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.658" y="0.709" width="0.284" height="0.092" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.19" y="0.52" width="0.88" height="1.29" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.3195" y="0.619" width="0.621" height="1.092" rx="0.025" fill="#c9d9e0" stroke="#57727d" stroke-width="0.023"/>
+<rect x="2.4675" y="0.42" width="0.325" height="0.122" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.1975" y="0.4395" width="0.099" height="0.145" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.9635" y="0.4395" width="0.099" height="0.145" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.12" y="0.52" width="0.88" height="1.29" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.2495" y="0.619" width="0.621" height="1.092" rx="0.025" fill="#c9d9e0" stroke="#57727d" stroke-width="0.023"/>
+<rect x="3.3975" y="0.42" width="0.325" height="0.122" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.1275" y="0.4395" width="0.099" height="0.145" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.8935" y="0.4395" width="0.099" height="0.145" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.05" y="0.52" width="0.88" height="1.29" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.1795" y="0.619" width="0.621" height="1.092" rx="0.025" fill="#c9d9e0" stroke="#57727d" stroke-width="0.023"/>
+<rect x="4.3275" y="0.42" width="0.325" height="0.122" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.0575" y="0.4395" width="0.099" height="0.145" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.8235" y="0.4395" width="0.099" height="0.145" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+</g>
+</g>
+<g id="D08-key" inkscape:groupmode="layer" inkscape:label="D08 key">
+<text x="48" y="872" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D08</text>
+<text x="153" y="871" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  −7.25</text>
+<text x="48" y="919" font-size="26" fill="#0e3041" font-weight="700" text-anchor="start">Magazine and equipment</text>
+<circle cx="63" cy="982" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="988.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="94" y="990" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Heavy stores</text>
+<circle cx="538.68" cy="933.94" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="538.68" y="940.44" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="63" cy="1028" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="1034.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="94" y="1036" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Two reserve drums</text>
+<circle cx="743.6" cy="917.02" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="743.6" y="923.52" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="63" cy="1074" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="1080.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="94" y="1082" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Six PDC feed cassettes</text>
+<circle cx="873.32" cy="933.94" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="873.32" y="940.44" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Floor-D09" inkscape:groupmode="layer" inkscape:label="Floor D09" transform="translate(1746 933) scale(47 -47)">
+<g id="D09-structure" inkscape:groupmode="layer" inkscape:label="D09 structure">
+<path d="M-5.32 2.17H5.32V-1.02L4.7679 -2.24H-4.7679L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L4.7679 -2.24H-4.7679L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-4.7679" y="-1.995" width="9.5358" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-4.7679" y="-1.995" width="9.5358" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<rect x="-0.85" y="-3.56" width="1.65" height="1.2" rx="0.025" fill="#ffd7bb" stroke="#ac411e" stroke-width="0.045"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96M1.12 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D09-fittings" inkscape:groupmode="layer" inkscape:label="D09 fittings">
+<rect x="-5.1" y="0.43" width="3.08" height="1.5" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.866" y="0.659" width="1.022" height="0.99" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.894" y="0.5745" width="1.078" height="0.181" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.821" y="0.52" width="0.932" height="0.082" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.534" y="0.3945" width="0.358" height="0.123" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.8575" y="1.05" width="1.005" height="0.62" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-4.7315" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-4.5915" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-4.4515" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-4.3115" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-4.1715" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-4.0315" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<circle cx="-4.81" cy="0.985" r="0.102" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-3.9" cy="0.985" r="0.102" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-1.844" y="1.648" width="0.798" height="0.334" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.791" y="1.6235" width="0.692" height="0.063" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.276" y="0.659" width="1.022" height="0.99" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.304" y="0.5745" width="1.078" height="0.181" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.231" y="0.52" width="0.932" height="0.082" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.944" y="0.3945" width="0.358" height="0.123" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.2675" y="1.05" width="1.005" height="0.62" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.1415" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-3.0015" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-2.8615" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-2.7215" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-2.5815" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<rect x="-2.4415" y="1.095" width="0.053" height="0.53" rx="0.025" fill="#9ebdce" stroke="#57727d" stroke-width="0.015"/>
+<circle cx="-3.22" cy="0.985" r="0.102" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-2.31" cy="0.985" r="0.102" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="1.046" y="1.648" width="0.798" height="0.334" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.099" y="1.6235" width="0.692" height="0.063" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.0485" y="1.5975" width="2.097" height="0.391" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.9765" y="1.571" width="1.953" height="0.048" rx="0.025" fill="#143849" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.99" y="0.42" width="3.12" height="1.36" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.04" y="1.6355" width="3.02" height="0.249" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.165" y="0.46" width="0.67" height="1.04" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.239" y="0.558" width="0.522" height="0.784" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="2.5" cy="1.26" r="0.094" fill="#2b5268" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="2.3525" y="0.587" width="0.045" height="0.34" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.6025" y="0.587" width="0.045" height="0.34" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.005" y="0.54" width="0.75" height="0.5" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.0475" y="0.56" width="0.185" height="0.46" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.5275" y="0.56" width="0.185" height="0.46" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="3.38" cy="0.79" r="0.132" fill="#2b5268" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="3.9585" y="0.5435" width="0.643" height="0.519" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.097" y="0.6295" width="0.038" height="0.351" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.202" y="0.6295" width="0.038" height="0.351" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.307" y="0.6295" width="0.038" height="0.351" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.412" y="0.6295" width="0.038" height="0.351" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+</g>
+</g>
+<g id="D09-key" inkscape:groupmode="layer" inkscape:label="D09 key">
+<text x="1088" y="872" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D09</text>
+<text x="1193" y="871" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  −10.50</text>
+<text x="1088" y="919" font-size="30" fill="#0e3041" font-weight="700" text-anchor="start">Engineering and shop</text>
+<circle cx="1103" cy="982" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="988.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="1134" y="990" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Coolant pumps</text>
+<circle cx="1578.68" cy="932.53" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1578.68" y="939.03" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="1103" cy="1028" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="1034.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="1134" y="1036" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Drive diagnostics</text>
+<circle cx="1746" cy="876.13" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1746" y="882.63" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="1103" cy="1074" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1103" y="1080.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="1134" y="1082" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Drill and workbench</text>
+<circle cx="1912.85" cy="933.94" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="1912.85" y="940.44" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Floor-D10" inkscape:groupmode="layer" inkscape:label="Floor D10" transform="translate(706 1264) scale(47 -47)">
+<g id="D10-structure" inkscape:groupmode="layer" inkscape:label="D10 structure">
+<path d="M-5.32 2.17H5.32V-1.02L4.7679 -2.24H-4.7679L-5.32 -1.02Z" fill="#f2f6f7" stroke="#2b5268" stroke-width="0.06"/>
+<path d="M-5.32 2.17H5.32V-1.02L4.7679 -2.24H-4.7679L-5.32 -1.02Z" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="-5.32" y="1.99" width="10.64" height="0.18" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-5.39" y="-1.02" width="0.14" height="3.01" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="0.815" width="0.14" height="1.175" rx="0" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="5.25" y="-1.02" width="0.14" height="0.204" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M5.24 .815H6.85V.94H5.24ZM5.24 -.815H6.85V-.94H5.24Z" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.04"/>
+<rect x="6.502" y="-0.813" width="0.056" height="1.626" rx="0.025" fill="#ac411e" stroke="#ac411e" stroke-width="0.033"/>
+<rect x="5.28" y="-0.84" width="0.12" height="0.055" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="5.28" y="0.785" width="0.12" height="0.055" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M-5.18 -.45H5.18" fill="none" stroke="#a0b7c0" stroke-width="0.025"/>
+<rect x="-4.7679" y="-1.995" width="9.5358" height="0.71" rx="0" fill="#d3eee6" stroke="#007565" stroke-width="0.022"/>
+<rect x="-4.7679" y="-1.995" width="9.5358" height="0.71" rx="0" fill="url(#grate)" stroke="none" stroke-width="0"/>
+<use x="0" y="0" xlink:href="#landing"/>
+<use x="0" y="0" xlink:href="#stairs"/>
+<path d="M-3.72 -1.4H3.72M-1.16 -1.4V-2.96" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+<circle cx="0" cy="-1.4" r="0.105" fill="#ffffff" stroke="#007565" stroke-width="0.059"/>
+</g>
+<g id="D10-fittings" inkscape:groupmode="layer" inkscape:label="D10 fittings">
+<rect x="-5.125" y="0.335" width="3.13" height="1.57" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.995" y="1.115" width="3.13" height="0.79" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-4.33" cy="1.08" r="0.637" fill="#9ebdce" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-3.505" y="0.37" width="1.35" height="0.72" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.0295" y="0.352" width="0.399" height="0.092" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.505" y="1.15" width="1.35" height="0.72" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.0295" y="1.132" width="0.399" height="0.092" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.155" y="1.15" width="1.35" height="0.72" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.6305" y="1.132" width="0.399" height="0.092" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.655" y="1.15" width="1.35" height="0.72" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.1305" y="1.132" width="0.399" height="0.092" rx="0.025" fill="#ffffff" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-4.33" cy="1.08" r="0.35" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.33" cy="1.08" r="0.18" fill="#ffffff" stroke="#2b5268" stroke-width="0.035"/>
+<circle cx="-4.998" cy="1.08" r="0.064" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-4.9915" y="0.154" width="0.203" height="0.16" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.4205" y="0.37" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.4205" y="1.15" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2.2395" y="1.15" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.7395" y="1.15" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.11" y="0.235" width="0.11" height="0.14" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.655" y="0.235" width="0.11" height="0.14" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-5.12" y="0.235" width="0.11" height="0.14" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.93" y="-0.342" width="4.19" height="0.116" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.65" y="-0.772" width="2.72" height="0.116" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<circle cx="-3.662" cy="1.08" r="0.064" fill="#143849" stroke="#2b5268" stroke-width="0.035"/>
+<rect x="-3.8715" y="0.154" width="0.203" height="0.16" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.3445" y="0.37" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-2.3445" y="1.15" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.3155" y="1.15" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="4.8155" y="1.15" width="0.105" height="0.72" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="2" y="1.015" width="0.11" height="0.14" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="3.545" y="1.015" width="0.11" height="0.14" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="5.01" y="1.015" width="0.11" height="0.14" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="0.93" y="0.226" width="4.19" height="0.116" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-3.65" y="-0.204" width="2.72" height="0.116" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-1.909" y="1.764" width="1.038" height="0.142" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.838" y="1.8155" width="1.676" height="0.151" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="1.1135" y="1.715" width="0.547" height="0.19" rx="0.025" fill="#2b5268" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.93" y="-0.89" width="1.86" height="1.35" rx="0.025" fill="#c9d9e0" stroke="#2b5268" stroke-width="0.033"/>
+<rect x="-0.8745" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="-0.7085" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="-0.5425" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="-0.3765" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="-0.2105" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="-0.0445" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="0.1215" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="0.2875" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="0.4535" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="0.6195" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="0.7855" y="-0.835" width="0.089" height="1.24" rx="0.025" fill="#f2f6f7" stroke="#57727d" stroke-width="0.014"/>
+<rect x="1" y="-0.5785" width="0.68" height="0.437" rx="0.025" fill="#9ebdce" stroke="#2b5268" stroke-width="0.033"/>
+<path d="M-3.65 -.36H5.12" fill="none" stroke="#143849" stroke-width="0.05" stroke-dasharray=".12 .08"/>
+<path d="M4.42 -.154l.125 .154 -.125 .154" fill="none" stroke="#2b5268" stroke-width="0.05"/>
+<path d="M4.657 -.154l.125 .154 -.125 .154" fill="none" stroke="#2b5268" stroke-width="0.05"/>
+<path d="M4.894 -.154l.125 .154 -.125 .154" fill="none" stroke="#2b5268" stroke-width="0.05"/>
+<path d="M0 -1.4V.04" fill="none" stroke="#007565" stroke-width="0.059" stroke-dasharray=".18 .09"/>
+</g>
+</g>
+<g id="D10-key" inkscape:groupmode="layer" inkscape:label="D10 key">
+<text x="48" y="1203" font-size="30" fill="#007565" font-weight="700" text-anchor="start">D10</text>
+<text x="153" y="1202" font-size="23" fill="#57727d" font-weight="700" text-anchor="start">Z  −13.75</text>
+<text x="48" y="1250" font-size="30" fill="#0e3041" font-weight="700" text-anchor="start">Cargo hold</text>
+<circle cx="63" cy="1313" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="1319.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="94" y="1321" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Coolant receiver</text>
+<circle cx="502.49" cy="1282.565" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="502.49" y="1289.065" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="63" cy="1359" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="1365.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="94" y="1367" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Six full and four half cases</text>
+<circle cx="839.01" cy="1231.57" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="839.01" y="1238.07" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="63" cy="1405" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="63" y="1411.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="94" y="1413" font-size="23" fill="#143849" font-weight="500" text-anchor="start">Starboard cargo hatch</text>
+<circle cx="985.227" cy="1264" r="15" fill="#143849" stroke="#ffffff" stroke-width="2"/>
+<text x="985.227" y="1270.5" font-size="19" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+</g>
+<g id="Scale" inkscape:groupmode="layer" inkscape:label="Stair and scale key">
+<text x="1088" y="1201" font-size="32" fill="#0e3041" font-weight="700" text-anchor="start">Stairs and circulation</text>
+<path d="M1088 1245H1192" fill="none" stroke="#007565" stroke-width="4" stroke-dasharray="10 5"/>
+<circle cx="1140" cy="1245" r="6" fill="#ffffff" stroke="#007565" stroke-width="3"/>
+<text x="1214" y="1253" font-size="24" fill="#143849" font-weight="500" text-anchor="start">Cross the aisle to reach the next flight.</text>
+<path d="M1088 1293H1190M1174 1282L1190 1293 1174 1304" fill="none" stroke="#ac411e" stroke-width="5"/>
+<text x="1214" y="1301" font-size="24" fill="#143849" font-weight="500" text-anchor="start">Fixed stairs rise to starboard from D10 to D02.</text>
+<text x="1392" y="1374" font-size="22" fill="#57727d" font-weight="500" text-anchor="start">Floor spacing</text>
+<text x="1392" y="1414" font-size="22" fill="#57727d" font-weight="500" text-anchor="start">Stair run</text>
+<text x="1648" y="1374" font-size="23" fill="#143849" font-weight="700" text-anchor="end">3.25 m</text>
+<text x="1648" y="1414" font-size="23" fill="#143849" font-weight="700" text-anchor="end">1.52 m</text>
+<text x="1712" y="1374" font-size="22" fill="#57727d" font-weight="500" text-anchor="start">Cabin floor span</text>
+<text x="1712" y="1414" font-size="22" fill="#57727d" font-weight="500" text-anchor="start">Landing width</text>
+<text x="2045" y="1374" font-size="23" fill="#143849" font-weight="700" text-anchor="end">10.64 m</text>
+<text x="2045" y="1414" font-size="23" fill="#143849" font-weight="700" text-anchor="end">3.20 m</text>
+<rect x="1088" y="1363.5" width="47" height="15" rx="0" fill="#0e3041" stroke="#0e3041" stroke-width="2"/>
+<rect x="1135" y="1363.5" width="47" height="15" rx="0" fill="#ffffff" stroke="#0e3041" stroke-width="2"/>
+<rect x="1182" y="1363.5" width="47" height="15" rx="0" fill="#0e3041" stroke="#0e3041" stroke-width="2"/>
+<rect x="1229" y="1363.5" width="47" height="15" rx="0" fill="#ffffff" stroke="#0e3041" stroke-width="2"/>
+<rect x="1276" y="1363.5" width="47" height="15" rx="0" fill="#0e3041" stroke="#0e3041" stroke-width="2"/>
+<text x="1088" y="1412" font-size="21" fill="#0e3041" font-weight="600" text-anchor="middle">0</text>
+<text x="1135" y="1412" font-size="21" fill="#0e3041" font-weight="600" text-anchor="middle">1</text>
+<text x="1182" y="1412" font-size="21" fill="#0e3041" font-weight="600" text-anchor="middle">2</text>
+<text x="1323" y="1412" font-size="21" fill="#0e3041" font-weight="600" text-anchor="middle">5 m</text>
+</g>
+</svg>

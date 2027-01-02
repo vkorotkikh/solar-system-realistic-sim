@@ -49,7 +49,7 @@ async function profiles({ sources, selected, battlecruisers }) {
 
   // Look down from the port bow to separate the wings and keep the stepped
   // gun mounts above the silhouette. Frame each non-battlecruiser separately
-  // so the 65 m Kite stays legible even in the small Switch ship button.
+  // so Kite stays legible even in the small Switch ship button.
   const width = 480, height = 180, deg = Math.PI / 180;
   let sharedScale = Infinity;
   const models = Object.entries(ships).map(([name, ship]) => {

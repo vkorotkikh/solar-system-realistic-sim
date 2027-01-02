@@ -168,15 +168,16 @@ test('launch an independently piloted Kite from the fleet', async ({ page }) => 
   await expect(guide).toHaveCount(5);
   await search.fill('corvette');
   await expect(guide).toHaveAttribute('href', /#kite$/);
+  await expect(flight('launch-kite')).toContainText('67.5 m');
   await flight('launch-kite').click();
   await expect(flight('callsign')).toHaveText('KITE', { timeout: 40_000 });
   await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'kite');
-  await expect(flight('spec')).toContainText('6 crew');
+  await expect(flight('spec')).toHaveText(/^67\.5 m · .* · 6 crew$/);
   await expect(flight('section')).toHaveAttribute('href', /#kite$/);
   await checkInspector(page, 'section', '[data-view="kite"]');
   await expect(flight('max-burn')).toHaveText('10 g');
   await expect(flight('bay')).toBeHidden();
-  await expect(flight('board')).toBeHidden();
+  await expect(flight('board')).toHaveAccessibleName(/Board Kite/);
   await expect(flight('state')).toHaveText('Coasting');
   await fiveG.click();
   await expect(flight('live-g')).toHaveText('5.00 g');

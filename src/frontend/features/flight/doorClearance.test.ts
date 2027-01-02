@@ -37,8 +37,10 @@ function dockedBounds(kite: Object3D) {
   return { docked, radius };
 }
 
-function checkClear(model: Object3D, passage: Box3, phase: string) {
+function checkClear(model: Object3D, passage: Box3, phase: string, turnRadius = 0) {
   const face = new Triangle();
+  const corners = [face.a, face.b, face.c];
+  const bounds = new Box3();
   model.traverse(part => {
     if (!(part instanceof Mesh)) return;
     const { index, attributes: { position } } = part.geometry;
@@ -48,7 +50,16 @@ function checkClear(model: Object3D, passage: Box3, phase: string) {
       vertex(i, face.a);
       vertex(i + 1, face.b);
       vertex(i + 2, face.c);
-      if (passage.intersectsTriangle(face)) throw new Error(part.name + ' obstructs ' + phase);
+      if (!passage.intersectsTriangle(face)) continue;
+      if (turnRadius) {
+        // The retracted bridge sits in a corner of the box around the
+        // turn. Bound the whole triangle's distance from the pitch axis.
+        const { min, max } = bounds.setFromPoints(corners);
+        const y = Math.max(0, min.y - KITE.centreZ, KITE.centreZ - max.y);
+        const z = Math.max(0, min.z, -max.z);
+        if (Math.hypot(y, z) >= turnRadius) continue;
+      }
+      throw new Error(part.name + ' obstructs ' + phase);
     }
   });
 }
@@ -116,14 +127,17 @@ it('clears Kite’s full turn and bow-first departure through Hyperion’s expor
   arsia.updateMatrixWorld();
 
   const { docked, radius } = dockedBounds(kite);
-  expect(docked.max.y - docked.min.y).toBeCloseTo(65);
+  expect(docked.min.y).toBeCloseTo(-33.75);
+  expect(docked.max.y).toBeCloseTo(33.75);
+  expect(docked.max.y - docked.min.y).toBeCloseTo(KITE.lengthM);
   expect(docked.max.x - docked.min.x).toBeCloseTo(KITE.beamM);
   // Keep at least half a metre clear of even the retracted clamp jaws.
+  const clearance = .5;
   const turn = new Box3(
     new Vector3(docked.min.x, KITE.centreZ - radius, -radius),
     new Vector3(docked.max.x, KITE.centreZ + radius, radius),
   );
-  checkClear(arsia, turn.expandByScalar(.5), 'the turn');
+  checkClear(arsia, turn.expandByScalar(clearance), 'the turn', radius + clearance);
 
   // +X pitch takes the bow from +Y to +Z in glTF (+Z to -Y on the ship).
   bay.step(1000);
@@ -132,7 +146,7 @@ it('clears Kite’s full turn and bow-first departure through Hyperion’s expor
   kite.rotation.x = bay.pitch;
   kite.position.y = KITE.centreZ;
   const swept = new Box3().setFromObject(kite, true);
-  expect(swept.max.z - swept.min.z).toBeCloseTo(65);
+  expect(swept.max.z - swept.min.z).toBeCloseTo(KITE.lengthM);
   expect(halfWidth - swept.max.x).toBeCloseTo(7.025);
   expect(swept.min.y - closed.min.y).toBeGreaterThan(21);
   expect(closed.max.y - swept.max.y).toBeGreaterThan(21);
@@ -143,6 +157,9 @@ it('clears Kite’s full turn and bow-first departure through Hyperion’s expor
   // The entire stern must pass the outer frame before the doors can close.
   expect(bay.can('close', true)).toBe(true);
   expect(swept.min.z - bay.y).toBeGreaterThan(frame.max.z);
+  // The trailing half stays in the checked cylinder until it crosses
+  // Z = 0, since moving towards +Z only reduces its radius up to there.
+  swept.min.z = 0;
   swept.max.z -= bay.y;
-  checkClear(arsia, swept.expandByScalar(.5), 'departure');
+  checkClear(arsia, swept.expandByScalar(clearance), 'departure');
 });

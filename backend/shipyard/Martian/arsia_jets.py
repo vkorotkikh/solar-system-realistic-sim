@@ -6,7 +6,7 @@ from .. import solids as S
 
 
 def add_details(add):
-    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, WAIST_JET_Z, _around, _case, _pod_flank
+    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, SPINE_FACE, WAIST_JET_Z, _around, _case, _pod_flank
 
     # Centre the opposed banks on the flat return of the outer armour.
     pods = [(x, y, z, angle + 45) for x, y, z, angle in POD_SITES]
@@ -92,7 +92,7 @@ def add_details(add):
         add(name + "-throats", label + " jet throats", "hull", "shadow", radial(throat, offsets), corners,
             "Two rings share the pitch and yaw load equally, opposing the aft nacelle jets.")
 
-    bank("waist-jets", "Waist", WAIST_JET_Z, 30.45 + .72 * scale, saddle, 90,
+    bank("waist-jets", "Waist", WAIST_JET_Z, SPINE_FACE + .72 * scale, saddle, 90,
          "Four radial triples sit between the straps on the diagonal longerons behind the railgun bearings.")
     bank("fork-jets", "Bow fin", FORK_JET_Z, 30, fin_saddle, 0,
          "Four lengthwise triples form a second X on the fork fins beyond the shoulder shielding.")

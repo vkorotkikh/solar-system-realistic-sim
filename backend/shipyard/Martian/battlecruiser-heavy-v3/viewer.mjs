@@ -9,7 +9,9 @@ import { hyperionTextures } from './armour.mjs';
 import { attachHullLights } from '../../../../src/frontend/features/flight/hullLights.ts';
 import { createDriveGlare } from '../../../../src/frontend/features/flight/driveGlare.ts';
 import { rigBrakes } from '../../../../src/frontend/features/flight/brakingRig.ts';
-import { brakes } from './flight.json';
+import { kiteAspect } from '../../../../src/frontend/features/flight/interior/kiteAspect.ts';
+import { createKiteMarkup } from '../../../../src/frontend/features/flight/interior/kiteMarkup.ts';
+import { brakes, corvette } from './flight.json';
 import { bayPreview } from './bayPreview.mjs';
 
 const data = window.shipData;
@@ -19,6 +21,7 @@ $('length').textContent = data.length + ' M';
 $('levels').textContent = data.hangar.levels + ' levels · ' + data.hangar.heightM + ' m high';
 $('aperture').textContent = data.hangar.openingWidthM + ' × ' + data.hangar.openingHeightM + ' m';
 const canvas = document.querySelector('canvas');
+const markup = createKiteMarkup($('viewport'), canvas);
 const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 // The Starship inspector can change resolution without resetting the camera.
@@ -122,7 +125,24 @@ const pdc = pdcView(ship,layout.markers,data.pdc,show,render);
 const highlight = new T.MeshStandardMaterial({color:0xff863a, emissive:0xa4360a});
 const plasma = meshes.find(m=>m.userData.key==='exit').material;
 const deckParts = new Set(['rooms','decks']);
-const bay = bayPreview(ship, meshes, controls, () => { renderer.shadowMap.needsUpdate = true; render(); });
+// Include D17 below the command decks so the well opens onto the receiving hatches.
+const commandBase = data.decks[16].floor_m;
+const commandTop = data.decks[13].floor_m + data.pitch;
+const commandCentre = (commandBase + commandTop) / 2;
+// Measure the clear deck, the protected hall and the outermost frame separately.
+const verticesOf = key => data.parts.find(p => p.key===key).v;
+const sizeOf = vertices => new T.Box3().setFromArray(vertices).getSize(new T.Vector3());
+const deckWidth = sizeOf(verticesOf('floors')).x;
+const hall = sizeOf(verticesOf('command-sump'));
+const belt = verticesOf('citadel-ends');
+const planWidth = sizeOf(belt).x;
+const routes = {
+  14: `The gallery crosses the ventral side of the ${hall.x} × ${hall.y} m hall.`,
+  15: 'GNC opens onto the first crossing from lift B. Follow the centre bridge to the Gunnery spur.',
+  16: 'Cross the bridge from lift B to the CIC vestibule. Take either side catwalk to lift A.',
+  17: 'Both hatches facing lift B open into one medical receiving room. Side aisles connect the lifts.'
+};
+const bay = bayPreview(ship, meshes, controls, () => { renderer.shadowMap.needsUpdate = true; render(); }, position);
 let interior = false;
 const zones = $('schedule');
 const format = n => n.toString().padStart(2,'0');
@@ -132,6 +152,15 @@ $('floor').max = data.decks.length;
 let mode = 'orbit', current = 16, setting = .38;
 let braking = false, doors = 0, previous = 0;
 const hullCentre = new T.Vector3();
+function updateMarkup() {
+  if (mode !== 'kite') return markup.update(false, '', '');
+  // Kite is upright in the yard. World +Y points to the bow and +Z is ventral.
+  const {x, y, z} = camera.position.clone().sub(controls.target);
+  const pose = [...camera.position.toArray(), ...controls.target.toArray(), camera.zoom];
+  const key = [$('kite-camera').value, bay.deckCentre, $('kite-stop').disabled,
+    $('kite-pdc').getAttribute('aria-pressed'), ...pose.map(n => n.toFixed(4))].join('|');
+  markup.update(true, kiteAspect(x, -z, y), key);
+}
 let queued = false;
 function render() {
   if (queued) return;
@@ -163,6 +192,7 @@ function render() {
     }
     // Keep the distant stars inside the far plane at every orbit distance.
     if (stars.visible) stars.position.copy(camera.position);
+    updateMarkup();
     renderer.render(scene,camera);
   });
 }
@@ -206,27 +236,27 @@ function omitted(key) {
   return (key==='pdc-yellow' && !$('variant').checked) || (forwardPart(key) && !$('forward-kit').checked);
 }
 function deckDetail(g) {
-  if (mode==='command' || mode==='cic') {
-    $('detail').textContent = mode==='cic'
-      ? 'Deck 16 · Armoured CIC with a through aisle and a reinforced hatch at each end.'
-      : 'Armoured decks 14–16 · Select a lower level to lift away the decks above it.';
-    return;
+  const detail = $('detail');
+  const width = deckWidth+' m across flats';
+  if (mode==='cic') {
+    detail.textContent = 'Deck 16 · The CIC has one entrance. Return through the vestibule to the landing on the lift B side.';
+  } else if (mode==='stack') {
+    detail.textContent = 'Pressure hull · '+width+'. '+(g ? 'The bow is up. Your feet point toward the drives.'
+      : 'In free fall, use the handrails to move between levels.');
+  } else if (mode==='command' || mode==='plan') {
+    const route = mode==='command' && current===14
+      ? `Select a lower deck to see inside the ${hall.x} × ${hall.y} m armoured hall.`
+      : routes[current] || 'Looking aft. Follow the central aisle between the lifts or take the perimeter walk.';
+    detail.textContent = 'Deck '+format(current)+' · '+width+'. '+route;
   }
-  const route = current >= 14 && current <= 16
-    ? 'Armored command hall · Outboard lifts. '
-    : mode==='stack' ? 'Octagonal hull · 44 m across flats. ' : 'Looking aft along the lift trunk. ';
-  $('detail').textContent = route + (g ? 'The bow is up. Your feet point toward the drives.'
-    : 'In free fall, use the handrails to move between levels.');
 }
 function setDeck(n) {
   current = n;
   if ((mode==='cic' && n!==16) || (mode==='command' && (n<14 || n>16))) return show('plan');
-  const commandBase = data.decks[15].floor_m;
-  const commandTop = data.decks[13].floor_m + data.pitch;
   const cut = mode==='stack' ? stackCut : floorCut;
-  floorCut[0].constant = mode==='command' ? (commandTop-commandBase)/2 : 0;
+  floorCut[0].constant = mode==='command' ? commandCentre - commandBase : 0;
   floorCut[1].constant = mode==='command'
-    ? data.decks[n-1].floor_m + data.pitch - (commandBase+commandTop)/2 : data.pitch;
+    ? data.decks[n-1].floor_m + data.pitch - commandCentre : data.pitch;
   const deck = data.decks[n-1];
   deckDetail(setting);
   $('floor').value = n;
@@ -247,16 +277,18 @@ function setDeck(n) {
       m.material.clippingPlanes = deckViews.includes(mode) ? cut : reactorCut;
       m.material.clipIntersection = !deckViews.includes(mode);
     }
-    if (mode==='cic') m.visible = key==='cic' || key.startsWith('cic-');
+    if (mode==='cic') m.visible = level && (key==='cic' || key.startsWith('cic-'));
     else if (mode==='command') {
-      m.visible = shell || key==='command-sump' ||
-        (level && m.position.z>=commandBase && m.position.z<=deck.floor_m);
+      m.visible = shell || key==='command-sump' || key.startsWith('receiving-lintel') ||
+        ((level || key==='command-supports') && m.position.z>=commandBase && m.position.z<=deck.floor_m);
     } else if (mode==='plan') {
       m.visible = key==='shell' || (n>=14 && n<=16 && key.startsWith('citadel-')) || (level && active);
-    } else if (mode==='stack') m.visible = shell || level || ['guides', 'lifts', 'command-roofs', 'command-sump'].includes(key);
-    else if (mode==='kite') m.visible = false;
+    } else if (mode==='stack') {
+      m.visible = shell || level || key.startsWith('receiving-lintel') || key.startsWith('command-') ||
+        ['guides', 'lifts', 'cic-overhead'].includes(key);
+    } else if (mode==='kite') m.visible = false;
     else m.visible = !omitted(key);
-    if (key==='floors' || key==='command-floors' || key.startsWith('command-bridges-')) {
+    if (key==='floors' || key==='command-floors' || key==='command-landing-16' || key.startsWith('command-bridges-')) {
       m.userData.standard ??= m.material;
       m.material = mode==='stack' && active ? highlight : m.userData.standard;
     }
@@ -302,12 +334,21 @@ const presets = {
   nacelle: [0, 131, [1,-.18,-.75], 112, 185],
   reactor:[1, reactorZ, [0,0,1], 98, 116],
   hangar: [1, data.hangar.centreZM, [.06,.045,1], 112, 100],
-  kite:   [1, data.hangar.centreZM, [.22,.025,1], 77, 42],
+  get kite() {
+    // Upright, the ventral cut faces +Z in world space and starboard faces +X.
+    const angle = $('kite-camera').value;
+    const eye = angle==='side' ? [1,0,0] : angle==='front' ? [0,0,1] : [.22,.12,1];
+    const z = data.hangar.centreZM;
+    // Keep the full cabin and half a deck on either side of the landing.
+    if (bay.deckCentre !== null) return [1, z + bay.deckCentre, eye, 2 * corvette.pitchM, 13];
+    const orbit = angle==='orbit';
+    return [1, z, eye, orbit ? 77 : corvette.lengthM, orbit ? 42 : corvette.beamM];
+  },
   drives: [0, 104, [-1,.32,.46], 307, 348],
-  stack:  [1, data.decks[15].floor_m, [.50,.26,1], 142, 66],
-  command:[1, data.decks[15].floor_m+1.5*data.pitch, [-.42,1,.65], 57, 59],
+  stack:  [1, data.decks[15].floor_m, [.50,.26,1]],
+  command:[1, commandCentre, [-.42,1,.65]],
   cic:    [1, data.decks[15].floor_m+1.55, [-.87,1,.58], 15, 18],
-  plan:   [1,   0, [0,1,.001], 55, 55]
+  plan:   [1,   0, [0,1,.001], planWidth, planWidth]
 };
 const ventralViews = ['ventral', 'instruments', 'reactor'];
 function lighting() {
@@ -343,7 +384,9 @@ function position() {
   const w=canvas.clientWidth, h=canvas.clientHeight;
   renderer.setSize(w,h,false);
   const ventral = ventralViews.includes(mode);
-  const orthographic = mode==='side' || ventral || mode==='bow';
+  const kite = mode==='kite';
+  const orthographic = mode==='side' || ventral || mode==='bow' || mode==='plan' ||
+    (kite && $('kite-camera').value!=='orbit');
   camera=mode==='pdc' || orthographic ? layout.camera : perspective;
   lighting();
   perspective.zoom=1;
@@ -364,10 +407,24 @@ function position() {
   const [upright,z,eye,height,width]=presets[mode];
   const small = innerWidth<=860;
   // The narrow, single-row camera strip ends with Rear hangar and Kite.
-  if (mode==='hangar' && small) $('views').scrollLeft=$('views').scrollWidth;
+  const bayView = mode==='hangar' || kite;
+  if (bayView && small) $('views').scrollLeft=$('views').scrollWidth;
   const decks = deckViews.includes(mode);
-  const margin = decks && !small ? 280 : 0;
-  const bottom = decks && small ? 215 : 0;
+  const panel = $('decks');
+  const sidePanel = decks && panel.offsetWidth < w/2;
+  const kitePanel = $('kite');
+  // On short phones the two rows of controls leave more room to their right.
+  const besideKite = kite && (small ? h < 270 && kitePanel.offsetWidth < .8*w : bay.deckCentre !== null);
+  if (kite) {
+    kitePanel.classList.toggle('beside', besideKite);
+    $('viewport').style.setProperty('--kite-controls', h - kitePanel.offsetTop + 'px');
+  }
+  const margin = sidePanel ? panel.offsetLeft + panel.offsetWidth
+    : besideKite ? kitePanel.offsetLeft + kitePanel.offsetWidth : 0;
+  const locator = document.querySelector('.locator');
+  const deckTop = decks && locator.offsetTop < h/2 ? locator.offsetTop + locator.offsetHeight : 0;
+  const bottom = decks && !sidePanel ? h - panel.offsetTop - $('drawing').offsetTop + 8
+    : decks && locator.offsetTop > h/2 ? h - locator.offsetTop : 0;
   // Both elevations keep +Z to the right at every aspect ratio. Profile
   // looks along +X with +Y up. Ventral rolls the hangar doors toward us.
   frame.rotation.z = ventral ? -Math.PI/2 : 0;
@@ -383,24 +440,26 @@ function position() {
   if (mode==='nacelle') ship.position.set(-z,-60,51);
   // Fit the exterior to the actual projection, including perspective at the near fins.
   // The empty strip at top leaves the view controls and length above the ship.
-  const full = mode==='orbit' || orthographic;
-  const bayView = mode==='hangar' || mode==='kite';
+  const full = mode==='orbit' || (orthographic && !decks && !kite);
   const inspect = ['nacelle','stern','shoulders'].includes(mode);
-  const top = full || bayView || inspect ? $('views').offsetHeight + (small ? 18 : 28) : 0;
+  const top = full || bayView || inspect ? $('views').offsetHeight + (small ? 18 : 28) : deckTop;
   // The launch readout stacks above the buttons on narrow screens.
-  const foot = full || inspect ? (small ? 44 : 32)
-    : bayView && small ? h - $(mode==='hangar' ? 'bay' : 'kite').offsetTop + 8 : bottom;
+  let foot = bottom;
+  if (full || inspect) foot = small ? 44 : 32;
+  else if (kite && !small) foot = 32;
+  else if (kite) foot = besideKite ? 8 : h - kitePanel.offsetTop + 56;
+  else if (bayView && small) foot = h - $('bay').offsetTop + 8;
   const availW = Math.max(1,w-margin), availH = Math.max(1,h-foot-top);
   if (orthographic) {
     const scale = Math.max(width/(availW*.90), height/(availH*.95));
     camera.zoom=1;
-    camera.left=-w*scale/2;
-    camera.right=w*scale/2;
+    camera.left=(-w-margin)*scale/2;
+    camera.right=(w-margin)*scale/2;
     camera.top=(h+top-foot)*scale/2;
     camera.bottom=(-h+top-foot)*scale/2;
     camera.position.set(...eye).setLength(800);
     camera.updateProjectionMatrix();
-    updateCamera(mode==='reactor' ? 95 : 300);
+    updateCamera(mode==='plan' ? 37 : kite ? 40 : mode==='reactor' ? 95 : 300);
     return;
   }
   camera.aspect=w/h;
@@ -408,20 +467,29 @@ function position() {
   camera.setViewOffset(w,h,-margin/2,(foot-top)/2,w,h);
   camera.position.set(...eye).normalize();
   camera.lookAt(0,0,0);
-  let distance = Math.max(height/availH,width/availW)*h/(2*slope);
-  if (full) {
+  let distance;
+  if (full || mode==='stack' || mode==='command') {
     scene.updateMatrixWorld(true);
     const inv = new T.Matrix4().makeRotationFromQuaternion(camera.quaternion).transpose();
     const view = new T.Matrix4(), v = new T.Vector3();
     const bounds = new T.Box3();
     const vertices = [];
-    for (const m of meshes) {
-      if (deckParts.has(m.userData.group) || m.userData.key.startsWith('running-')) continue;
-      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-      const {min,max}=m.geometry.boundingBox;
-      view.multiplyMatrices(inv,m.matrixWorld);
-      for(const x of [min.x,max.x]) for(const y of [min.y,max.y]) for(const z of [min.z,max.z]) {
-        vertices.push(new T.Vector3(x,y,z).applyMatrix4(view));
+    if (full) {
+      for (const m of meshes) {
+        if (deckParts.has(m.userData.group) || m.userData.key.startsWith('running-')) continue;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const {min,max}=m.geometry.boundingBox;
+        view.multiplyMatrices(inv,m.matrixWorld);
+        for(const x of [min.x,max.x]) for(const y of [min.y,max.y]) for(const z of [min.z,max.z]) {
+          vertices.push(new T.Vector3(x,y,z).applyMatrix4(view));
+        }
+      }
+    } else {
+      // Project the short-cornered belt outline at both ends of the cutaway.
+      // Keep this framing as the user peels back the upper command decks.
+      const span = mode==='stack' ? data.decks.length * data.pitch : commandTop - commandBase;
+      for (let i=0; i<belt.length; i+=3) for (const y of [-span/2, span/2]) {
+        vertices.push(new T.Vector3(belt[i], y, -belt[i+1]).applyMatrix4(inv));
       }
     }
     let low=Math.max(...vertices.map(p=>p.z))+1, high=4000;
@@ -434,11 +502,11 @@ function position() {
       else high=distance;
     }
     const center=bounds.getCenter(v);
-    camera.setViewOffset(w,h,center.x,(foot-top)/2-center.y,w,h);
-  }
+    camera.setViewOffset(w,h,center.x-margin/2,(foot-top)/2-center.y,w,h);
+  } else distance = Math.max(height/availH,width/availW)*h/(2*slope);
   camera.position.setLength(distance);
   // Give the deck smaller shadow texels than the full-size cruiser.
-  updateCamera(mode==='cic' ? 10 : mode==='command' ? 32 : mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' || mode==='nacelle' ? 120 : 300);
+  updateCamera(mode==='cic' ? 10 : mode==='command' ? 37 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' || mode==='nacelle' ? 120 : 300);
 }
 function updateCamera(range) {
   Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});

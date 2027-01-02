@@ -23,14 +23,16 @@ function manualTurn(f: MarsFlight, aim: Vector3, urgent = false) {
   const { jetN, pitchArmM, rollArmM } = f.vehicle.rcs;
   const i = f.properties.inertia.elements;
   // For an urgent single-axis turn, budget only pitch/yaw inertia and
-  // try the nearest coast sample. Combined turns still need roll torque.
+  // try the earlier coast sample. This leaves at least 15 s to settle
+  // before ignition, which tryBurn verifies with the steering replay.
+  // Combined turns still need roll torque.
   const singleAxis = urgent && (!yaw || !pitch);
   const transverse = Math.max(i[0], i[4]) / pitchArmM;
   const inverseAccel = (singleAxis ? transverse : Math.hypot(transverse, i[8] / rollArmM)) / jetN;
   const spin = omega.length();
   const settle = spin * inverseAccel;
   const seconds = settle + 2 * Math.sqrt((angle + spin * settle / 2) * inverseAccel);
-  const samples = singleAxis ? Math.round(seconds / 5) : Math.ceil(seconds / 5);
+  const samples = singleAxis ? Math.floor(seconds / 5) : Math.ceil(seconds / 5);
   const delay = angle < 1e-6 && spin < .0001 ? 5 : 20 + 5 * samples;
   return { yaw, pitch, direction, target, delay };
 }

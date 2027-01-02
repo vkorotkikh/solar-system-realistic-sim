@@ -5,58 +5,72 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { arsia } from '../vehicles';
-import { cheek, endPlate, front, landing, lobby, rear } from './cic';
-import { commandOffset } from './commandLayout';
+import { commandOffset, hallStart, hallEnd, hallHalfWidth } from './commandLayout';
+import { roomHalfWidth as cheek, roomFront as front, roomRear as rear, vestibuleFront } from './commandRooms';
+import { bridgeLanding, walkFootprints } from './cicWalks';
 import type { Obstacle } from './crew';
-import { roomSpawn } from './squareRooms';
+import { liftDepth, liftDoorX, liftWidth } from './lifts';
+import { deckHalf, pressureOutline } from './pressure';
 
 const carbon = 0x10161c, leather = 0x232b33, slate = 0x34424e, edge = 0x687884, alloy = 0x98acb9;
 const oxide = 0xa3402b, ice = 0xc4edfc, amber = 0xff733c, sides = [-1, 1];
 
-// D16 in the same local metres as the pod and lift lobby. Ship +Y points up.
+// D16 in the same local metres as the pod and lift landings. Ship +Y points up.
 function deckChart(ctx: CanvasRenderingContext2D, [white, gold, red, peach]: string[]) {
   const wall = '#7ba1ae';
-  ctx.scale(6.25, 6.25);
-  // Centre the belt on the ship axis before switching to lobby coordinates.
+  // Reserve the same margin inside the 302 px chart window on every console.
+  const belt = deckHalf + .57, thickness = 1.06, scale = 145 / (belt + thickness / 2);
+  ctx.scale(scale, scale);
+  // Centre the belt on the ship axis before switching to hall coordinates.
   ctx.beginPath();
-  const radius = 22.57 / Math.cos(Math.PI / 8);
-  for (let i = 0; i < 8; i++) {
-    const a = (i + .5) * Math.PI / 4;
-    ctx.lineTo(radius * Math.cos(a), radius * Math.sin(a));
-  }
+  for (const [x, y] of pressureOutline(belt)) ctx.lineTo(x, -y);
   ctx.closePath();
   ctx.strokeStyle = red;
-  ctx.lineWidth = 1.06;
+  ctx.lineWidth = thickness;
   ctx.stroke();
   ctx.translate(commandOffset, 0);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 2.6px monospace';
+  ctx.font = 'bold 3.1px monospace';
   ctx.lineWidth = .24;
   ctx.strokeStyle = wall;
-  ctx.strokeRect(-6.7, -15.4, 30.8, 30.8);
-  ctx.strokeRect(lobby, -11.65, 24.1 - lobby, 23.3);
-
-  function room(i: number, x: number, width: number, height: number, color: string) {
-    const { y } = roomSpawn(i);
-    ctx.fillStyle = color + '22';
-    ctx.fillRect(x, -y - height / 2, width, height);
-    ctx.strokeStyle = color;
-    ctx.strokeRect(x, -y - height / 2, width, height);
-    ctx.fillStyle = color;
-    ctx.fillText('ABCDEFGH'[i], x + width / 2, -y);
-    ctx.fillRect(x - .24, -1 - y, .48, 2);
+  ctx.strokeRect(hallStart, -hallHalfWidth, hallEnd - hallStart, 2 * hallHalfWidth);
+  // Show the solid landing in lift B's colour up to the start of the grate.
+  const { x, y, dx, dy } = bridgeLanding;
+  ctx.fillStyle = peach;
+  ctx.fillRect(x - dx / 2, -y - dy / 2, dx, dy);
+  ctx.fillStyle = gold + '77';
+  ctx.strokeStyle = gold;
+  for (const { x, y, dx, dy } of walkFootprints(16)) {
+    ctx.fillRect(x - dx / 2, -y - dy / 2, dx, dy);
+    ctx.strokeRect(x - dx / 2, -y - dy / 2, dx, dy);
   }
-  // Signed widths put each hatch on the lobby side of the room.
-  for (let i = 2; i <= 6; i++) room(i, 2.25, -8.95, 6.1, i === 4 ? gold : wall);
-  for (const i of [1, 7]) room(i, lobby, 24.1 - lobby, 3.75, wall);
-  room(0, front - endPlate, rear - front + 2 * endPlate, 2 * cheek, white);
-  ctx.strokeRect(landing, -6.9, 23.75 - landing, 13.8);
-  ctx.strokeRect(lobby, -1.1, landing - lobby, 2.2);
-  for (const x of [lobby, rear + endPlate]) ctx.fillRect(x - .24, -1, .48, 2);
+  // The enclosed grate leads in from B. Both routes to A pass outside the CIC.
+  ctx.fillRect(vestibuleFront, -1, front - vestibuleFront, 2);
+  ctx.strokeStyle = white;
+  ctx.lineWidth = .35;
+  ctx.beginPath();
+  ctx.moveTo(vestibuleFront, -1);
+  ctx.lineTo(front, -1);
+  ctx.lineTo(front, -cheek);
+  ctx.lineTo(rear, -cheek);
+  ctx.lineTo(rear, cheek);
+  ctx.lineTo(front, cheek);
+  ctx.lineTo(front, 1);
+  ctx.lineTo(vestibuleFront, 1);
+  ctx.stroke();
+  ctx.fillStyle = white;
+  ctx.fillText('CIC', -commandOffset, 0);
+  ctx.lineWidth = .24;
   for (const s of sides) {
+    const end = s > 0 ? hallEnd : hallStart, door = s * liftDoorX - commandOffset;
+    ctx.strokeStyle = wall;
+    ctx.strokeRect(end, -hallHalfWidth, door - end, 2 * hallHalfWidth);
     ctx.fillStyle = s > 0 ? red : peach;
-    ctx.fillRect(2.745, -s * 17.05 - 1.65, 3.1, 3.3);
+    ctx.fillRect(door, -liftWidth / 2, s * liftDepth, liftWidth);
+    ctx.fillRect(end - .24, -1, .48, 2);
+    ctx.fillStyle = '#06101b';
+    ctx.fillText(s > 0 ? 'A' : 'B', door + s * liftDepth / 2, 0);
   }
 }
 
@@ -74,7 +88,7 @@ function charts() {
   const titles = ['RANGE  /  CONTACTS', 'COMMAND  /  DECK 16', 'MARS  /  PHOBOS', 'MARS  /  DEIMOS'];
   // MAR099 semi-major axes and rounded periods from src/data/moons.json.
   const legends = [
-    [arsia.name, 'Echo', 'Talon', 'Vega'], ['Tactical plot', 'Fleet command', 'Lift A', 'Lift B'],
+    [arsia.name, 'Echo', 'Talon', 'Vega'], ['Tactical plot', 'Walkways', 'Lift A', 'Lift B'],
     ['Mars', 'Phobos', '9 375 km', '7 h 39 min'], ['Mars', 'Deimos', '23 457 km', '30 h 18 min'],
   ];
   titles.forEach((title, i) => {
@@ -91,7 +105,7 @@ function charts() {
     ctx.font = 'bold 21px monospace';
     ctx.fillStyle = red;
     ctx.fillText(title, 24, 34);
-    ctx.fillText(arsia.name.toUpperCase() + ' / 16 A', 540, 34, 204);
+    ctx.fillText(arsia.name.toUpperCase() + ' / D16', 540, 34, 204);
     legends[i].forEach((label, j) => {
       ctx.fillStyle = legendColors[j];
       ctx.fillRect(545, 95 + j * 66, 9, 9);
@@ -196,37 +210,59 @@ export function addCicStations(root: Group, obstacles: Obstacle[]): void {
     frame.makeRotationZ(angle).setPosition(x, y, 0);
   }
   function watch(i: number) {
-    // Raised sill around a recessed seat track, gimballed cradle and segmented back.
+    // The carriage spans two parallel runners under the gimballed cradle.
     shell(slate, 0, -.06, .034, 1.24, 1.79, .068);
     box(carbon, 0, -.06, .069, 1.12, 1.67, .01);
     lamp(ice, 0, -.925, .067, .81, .02, .005);
-    pin(edge, 0, -.47, .13, .49, .49, .12);
+    for (const s of sides) {
+      const x = s * .423;
+      box(slate, x, -.06, .082, .108, 1.59, .023);
+      pin(alloy, x, -.06, .11, .043, .043, 1.52, Math.PI / 2);
+      for (const t of sides) box(edge, x, -.06 + t * .752, .109, .115, .081, .076);
+      box(edge, x, -.47, .134, .124, .454, .094);
+      box(oxide, x, -.47, .182, .07, .108, .011);
+    }
+    shell(slate, 0, -.47, .144, .819, .419, .063);
+    pin(edge, 0, -.47, .18, .49, .49, .058);
     pin(carbon, 0, -.47, .22, .4, .4, .11);
     shell(slate, 0, -.52, .285, .74, .76, .17);
     pad(leather, 0, -.465, .378, .57, .605, .138);
-    shell(carbon, 0, -.745, .796, .62, .207, 1.01, .22);
-    shell(slate, 0, -.862, .822, .438, .058, .668, .22);
-    for (let k = 0; k < 5; k++) box(carbon, 0, -.939 + .01 * k, 1.01 - k * .046, .29, .047, .021, .22);
-    for (let k = 0; k < 4; k++) pad(leather, 0, -.568 - k * .038, .521 + k * .165, .52, .14, .17, .22);
-    pad(leather, 0, -.766, 1.216, .397, .185, .248, .22);
+
+    // Recline the shell, bolsters and restraints together about the seat hinge.
+    const base = frame.clone();
+    frame.multiply(new Matrix4().makeRotationX(.31).setPosition(0, -.55, .34));
+    shell(carbon, 0, 0, .505, .62, .207, 1.01);
+    shell(slate, 0, -.116, .534, .438, .058, .668);
+    for (let k = 0; k < 5; k++) box(carbon, 0, -.157, .726 - k * .046, .29, .047, .021);
+    for (let k = 0; k < 4; k++) pad(leather, 0, .136, .159 + k * .165, .52, .14, .17);
+    pad(leather, 0, .108, .917, .397, .185, .248);
     for (const s of sides) {
-      box(oxide, s * .185, -.549, .782, .051, .032, .66, .22);
-      box(edge, s * .161, -.839, .59, .038, .052, .27, .22);
-      shell(carbon, s * .318, -.712, 1.013, .125, .21, .4, .22, -.16 * s);
-      pad(leather, s * .224, -.747, 1.241, .072, .29, .283, .22);
+      box(oxide, s * .185, .208, .455, .051, .032, .66);
+      box(alloy, s * .185, .226, .594, .066, .016, .048);
+      box(edge, s * .161, -.145, .303, .038, .052, .27);
+      shell(carbon, s * .318, .066, .724, .125, .21, .4, 0, -.16 * s);
+      pad(leather, s * .224, .13, .932, .072, .29, .283);
+    }
+    frame.copy(base);
+    for (const s of sides) {
       pin(edge, s * .379, -.568, .432, .183, .183, .063, 0, Math.PI / 2);
+      pin(carbon, s * .412, -.568, .432, .124, .124, .019, 0, Math.PI / 2);
+      pin(alloy, s * .423, -.568, .432, .058, .058, .012, 0, Math.PI / 2);
       shell(slate, s * .354, -.416, .49, .08, .427, .29, -.28);
       pad(carbon, s * .354, -.363, .636, .142, .552, .085);
       pin(carbon, s * .354, -.147, .721, .06, .06, .185, -.16);
       pin(oxide, s * .354, -.13, .81, .046, .046, .019, -.16);
-      box(slate, s * .695, .688, .666, .19, .392, 1.332);
+      box(slate, s * .695, .688, .555, .19, .392, 1.11);
       for (let k = 0; k < 6; k++) box(carbon, s * .695, .489, .28 + k * .052, .13, .015, .028);
     }
 
-    // A folding arm carries the clear repeater between the hand controls and main display.
+    // Two silver arms support the main display above the hand controls.
     shell(carbon, 0, .613, .782, 1.334, .663, .128, .15);
     for (const s of sides) {
-      pin(slate, s * .648, .818, 1.462, .093, .093, .452);
+      pin(edge, s * .695, .54, 1.11, .161, .161, .209, 0, Math.PI / 2);
+      pin(alloy, s * .695, .54, 1.11, .085, .085, .225, 0, Math.PI / 2);
+      box(alloy, s * .695, .64, 1.283, .09, .091, .4, -Math.PI / 6);
+      pin(edge, s * .695, .74, 1.455, .11, .11, .15, 0, Math.PI / 2);
       box(carbon, s * .314, .615, .86, .554, .375, .051, .15);
       for (let k = 0; k < 7; k++) {
         const x = s * (.083 + k * .075);
@@ -234,12 +270,13 @@ export function addCicStations(root: Group, obstacles: Obstacle[]): void {
         lamp(k === 1 ? amber : ice, x, .707, .906, .043, .034, .015, .15);
       }
     }
-    pin(alloy, -.548, .733, 1.084, .045, .045, .381);
-    box(slate, -.618, .73, 1.252, .213, .08, .083);
-    pin(edge, -.548, .506, 1.189, .054, .054, .48, Math.PI / 2);
+    // A folding arm carries the clear repeater closer to the seat.
+    box(edge, -.618, .73, .965, .213, .08, .083);
+    pin(alloy, -.548, .733, 1.083, .045, .045, .279);
+    pin(alloy, -.548, .506, 1.189, .054, .054, .48, Math.PI / 2);
     pin(carbon, -.548, .289, 1.189, .109, .109, .146);
-    box(slate, -.435, .289, 1.189, .217, .04, .061);
-    box(edge, -.333, .289, 1.189, .025, .026, .37);
+    box(alloy, -.435, .289, 1.189, .217, .04, .061);
+    box(alloy, -.333, .289, 1.189, .025, .026, .37);
     screen((i + 2) % 4, 0, .289, 1.189, .66, Math.PI / 2, true);
     shell(slate, 0, .754, 1.921, 1.773, .226, .966, .19);
     shell(carbon, 0, .71, 1.913, 1.758, .202, .944, .19);

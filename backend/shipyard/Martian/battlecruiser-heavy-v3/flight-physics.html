@@ -507,7 +507,8 @@ section+section{margin-top:24px;padding-top:20px}
     </math>
   </div>
   <p>For example, if a flip takes 220 seconds at 50 km/s, Hyperion travels 11,000 km before ignition. At 1 g it then needs about 127,465 km to stop. The controller recalculates throughout the flight as turn time, closing speed, gravity, sideways velocity and available acceleration change. For an ordinary transfer it aims to enter the approach at 10 km/s, so it subtracts the distance needed to brake from that speed. A late command may leave too little room to avoid impact.</p>
-  <p>For a manual reverse burn, <strong>Shoulder brakes</strong> holds attitude and opens four shutters in 1.2 seconds. The angled engines start at 1 g opposite the bow. At half tanks with Kite docked, use + to increase braking up to 1.22 g. About 97.03% of their combined thrust acts along the spine. The full nozzle thrust counts toward propellant use, so 1 g of braking draws 13.74 kg/s with full tanks and Kite docked. That rating assumes 26 T magnets at the four throats, beyond any coil of that size built so far. Press X to stop thrust. A continuous reverse burn can carry the ship through zero speed.</p>
+  <p>For a manual reverse burn, select <strong>Shoulder brakes</strong>. Hyperion holds its attitude while the four shutters open in 1.2 seconds. The nozzles point outward by 18° in both side and top views, or 24.68° from the keel. At equal power the lateral forces cancel, leaving 90.87% of the combined thrust acting opposite the bow. At half tanks with Kite docked, use + to increase braking to 1.22 g.</p>
+  <p>With full tanks, crew and Kite aboard, 1 g of braking requires 4.26 GN along the keel. Dividing by the axial fraction gives 4.69 GN of total nozzle thrust. At 320 million N·s per kilogram, the brakes consume 14.67 kg/s of CO₂. The model assumes 26 T magnets at the four throats. Press X to stop the burn. A continuous reverse burn can carry the ship through zero speed.</p>
   <h3>Orbit insertion</h3>
   <p>The guidance system uses the planet’s gravitational parameter <i>μ</i> and spin rate <i>ω</i> to set the synchronous radius. It brings the ship into the equatorial plane, removes radial velocity and builds the sideways speed in the direction of rotation.</p>
   <div class="equation">
@@ -578,8 +579,8 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><msub><mi>𝐚</mi><mtext>rot</mtext></msub><mo>=</mo><mo>−</mo><mi>𝛂</mi><mo>×</mo><mi>𝐱</mi><mo>−</mo><mi>𝛚</mi><mo>×</mo><mo>(</mo><mi>𝛚</mi><mo>×</mo><mi>𝐱</mi><mo>+</mo><mn>2</mn><mi>𝐰</mi><mo>)</mo></math>
 </div>
 <h3>Pressure and hangar clearance</h3>
-<p>Four clamps secure the 65 m corvette along Hyperion’s thrust axis. The new bay spans 72 m, with twelve service galleries at a 6 m pitch. Gallery 08 meets Kite’s airlock at station 156.5 m. The <a href="index.html#reactor">48 m spherical reactor</a> sits behind the bay at station 81 m. Distances start at the extended nozzle plane.</p>
-<p>The door is shorter than Kite. Its 63 m height leaves room for a nose-first departure after a 90° turn inside. The swept radius in the pitch plane is 32.96 m. The distance to either end of the bay is 36 m. At the door, the 38.25 m width clears Kite’s 24.2 m beam by 7.025 m per side.</p>
+<p>Four clamps secure the 67.5 m corvette along Hyperion’s thrust axis. The new bay spans 72 m, with twelve service galleries at a 6 m pitch. Gallery 08 meets Kite’s airlock at station 156.5 m. The <a href="index.html#reactor">48 m spherical reactor</a> sits behind the bay at station 81 m. Distances start at the extended nozzle plane.</p>
+<p>The door is shorter than Kite. Its 63 m height leaves room for a nose-first departure after a 90° turn inside. The swept radius in the pitch plane is 34.09 m. That leaves 1.91 m to each end of the 72 m bay. At the door, the 38.25 m width clears Kite’s 24.2 m beam by 7.025 m per side.</p>
 <figure>
 <svg viewBox="0 0 660 271" role="img" aria-labelledby="turn-title turn-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
 <title id="turn-title">Kite launch sequence in side section</title>
@@ -588,9 +589,9 @@ section+section{margin-top:24px;padding-top:20px}
 <g id="berth"><path d="M-63 76H-72V-86H72V76H63" stroke="#244550" fill="#e3edeb" stroke-width="6" stroke-linejoin="round"/>
 <path d="M-63 71V84M63 71V84" stroke="#b44820" stroke-width="6"/></g>
 <g id="scout" stroke="#102531" stroke-linejoin="round">
-<path d="M-65-10H-53L-47-15H-23L-12-20H14L22-14H39L56-6V6L39 14H22L14 20H-12L-23 15H-47L-53 10H-65Z" fill="#254a55"/>
+<path d="M-67.5-10H-53L-47-15H-23L-12-20H14L22-14H39L56-6V6L39 14H22L14 20H-12L-23 15H-47L-53 10H-67.5Z" fill="#254a55"/>
 <path d="M-45-14V14M10-19V19" stroke="#fa9553" stroke-width="7"/>
-<path d="M-37 0H50M56-4H65M56 4H65" stroke="#9cb6ba" stroke-width="2"/>
+<path d="M-37 0H50M56-4H67.5M56 4H67.5" stroke="#9cb6ba" stroke-width="2"/>
 </g></defs>
 <g font-size="15" font-weight="600" text-anchor="middle" fill="#102531">
 <g transform="translate(107 124)">
@@ -600,7 +601,7 @@ section+section{margin-top:24px;padding-top:20px}
 <text y="133">Retract bridge</text></g>
 <g transform="translate(330 124)">
 <text y="-104">02 · Turn</text><use href="#berth"/>
-<circle r="66" fill="none" stroke="#087674" stroke-width="2" stroke-dasharray="4 4"/>
+<circle r="68.18" fill="none" stroke="#087674" stroke-width="2" stroke-dasharray="4 4"/>
 <use href="#scout" transform="rotate(45)"/>
 <path d="M45-36Q67-9 49 24M48 10L49 24L62 18" fill="none" stroke="#b44820" stroke-width="3"/>
 <text y="133">90° in 40 s</text></g>
@@ -612,7 +613,7 @@ section+section{margin-top:24px;padding-top:20px}
 </g></svg>
 <figcaption><b>Fig. 03</b> &nbsp; The carrier’s bow points right. Kite exits through the bottom of the diagram.</figcaption>
 </figure>
-<p>Coast and finish turning before recovering the air. Pumps draw 7,500 m³/s at chamber pressure. For constant free volume <i>V</i> and pumping speed <i>S</i>, pressure falls exponentially. With Kite docked, reaching 10 Pa from 101,325 Pa takes about 303 s. The remaining pressure across each door in vacuum gives a load of about 12.0 kN.</p>
+<p>Coast and finish turning before recovering the air. Pumps draw 7,500 m³/s at chamber pressure. For constant free volume <i>V</i> and pumping speed <i>S</i>, pressure falls exponentially. With Kite docked, reaching 10 Pa from 101,325 Pa takes about 302 s. The remaining pressure across each door in vacuum gives a load of about 12.0 kN.</p>
 <div class="equation">
 <math display="block"><mi>p</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>p</mi><mn>0</mn></msub><msup><mi mathvariant="normal">e</mi><mrow><mo>−</mo><mi>S</mi><mi>t</mi><mo>/</mo><mi>V</mi></mrow></msup></math>
 <math display="block"><msub><mi>F</mi><mtext>leaf</mtext></msub><mo>=</mo><mfrac><mrow><mi>p</mi><msub><mi>A</mi><mtext>opening</mtext></msub></mrow><mn>2</mn></mfrac></math>
@@ -623,7 +624,7 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><msub><mi>𝐯</mi><mi>i</mi></msub><mo>=</mo><msub><mi>𝐯</mi><mtext>CM</mtext></msub><mo>+</mo><mi>𝛚</mi><mo>×</mo><msub><mi>𝐫</mi><mi>i</mi></msub></math>
 <math display="block"><mi>α</mi><mo>=</mo><mfrac><mrow><mn>4</mn><mi>θ</mi></mrow><msup><mi>T</mi><mn>2</mn></msup></mfrac></math>
 </div>
-<p>Kite’s jets accelerate its pitch for 20 s and brake for 20 s. A quarter-turn in 40 s requires 0.00393 rad/s² and a peak rate of 4.5°/s. With a pitch inertia of 3.63 × 10⁸ kg·m², that gives 1.43 MN·m of torque. <strong>Retrieve Kite</strong> reverses the turn and closes the clamps.</p>
+<p>Kite’s jets accelerate its pitch for 20 s and brake for 20 s. A quarter-turn in 40 s requires 0.00393 rad/s² and a peak rate of 4.5°/s. With a pitch inertia of 3.71 × 10⁸ kg·m², that gives 1.46 MN·m of torque. <strong>Retrieve Kite</strong> reverses the turn and closes the clamps.</p>
 <p><strong>Launch Kite</strong> commands the corvette’s own jets. A force of 250 kN on 2,500 t produces 0.10 m/s². The first 30 s carry Kite 45 m. A further 14 s at 3 m/s carry it another 42 m. The following expression gives the nominal outward displacement at time <i>t</i> from ignition, with <i>b</i> the elapsed burn time.</p>
 <div class="equation">
 <math display="block"><mi>b</mi><mo>=</mo><mi>min</mi><mo>(</mo><mi>t</mi><mo>,</mo><mn>30</mn><mtext> s</mtext><mo>)</mo></math>
@@ -631,6 +632,7 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><mi>s</mi><mo>=</mo><mi>a</mi><mi>b</mi><mo>(</mo><mi>t</mi><mo>−</mo><mi>b</mi><mo>/</mo><mn>2</mn><mo>)</mo></math>
 </div>
 <p>The door interlock also checks actual separation and outward motion. Orbital gravity and relative drift can change the clearance time. The model assumes ideal station keeping during the turn, constant corvette mass and no plume force on the carrier. It tracks air separately from flight mass.</p>
+<p>After clearance, <strong>Pilot Kite · Leave Hyperion</strong> transfers the flight to the corvette at its current position, velocity and attitude. The clock and spin continue. The bay model hands over a full tank. Manual steering and autopilot then draw from Kite’s own propellant.</p>
 </section>
 <footer>Hyperion · Heavy V3 &nbsp; / &nbsp; Flight engineering &nbsp; · &nbsp; <a href="#top">Back to top ↑</a></footer>
 </article>

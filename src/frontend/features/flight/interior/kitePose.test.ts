@@ -1,5 +1,6 @@
-import { Group, Vector3 } from 'three';
+import { CylinderGeometry, Group, Mesh, Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { KITE } from '../bayDynamics';
 import { MarsFlight } from '../marsFlight';
 import { createFlyingKite, placeKiteAtBay } from './kitePose';
 
@@ -80,6 +81,29 @@ it('opposes and reverses the pitch jets, then uses only the axial ports during p
   check(15, 0, true);
   for (const jet of axial.children) {
     expect(new Vector3(0, 1, 0).applyQuaternion(jet.quaternion).z).toBeCloseTo(-1);
+  }
+  // The shorter phases of the pulsing jet produce a wider cone at the bell rim.
+  const rim = -KITE.lengthM / 2 + KITE.nozzleStationM;
+  const p = new Vector3();
+  let radius = 0;
+  root.updateMatrixWorld();
+  root.traverseVisible(part => {
+    if (!(part instanceof Mesh) || part.parent === axial) return;
+    const vertices = part.geometry.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      p.fromBufferAttribute(vertices, i).applyMatrix4(part.matrixWorld);
+      if (Math.abs(p.z - rim) < .001) radius = Math.max(radius, Math.hypot(p.x, p.y));
+    }
+  });
+  expect(radius).toBeGreaterThan(5);
+  for (let frame = 0; frame < 30; frame++) {
+    check(1 / 30, 0, true);
+    for (const jet of axial.children) {
+      const { radiusTop, radiusBottom, height } = (jet as Mesh<CylinderGeometry>).geometry.parameters;
+      const t = (jet.position.z - rim) / (height * jet.scale.y);
+      const width = radiusBottom + (radiusTop - radiusBottom) * t;
+      expect(Math.hypot(jet.position.x, jet.position.y) - width).toBeGreaterThan(radius);
+    }
   }
   updateJets(); // Reset the offline preview mid-burn.
   expect(axial.visible).toBe(false);

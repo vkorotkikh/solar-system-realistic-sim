@@ -15,7 +15,7 @@ test('turn Kite, fly out of the ventral bay and follow both ships on touch', asy
     if (entry.text().includes('[frame:') || entry.text().includes('THREE.WebGLProgram')) errors.push(entry.text());
   });
 
-  await page.goto('/?flight=arsia&view=bay');
+  await page.goto('/?flight=arsia&view=bay&renderScale=0.5&maxPixelRatio=1');
   const strip = page.getByRole('group', { name: 'Flight instruments' });
   const button = (name: string) => strip.getByRole('button', { name, exact: true });
   const status = page.locator('#flight-bay-status');
@@ -43,6 +43,8 @@ test('turn Kite, fly out of the ventral bay and follow both ships on touch', asy
   await button('Launch Kite').tap();
   await expect(status).toHaveText('Kite departing');
   await expect(detail).toHaveText(/m out · .* m\/s/);
+  const helm = page.locator('#flight-kite-helm');
+  await expect(helm).toBeHidden();
   await expect(button('Close doors')).toBeHidden();
   await expect(button('Retrieve Kite')).toBeHidden();
   await expect(page.locator('#flight-kite-state')).toHaveText('Kite in flight');
@@ -52,6 +54,7 @@ test('turn Kite, fly out of the ventral bay and follow both ships on touch', asy
   await expect(status).toHaveText('Kite launched', { timeout: 25_000 });
   await expect(button('Launch Kite')).toBeHidden();
   await expect(button('Close doors')).toBeEnabled();
+  await expect(helm).toBeInViewport({ ratio: .99 });
   await expect(range).toBeInViewport({ ratio: 0.99 });
   const rangeMetres = async () => {
     const [value, unit] = (await range.innerText()).split(' ');
@@ -82,5 +85,18 @@ test('turn Kite, fly out of the ventral bay and follow both ships on touch', asy
   await expect(page.locator('#flight-roll')).toHaveText('5.0° left');
   await page.locator('[data-steer="a"]').tap();
   await expect(page.locator('#flight-turn')).toHaveText('5.1°');
+  await page.locator('#panel-close').tap();
+  await button('Follow Kite').tap();
+  await expect(button('Follow Kite')).toHaveAttribute('aria-pressed', 'true');
+  const handoffTime = await page.locator('#flight-elapsed').innerText();
+  await helm.tap();
+  await expect(page.locator('#flight-callsign')).toHaveText('KITE', { timeout: 35_000 });
+  await expect(page.locator('#pilot-hud')).toBeVisible();
+  await expect(page.locator('#flight-pilot')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#flight-state')).toHaveText('Paused');
+  await expect(page.locator('#flight-elapsed')).toHaveText(handoffTime);
+  await expect(page.locator('#flight-heading')).toHaveValue('manual');
+  await expect(page.locator('#flight-bay')).toBeHidden();
+  await expect(page).toHaveURL(/flight=kite/);
   expect(errors).toEqual([]);
 });

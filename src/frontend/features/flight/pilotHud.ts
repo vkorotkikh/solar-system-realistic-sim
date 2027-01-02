@@ -89,7 +89,7 @@ export function createPilotHud(
     write(part('pilot-bearing'), 'λ ' + lon + '   /   β ' + (lat > 0 ? '+' : '') + lat + '°');
   }
 
-  function render(f: MarsFlight, mars: Vector3, paused: boolean, report: CourseForecast | null) {
+  function render(f: MarsFlight, mars: Vector3, paused: boolean, report: CourseForecast | null, defence = 1) {
     // On short screens the canvas is a scrolling row. Use its CSS box, never
     // the backing buffer or the center of the whole viewport.
     const { offsetLeft: x, offsetTop: y, clientWidth: w, clientHeight: h } = canvas;
@@ -152,7 +152,7 @@ export function createPilotHud(
     }
     hull.style.width = holoWidth + 'px';
     hull.style.top = (top + 8) + 'px';
-    if (!f.impact) holo.render(f, camera, reference);
+    if (!f.impact) holo.render(f, camera, reference, defence);
     advisory.hidden = !note;
     const sideWarning = w >= 910 || (w >= 560 && h < 458);
     if (note && report) {

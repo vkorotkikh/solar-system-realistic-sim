@@ -18,6 +18,12 @@ const top = hangar.openingHeightM / 2;
 const courses = 6, doorPitch = (hangar.openingHeightM - 1) / courses;
 const levels = Array.from({ length: hangar.levels }, (_, i) => deck + (i + .5) * hangar.levelPitchM);
 const boarding = levels[hangar.boardingLevel - 1];
+// The yard's gallery and berth fittings are already in ship metres.
+const landingY = 37.6;
+// Station offsets from the yard's reprofiled door leaves. Each lamp bank
+// brackets a bolt, with room for the moving seal between adjacent strips.
+const boltZ = [-28.60, -21.76, -14.93, -8.10, -1.26, 5.57, 12.40, 19.24, 25.94];
+const stripZ = [-18.35, -16.07, -13.79, -11.51, 15.82, 18.10, 20.41, 22.54];
 const sides = [-1, 1];
 const shadow = 0x101822, carbon = 0x222d39, iron = 0x404e5f, slate = 0x566475;
 const steel = 0x8496a6, silver = 0xb4c5cf, chalk = 0xe9e5d7, oxide = 0xe96020, ochre = 0xf69f33;
@@ -192,7 +198,7 @@ function sideWall() {
       }
       a.box(oxide, x, 16.99, z + 2.48, 1.72, .22, .12);
       for (const f of sides) {
-        a.lamps.box(0xcde8ff, x + f * 2.83, 16.89, z + 1.32, .112, .14, 1.95);
+        a.lamps.box(z === boarding ? amber : 0x88a5ba, x + f * 2.83, 16.89, z + 1.32, .112, .14, 1.95);
       }
       a.rod(iron, [x - 3.8, 17.3, z - 2.86], [x + 3.8, 17.3, z - .45], .115);
       if ((y + 35) % 18 === 0) {
@@ -201,9 +207,15 @@ function sideWall() {
       }
     }
   }
-  for (const z of levels) {
+  for (const [i, z] of levels.entries()) {
     a.box(iron, 0, 15.5, z - .26, 74, 3.7, .52);
-    a.box(carbon, 0, 13.63, z - .26, 74, .24, .55);
+    a.box(z === boarding ? ochre : carbon, 0, 13.63, z - .26, 74, .24, .55);
+    // Hang level numbers below the rail, clear of the service doors.
+    const tag = -11.25;
+    a.box(z === boarding ? ochre : slate, tag, 13.58, z - 1.59, 3.9, .24, 2.16);
+    a.box(shadow, tag, 13.43, z - 1.59, 3.58, .1, 1.95);
+    numeral(a, Math.floor((i + 1) / 10), tag - .71, 13.35, z - 1.59, 1.55);
+    numeral(a, (i + 1) % 10, tag + .71, 13.35, z - 1.59, 1.55);
     a.box(silver, 0, 13.65, z + 1.17, 74, .08, .09);
     a.box(steel, 0, 13.65, z + .6, 74, .08, .07);
     for (let x = -36; x <= 36; x += 3) {
@@ -211,7 +223,7 @@ function sideWall() {
       a.box(x % 9 ? 0x863626 : silver, x, 13.71, z + .14, 2.93, .16, .27);
       if (x % 9) continue;
       a.rod(steel, [x, 13.78, z - .38], [x, 17.47, z - 2.97], .14);
-      a.lamps.box(0xc9ecff, x, 13.49, z - .32, 2.58, .17, .14);
+      a.lamps.box(z === boarding ? amber : 0x97c2dc, x, 13.49, z - .32, 2.58, .17, .14);
       a.lamps.box(blue, x - .76, 13.61, z + 1.22, .17, .11, .2);
     }
   }
@@ -245,12 +257,18 @@ function numeral(a: Assembly, n: number, x: number, y: number, z: number, size: 
     mark(0, -.44, .55, .12);
     return;
   }
-  for (const s of sides) {
-    mark(0, s * .44, .69, .12);
-    if (n === 0) mark(.28 * s, 0, .13, .76);
-    else mark(n === 2 ? .28 * s : .28, s * .22, .13, .32);
+  if (n !== 4) mark(0, .44, .69, .12);
+  if (n !== 4 && n !== 7) mark(0, -.44, .69, .12);
+  if (n === 0 || n === 7) {
+    mark(.28, 0, .13, .76);
+    if (n === 0) mark(-.28, 0, .13, .76);
+    return;
   }
-  if (n !== 0) mark(0, 0, .69, .12);
+  mark(0, 0, .69, .12);
+  if (n !== 2 && n !== 3) mark(-.28, .22, .13, .32);
+  if (n !== 5 && n !== 6) mark(.28, .22, .13, .32);
+  if (n === 2 || n === 6 || n === 8) mark(-.28, -.22, .13, .32);
+  if (n !== 2) mark(.28, -.22, .13, .32);
 }
 
 function innerBulkhead() {
@@ -272,9 +290,11 @@ function innerBulkhead() {
       a.lamps.box(white, x + 2.13, 36.68, z - 1.61, .23, .24, 1.45);
     }
   }
+  const edge = landingY / widthScale;
   for (const z of levels) {
-    a.box(slate, 0, 35.46, z - .27, 27.3, 4.05, .54);
+    a.box(slate, 0, edge + 2.025, z - .27, 27.3, 4.05, .54);
     if (z === boarding) {
+      for (const s of sides) a.box(ochre, s * 7.575, edge, z - .27, 12.15, .03, .54);
       a.add(upright, steel, [0,36.6,z+1.34], [3.12,.47,2.78]);
       for (const s of sides) a.box(carbon, s*.62, 36.31, z+1.21, 1.21, .18, 2.42);
       a.lamps.box(amber, 0, 36.31, z+2.56, 1.66,.13,.102);
@@ -405,10 +425,13 @@ function clamps(s: number) {
     // 2.35 × 2.51 m pad bases in Y and Z so thrust loads bear on steel.
     heads.box(carbon, s * (pad + .12), 0, z, .24, 1.6, 1.6);
     heads.add(armour, ochre, [s * (pad + .55), 0, z], [.62, 3.23, 3.4]);
+    // The broader aft flats leave room for a 100 mm lip behind the pad face.
+    const lipDepth = z < 0 ? .76 : 1, ribDepth = z < 0 ? .95 : 1.06;
+    const lipX = s * (pad + .66 - lipDepth / 2);
     for (const f of sides) {
-      heads.box(steel, s * (pad + .16), 0, z + f * 1.47, 1, 2.35, .43);
-      heads.box(iron, s * (pad + .16), f * 1.39, z, 1, .43, 3.37);
-      heads.box(oxide, s * (pad + .32), f * 1.66, z, 1.06, .15, 2.93);
+      heads.box(steel, lipX, 0, z + f * 1.47, lipDepth, 2.35, .43);
+      heads.box(iron, lipX, f * 1.39, z, lipDepth, .43, 3.37);
+      heads.box(oxide, s * (pad + .85 - ribDepth / 2), f * 1.66, z, ribDepth, .15, 2.93);
       heads.lamps.box(0xffffff, s * (pad + .33), f * 1.76, z, .39, .08, 1.82);
       for (const h of sides) {
         const x = s * (pad + .33);
@@ -436,6 +459,7 @@ function clamps(s: number) {
 
 function frame() {
   const a = new Assembly();
+  const markers = new Surface();
   const height = hangar.openingHeightM + 4;
   const shell = overhead - height / 2;
   for (const s of sides) {
@@ -453,9 +477,34 @@ function frame() {
     }
     a.box(iron, 0, -40.35, s * (top + 1), 40, 4.5, 2);
     a.box(carbon, 0, -39.55, s * (overhead - shell / 2), 37.2, 2.9, shell);
-    for (let z = -30; z <= 30; z += 6) a.box(slate, s * 19.6, -42.69, z, .61, .22, 5.22);
+    // Threshold lights and centre chevrons stay on station as the leaves part.
+    const h = s * (top + 1.375);
+    for (const f of sides) {
+      for (let i = 0; i < 4; i++) {
+        const x = f * (2.47 + 1.18 * i);
+        a.box(shadow, x, -42.65, h, .72, .1, 1.1);
+        markers.box(white, x, -42.745, h, .5, .11, .89);
+      }
+      a.box(chalk, f * 14, -42.64, h, .54, .09, .8);
+      for (const sign of sides) {
+        a.add(cube, chalk, [f * 1.08, -42.64, h + sign * .22], [1.24, .09, .3],
+          new Quaternion().setFromAxisAngle(axis, -sign * f * .4));
+      }
+    }
+    // Paired seal lines run between the service covers on each jamb.
+    for (const f of sides) a.rod(steel, [s * 19.4 + f * .18, -42.78, -31], [s * 19.4 + f * .18, -42.78, 31], .1);
+    for (let i = 0; i <= courses; i++) {
+      const z = (i - courses / 2) * doorPitch;
+      a.add(upright, slate, [s * 19.4, -42.81, z], [.98, .43, 2.1]);
+      for (const f of sides) a.box(oxide, s * 19.4, -43.05, z + f * .65, .44, .06, .18);
+    }
   }
   const group = a.build('Ventral sill');
+  // Keep the white lights independent of the amber/green status beacons.
+  const threshold = new Group();
+  threshold.name = 'Threshold';
+  markers.attach(threshold, new Color());
+  group.add(threshold);
   return { group, beacons: a.lampColor };
 }
 
@@ -485,10 +534,14 @@ function door(s: number) {
     for (const x of [3.3, 16.6]) a.box(iron, x * s, y - relief * .32, 0, .6, .86 * depth, hangar.openingHeightM);
     a.add(upright, shadow, [1.6 * s, y - relief * .33, 0], [2.52, .87 * depth, hangar.openingHeightM - 1.6]);
     a.box(oxide, s * .47, y - relief * .81, 0, .27, .16 * depth, hangar.openingHeightM - 2.64);
-    for (let z = -top + 1.5; z < top; z += 6) {
-      a.box(steel, s * 1.4, y - relief * .88, z, 2.8, .33 * depth, 1.11);
-      a.lamps.box(amber, s * 1.72, y - relief * 1.06, z, 1.44, .09 * depth, .23);
+    for (const z of boltZ) {
+      a.box(steel, s * 1.4, y - relief * .88, z, 2.8, .33 * depth, 1.24);
+      if (f < 0) a.lamps.box(amber, s * 1.72, y - relief * 1.06, z, 1.44, .09 * depth, .23);
     }
+  }
+  for (const z of stripZ) {
+    a.box(shadow, s * 1.49, -41.745, z, 2.9, .11, .8);
+    a.lamps.box(white, s * 1.49, -41.875, z, 2.76, .15, .49);
   }
   return a.build('Door ' + n);
 }
@@ -498,9 +551,8 @@ function door(s: number) {
 function boardingBridge() {
   const root = new Group();
   root.name = 'Boarding bridge';
-  const originY = 33.435 * widthScale;
-  root.position.set(AIRLOCK.x, originY, boarding);
-  const span = originY - AIRLOCK.y;
+  root.position.set(AIRLOCK.x, landingY, boarding);
+  const span = landingY - AIRLOCK.y;
   const count = 9;
   const spacing = span / count;
   // A folding sill bridges the last 20 cm. Retract it before raising the
@@ -523,8 +575,10 @@ function boardingBridge() {
       a.box(silver, x, -length / 2, 1.1, .06, length - .2, .09);
       a.box(steel, x, -length / 2, .86, .055, length - .1, .08);
       a.box(slate, x, -length / 2, .35, .05, length, .7);
+      a.box(ochre, x, -length / 2, .57, .063, length - .1, .18);
       a.box(silver, x * .81, -length / 2, -.008, w * .32, length, .016);
-      a.lamps.box(white, x, -length / 2, -.13, .06, length - .45, .1);
+      a.box(ochre, x * .61, -length / 2, -.008, .04, length - .1, .016);
+      a.lamps.box(amber, x, -length / 2, -.13, .06, length - .45, .1);
       for (let y = -.38; y > -length + .82; y -= 1.2) {
         a.box(steel, x, y, .52, .06, .12, 1.11);
         a.box(ochre, .977 * x, y, -.008, .078, .62, .016);

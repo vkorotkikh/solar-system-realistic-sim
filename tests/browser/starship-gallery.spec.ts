@@ -58,9 +58,10 @@ test('lists every ship, flies the five that can fly and leaves the scene alone w
   await expect(page.getByRole('button', { name: /^Fly / })).toHaveCount(5);
   for (const id of ['starship', 'drover']) await expect(card(page, id)).toContainText('Can’t be flown yet');
 
-  // A 563 m ship and a 65 m one share a scale.
+  // Keep the same precision for the card and scale bar.
+  await expect(card(page, 'kite').locator('.shipyard-metres')).toHaveText('67.5 m');
   const bar = async (id: string) => (await card(page, id).locator('.shipyard-bar').boundingBox())!.width;
-  expect(await bar('kite') / await bar('arsia')).toBeCloseTo(65 / 563, 2);
+  expect(await bar('kite') / await bar('arsia')).toBeCloseTo(67.5 / 563, 3);
 
   // The covered scene is out of the tab order; the toolbar is not.
   await expect(page.locator('#space-canvas')).toHaveJSProperty('inert', true);

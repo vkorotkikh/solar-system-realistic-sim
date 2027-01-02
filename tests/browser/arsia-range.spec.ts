@@ -216,11 +216,11 @@ test('track a drone, cycle the battery and repair hull strikes in the offline Hy
   await expectRounds(12);
   await expect(hits).toHaveText('0');
   await expect(fire).toBeEnabled({ timeout: 30_000 });
-  // Tap the shoulder shielding just below the orange longeron.
+  // Tap the exposed shoulder shielding near the bow.
   await view('overview');
   await expect(page.locator('#mode')).toHaveText('Hyperion · 563 m');
   const { width, height } = await canvas.evaluate(c => ({ width: c.clientWidth, height: c.clientHeight }));
-  await canvas.tap({ position: { x: width * .36, y: height * .465 } });
+  await canvas.tap({ position: { x: width * .32, y: height * .43 } });
   await expect(report).toHaveText('Marked · Shoulder shielding');
   await expect(page.locator('#pin')).toBeVisible();
   await strike('Kinetic hit', '1');

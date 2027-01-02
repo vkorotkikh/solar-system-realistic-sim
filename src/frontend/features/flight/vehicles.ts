@@ -44,7 +44,7 @@ export const arsia: FlightVehicle = {
     ratedMassKg: hull.dryMassKg + hull.crew.complement * hull.crew.kgPerPerson
       + hull.corvette.massKg + hull.propellantKg,
     mountsM: hull.nozzles.map(([x, y]) => {
-      const scale = 44 / Math.hypot(x, y);
+      const scale = 44.2 / Math.hypot(x, y);
       return [x * scale, y * scale, 283.25];
     }),
   },

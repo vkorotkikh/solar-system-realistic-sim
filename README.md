@@ -503,7 +503,7 @@ the flight date and your controls.
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
 | [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 265 m | 88,000 t | 8 g | Assault ship with 430 crew, 120 Marines including 12 in Force Recon, three Chariots and twelve breaching pods |
-| [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
+| [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 67.5 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
 
 Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
 Each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
@@ -558,6 +558,47 @@ or compare the [four views](backend/shipyard/Martian/assault-carrier/views/golia
 In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
 toggle **Show hull** to see the interior. These are fictional flight models.
 Kite's estimated tank load and crew are included in its 2,500 t launch mass.
+The [length comparison](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#exterior-dimensions-and-set-scale)
+covers the reference drawings, the 67.5 m hull and the clearances at launch.
+
+**Fly from D01.** Choose **Starship → Kite → Fly → Pilot view** or open the
+[pilot seat](http://127.0.0.1:5173/?flight=kite&view=pilot). Kite uses the same
+visor, movable instruments and **Free look** as the other four ships. Drag or
+swipe to look around without steering. Press **F** to face forward.
+
+**Walk from the cockpit.** Open the **Flight** panel and select **Stand up · Walk inside Kite**.
+Choose D02 to descend the inclined ladder to the [command bridge](http://127.0.0.1:5173/?flight=kite&aboard=kite-walk&deck=2).
+Cross the aisle to the ventral stairs and choose a lower deck, such as
+D08 Magazine or D10 Cargo. Drag to look and move with WASD or the touch
+arrows. The ship keeps flying and autopilot stays active if engaged.
+Return to D02, take the ladder to D01 and select **Take pilot seat**.
+
+**Inspect Kite’s cabins.** Open the [command bridge](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=2).
+Choose **Pilot ladder** to see all four stations from the stairs or **Restraint close-up**
+to inspect a harness. The [measured plan](backend/shipyard/Martian/battlecruiser-heavy-v3/kite-bridge.md)
+explains how the room fits below the [pilot seat](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=1).
+Select **Stairwell** to look down toward D03. Open the [scale drawings](http://127.0.0.1:5173/?flight=kite&aboard=kite-fit)
+to compare the 67.5 m and 46 m hulls in two sections. Choose **Flight, Ops and boarding**
+to see how the [airlock and armoury](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=3) fit ahead of the stairs. Click a drawing to open it at full size. Use **Draw** for
+red or blue marks that clear when you switch views.
+Choose **Lower decks · D04–10** to see the [cabin plans](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite-lower-decks.svg)
+from the treatment room to the cargo hatch.
+Try the [mess](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=5) for a view of both sides of a lower deck.
+Choose **Room view** for an eye-level view or use **Port close-up** and
+**Starboard close-up** to look along each bank of fittings. **Walk aboard** starts
+on the selected deck. **Inspect** takes you back to the room you reached.
+
+**Use the D03 airlock.** In [inspection](http://127.0.0.1:5173/?flight=kite&aboard=kite-room&deck=3),
+choose **Inside airlock** and **Cycle airlock** to watch the 12-second sequence.
+In [Walk](http://127.0.0.1:5173/?flight=kite&aboard=kite-walk&deck=3), walk forward between the suits
+and rifles to the yellow marks. Select **Decontaminate**. The inner hatch closes and the jets
+run with the outer hatch sealed. You can look around during the six-second wash.
+Walk back to the stairs once the inner door opens.
+
+**Mark a view.** The [exterior](http://127.0.0.1:5173/?flight=kite&aboard=kite-hull)
+shows which side faces you as you orbit. Select **Draw** to mark the view in red or
+blue. Use **Undo** or **Clear** to revise a mark. Moving the camera, changing views
+or resizing the canvas clears the overlay.
 
 **Try the railguns.** Open **Railgun practice range** while flying Hyperion or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
@@ -716,8 +757,11 @@ Launching is one-way for this flight. Wait for stern clearance before closing th
 
 Use **Follow Kite** to track its independent coast or **Rear hangar** to return to
 Hyperion, **Close doors** and **Refill bay**. **Follow ship** restores the normal
-clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion.
-**Reset orbit** starts over with Kite docked.
+clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion
+until you choose **Pilot Kite · Leave Hyperion** in the hangar controls after
+clearance. Disengage Hyperion’s autopilot before transferring. Kite keeps its
+trajectory, orientation and clock. Selecting Hyperion again starts a fresh
+flight with Kite docked.
 
 #### Launch a Scirocco dropship
 
@@ -760,15 +804,16 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 
 | View | What to try |
 | --- | --- |
-| [Deck stack](http://127.0.0.1:5173/?flight=hyperion&aboard=stack) | Zoom in on Decks 14–16. The stepped cutaway exposes all three levels of the [armored command hall](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#command-hall). |
+| [Deck stack](http://127.0.0.1:5173/?flight=hyperion&aboard=stack) | The 56 × 56 m pressure decks fit inside the 70 m tower. Zoom in on Decks 14–17 to see the three levels of the [armored command hall](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#command-hall) and the medical receiving room below. |
 | [Intelligence gallery](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14) | Follow the bridge to the balcony and turn left to look down into the hall. |
-| [Gunnery and GNC](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15) | Turn right at the first crossing for Gunnery or the second for guidance, navigation and control. The two hatch buttons take you directly to the doors. |
-| [Command deck](http://127.0.0.1:5173/?flight=hyperion&aboard=deck&deck=16) | Enter sector A, walk through the combat information center (CIC) and take either side catwalk back from the rear hatch. |
-| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first octagonal deck below the hall. |
+| [Gunnery and GNC](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15) | Turn right at the first crossing for guidance, navigation and control (GNC). Past its hatch, turn left onto the center bridge, then right onto the short spur to Gunnery. |
+| [Command deck](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=16) | Cross the 8.30 m grated bridge from the lift B platform and enter the combat information center (CIC). Return through the same vestibule to the landing. Either side catwalk leads to lift A. |
+| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Choose **Left hatch** or **Right hatch**. Enter medical receiving under the CIC and walk out through the other door. The aisles on either side connect sectors A and E. |
 | [EVA suit lockers](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
 | [Rear hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
 | [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
-| [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
+| [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Choose a deck in the [cutaway](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png) or open **Deck detail** for the [pilot station](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-detail&deck=1), [command bridge](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-detail&deck=2) or [magazine](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-detail&deck=8). Eight flights of stairs connect D02–D10. An inclined ladder connects D02 to D01. |
+| [Kite side profile](http://127.0.0.1:5173/?flight=hyperion&aboard=kite-profile) | Compare the slopes above and below the missile bays with the short, wide shoulders in **Dorsal** and **Ventral**. Choose **Show cutaway** to see inside. |
 
 **Return to flight** or **Esc** restores the outside view of the same ship. Time, position, remaining CO₂, heat and hangar state carry through.
 

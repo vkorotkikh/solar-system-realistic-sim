@@ -56,7 +56,7 @@
 <main>
 <header><strong>Hyperion &nbsp; / &nbsp; Flight dynamics</strong><span>04 &nbsp; Shoulder engines</span></header>
 <h1>How hard can Hyperion brake?</h1>
-<p class="intro">At departure, the shoulders deliver <strong>1&nbsp;g</strong> using only <strong>6.73%</strong> of reactor capacity. The magnets and their supports set the limit. As the ship gets lighter, the same force gives you more braking.</p>
+<p class="intro">At departure, the shoulders deliver <strong>1&nbsp;g</strong> using only <strong>7.19%</strong> of reactor capacity. The magnets and their supports set the limit. As the ship gets lighter, the same force gives you more braking.</p>
 <div class="lab">
   <div>
     <h2>Ship loading</h2>
@@ -105,7 +105,7 @@
 <section class="cols">
 <div>
   <h2>Why keep 1 g at launch?</h2>
-  <p>The loaded ship needs 4.265 GN along the hull. Canting each engine outward by 14° clears the ship but raises total nozzle thrust to 4.395 GN. Each shoulder supplies 1.099 GN, close to its ideal 1.137 GN ceiling.</p>
+  <p>The loaded ship needs 4.265 GN along the hull. The engines point outward by 18° in both the top and side views, a combined 24.68° from the keel. This clears the wider tower and raises total nozzle thrust to 4.693 GN. Each shoulder supplies 1.173 GN, close to its ideal 1.196 GN ceiling.</p>
   <p>The 26 T winding is already near the project limits of 153 A/mm² and 1.02 GPa. A brief overload still puts the full magnetic load on the supports.</p>
 </div>
 <div>
@@ -117,14 +117,14 @@
 <section>
 <h2>Assumptions and evidence</h2>
 <p>The reactor supplies up to 1,100 PW. The game retains only 2.3 parts per billion of drive power as heat, plus 10 MW of auxiliary load. Even the current ship relies on speculative heat removal. A rough shipyard estimate of 0.8 GW of X-rays per shoulder would overwhelm the roughly 3 GW radiators if fully absorbed.</p>
-<p>CO₂ is reaction mass. The fictional reactor uses deuterium, whose consumption the game omits. For a sense of scale, using only the two <a href="https://mipse.eecs.umich.edu/files/Gomez_presentation.pdf#page=2">primary D–D fusion branches</a> equally gives about 3.65 MeV per pair of <a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=958143#page=48">deuterons</a>. Supplying 74 PW would take roughly 846 kg of deuterium per second even with perfect energy recovery in that example. Burning fusion products would change that estimate.</p>
-<p>For scale, the <a href="https://arxiv.org/abs/2308.12301">SPARC test coil</a> reached 20.1 T at its conductor. The <a href="https://nationalmaglab.org/user-facilities/dc-field/magnets-instruments/superconducting-magnets/scm-32-t/">MagLab 32 T magnet</a> has a 34 mm bore. Hyperion assumes a 3.7 m winding bore and a 1.87 m plasma throat. These experiments do not validate a spacecraft drive.</p>
+<p>CO₂ is reaction mass. The fictional reactor uses deuterium, whose consumption the game omits. For a sense of scale, using only the two <a href="https://mipse.eecs.umich.edu/files/Gomez_presentation.pdf#page=2">primary D–D fusion branches</a> equally gives about 3.65 MeV per pair of <a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=958143#page=48">deuterons</a>. Supplying 79.05 PW would take roughly 904 kg of deuterium per second even with perfect energy recovery in that example. Burning fusion products would change that estimate.</p>
+<p>For scale, the <a href="https://arxiv.org/abs/2308.12301">SPARC test coil</a> reached 20.1 T at its conductor. The <a href="https://nationalmaglab.org/user-facilities/dc-field/magnets-instruments/superconducting-magnets/scm-32-t/">MagLab 32 T magnet</a> has a 34 mm bore. Hyperion assumes a 3.7 m winding bore and a 1.92 m plasma throat. These experiments do not validate a spacecraft drive.</p>
 <p><a href="https://www.syfy.com/the-expanse/photos/the-science-of-the-expanse-season-1-episode-1">SYFY’s notes on The Expanse</a> describe a flip and burn. The shoulder engines and their ratings belong to this simulation.</p>
 <details>
   <summary>Equations and scope</summary>
   <ul>
     <li>Reference mass = 270,000 t dry + 204 t crew + 2,500 t Kite + 162,168.51 t CO₂. The curve shows continuous force-limited acceleration. The pilot command rounds down to 0.01 g. Zero fuel cuts thrust.</li>
-    <li>Ideal force per nozzle = C<sub>F</sub> πr² B² / (2μ₀), using r = 0.935 m and C<sub>F</sub> ≈ 1.53946 from the shipyard’s <a href="https://www.grc.nasa.gov/www/k-12/airplane/rktthsum.html">ideal gas nozzle approximation</a>. Its magnetic pressure bound is a design assumption. The mean winding radius is 2.03 m and hoop thickness is 0.54 m.</li>
+    <li>Ideal force per nozzle = C<sub>F</sub> πr² B² / (2μ₀), using r = 0.96 m and C<sub>F</sub> ≈ 1.53617 from the shipyard’s <a href="https://www.grc.nasa.gov/www/k-12/airplane/rktthsum.html">ideal gas nozzle approximation</a>. Its magnetic pressure bound is a design assumption. The mean winding radius is 2.03 m and hoop thickness is 0.54 m.</li>
     <li>Gross thrust = mass × selected acceleration / cos(cant). <a href="https://descanso.jpl.nasa.gov/SciTechBook/series4/Electric_Propulsion_2nd_edition.pdf#page=44">Classical jet power</a> = gross thrust × 32,000 km/s ÷ 2. Divide by 95% efficiency for drive input. The game charges one tenth of classical propellant flow. This economy cannot describe that same physical exhaust by itself.</li>
     <li>Braking opposite velocity in empty space at constant commanded acceleration a, from speed v, gives t = 1.2 s + v/a and d = 1.2 s × v + v²/(2a). The estimates include shutter travel. They exclude gravity, steering, sideways drift, changing nozzle temperature, damage, crew tolerance and relativistic effects.</li>
   </ul>
@@ -136,7 +136,10 @@
   const byId = id => document.getElementById(id);
   const write = (id, value) => byId(id).textContent = value;
   const tonnes = 162168.5101234805, reference = 270000 + 204 + 2500 + tonnes;
-  const g0 = 9.80665, axial = 1 / Math.hypot(1, Math.SQRT2 * Math.tan(Math.PI / 18));
+  const g0 = 9.80665, projectedCant = 18 * Math.PI / 180;
+  const axial = 1 / Math.hypot(1, Math.SQRT2 * Math.tan(projectedCant));
+  // Isentropic expansion from the refitted throat to the 2.1 m exit radius.
+  const throatRadius = .96, thrustCoefficient = 1.53616834;
   const fits = [[26, 1], [32, 1.5], [38, 2], [46, 3]];
   const format = (v, digits = 0) => v.toLocaleString('en-US', {minimumFractionDigits:digits, maximumFractionDigits:digits});
   function load(massT, g) {
@@ -152,7 +155,7 @@
       if (!event.target.closest('label')) row.querySelector('input').click();
     });
     const pressure = field ** 2 / (2 * mu0);
-    const ideal = 4 * 1.539455206 * Math.PI * .935 ** 2 * pressure * axial / (reference * 1000 * g0);
+    const ideal = 4 * thrustCoefficient * Math.PI * throatRadius ** 2 * pressure * axial / (reference * 1000 * g0);
     const winding = 2 * field * Math.hypot(2.03, .825) / (mu0 * 1.65 * .36);
     const {inputPW, heatMW} = load(reference, g);
     row.insertCell().innerHTML = '<label><input type="radio" name="fit" value="' + i + '"' + (i ? '' : ' checked') + '> ' + field + ' T · ' + (i ? 'Concept' : 'Installed') + '</label>';

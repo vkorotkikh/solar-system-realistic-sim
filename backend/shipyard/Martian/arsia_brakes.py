@@ -8,9 +8,9 @@ from .. import solids as S
 
 # The side elevation shows one of two equal transverse offsets. The true cant is
 # larger, so use the axial projection when converting braking force to drive load.
-# Ten degrees is the least whole degree that keeps each exhaust outboard of the
-# waist steering plumes. The hull alone would allow about half of that.
-CANT_DEG = 10
+# Leave more than a metre between the brake exhaust and the steering
+# plumes from the widened tower when both are at full power.
+CANT_DEG = 18
 SLOPE = math.sqrt(2) * math.tan(math.radians(CANT_DEG))
 COS = 1 / math.hypot(1, SLOPE)
 BRAKES = {
@@ -22,14 +22,14 @@ BRAKES = {
     "maxG": 1,
 }
 
-# A magnetic nozzle holds at most the pressure of its field, B²/2μ₀. A 5:1
+# A magnetic nozzle holds at most the pressure of its field, B²/2μ₀. A 4.8:1
 # expansion gives a monatomic plasma a thrust coefficient of 1.54. The throat
 # field is the assumption that sets the rating.
-THROAT_RADIUS, THROAT_FIELD_T, THRUST_COEFFICIENT = .935, 26, 1.54
+THROAT_RADIUS, THROAT_FIELD_T, THRUST_COEFFICIENT = .96, 26, 1.54
 
 # In a shoulder's radial section, X points out and Z towards the bow. The
 # nozzle frame has its origin on the lip and its Z axis along the exhaust.
-MOUTH = np.array([44., 283.25])
+MOUTH = np.array([44.2, 283.25])
 AXIS = COS * np.array([SLOPE, 1])
 ACROSS = COS * np.array([1, -SLOPE])
 WELL_X, WELL_Y, FLOOR = 2.9, 5.05, -3.8

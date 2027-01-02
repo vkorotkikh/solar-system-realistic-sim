@@ -10,7 +10,7 @@ import { Attitude, type SteeringObserver } from './attitude';
 import { brakeCapacityG, createDriveMixer } from './driveMixer';
 import { advanceDoors, assistedBurn, grossThrust, timeToOpen } from './assistedBurn';
 import { steeringOutput } from './rcsPhysics';
-import { arsia, carrierStructure, driveImpulsePerKg, supportsDriveAssist, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
+import { arsia, carrierStructure, driveImpulsePerKg, supportsDriveAssist, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, kite, type FlightVehicle } from './vehicles';
 import { Dropship } from './dropshipDynamics';
 import { DriveThermal } from './thermal';
 import { BayDynamics, KITE, type BayAction } from './bayDynamics';
@@ -313,6 +313,17 @@ export class MarsFlight {
     this.holdAttitude();
   }
 
+  private get flipSeconds() {
+    if (this.vehicle.id !== 'kite') return 220;
+    // Kite's opposed banks accelerate for half a turn and brake for half.
+    // Use the slower transverse axis at the current tank load, then allow
+    // 15 s for the attitude loop to settle and one 5 s guidance interval.
+    const { jetN, pitchArmM } = this.vehicle.rcs;
+    const { elements } = this.properties.inertia;
+    const alpha = jetN * pitchArmM / Math.max(elements[0], elements[4]);
+    return 2 * Math.sqrt(Math.PI / alpha) + 20;
+  }
+
   private guide() {
     if (!this.pilot?.active) return;
     const { standardGravity } = this.vehicle;
@@ -325,7 +336,7 @@ export class MarsFlight {
       position: this.position, velocity: this.velocity, bow: this.bow, omega: this.attitude.omega.length(),
       gravity, elapsed: this.elapsed,
       maxAccel: this.sustainedGravity * standardGravity, cruiseAccel: this.cruiseG * standardGravity,
-      remainingDv: this.remainingDv, turnSeconds: 220,
+      remainingDv: this.remainingDv, turnSeconds: this.flipSeconds,
       bodies: this.sources.map(b => b.velocity ? b as NavBody : { ...b, velocity: new Vector3() }),
     });
     if (command) this.aim.copy(command.direction);
@@ -435,6 +446,48 @@ export class MarsFlight {
   }
 
   get baySafe() { return this.vehicle.hasHangar && this.steadyCoast; }
+
+  get canPilotKite() {
+    // The launch operation ends only after the stern clears the hull and
+    // the corvette is moving outward. The carrier doors can still be open.
+    return this.vehicle.hasHangar && this.bay.launched && this.bay.operation !== 'launch'
+      && !!this.kite && !this.kite.impact && !this.impact && !this.pilot?.active && !this.route;
+  }
+
+  /** Continue the released corvette's orbit with independent flight controls. */
+  takeKiteHelm(): MarsFlight | null {
+    const craft = this.kite;
+    if (!craft || !this.canPilotKite) return null;
+    const jd = this.epoch + (this.elapsed - this.elapsedAtEpoch) / DAY_SECONDS;
+    // Bay operations assume constant loaded mass. Kite starts burning its
+    // own tank inventory here, with no charge for Hyperion's manoeuvres.
+    const flight = new MarsFlight(jd, this.field, kite);
+    flight.elapsed = flight.elapsedAtEpoch = this.elapsed;
+    flight.position.copy(craft.position);
+    flight.velocity.copy(craft.velocity);
+    flight.attitude.orientation.copy(craft.orientation);
+    flight.attitude.omega.copy(craft.attitude.omega);
+    flight.attitude.alpha.copy(craft.attitude.alpha);
+    flight.attitude.angularMomentum.copy(craft.attitude.angularMomentum);
+    flight.bow.set(0, 0, 1).applyQuaternion(craft.orientation);
+    flight.holdAttitude();
+    flight.trail.length = 0;
+    for (const point of craft.trail) flight.trail.push(point.clone());
+    flight.nextSample = this.nextSample;
+    // Keep a local reference for manual steering and calendar jumps. Hyperion
+    // may have targeted a different planet since the corvette separated.
+    const local = flight.localBody;
+    if (local && local.name !== 'Mars') {
+      const reference = new FlightDirector(local, 'level');
+      reference.stop();
+      const track = this.pilot?.target.name === local.name ? this.pilot.kiteTrail : [];
+      flight.pilot = Object.assign(reference, {
+        trail: track.map(point => point.clone()), kiteTrail: [], dropTrails: [],
+      });
+    }
+    return flight;
+  }
+
   get departingDrop() { return this.departing; }
   get driveLocked() { return this.bay.requiresCoast || this.departing !== null; }
   get dropSafe() {
@@ -493,7 +546,7 @@ export class MarsFlight {
     const pitch = new Quaternion().setFromAxisAngle(STARBOARD, this.bay.pitch);
     const arm = KITE_COM.clone().applyQuaternion(pitch).add(BERTH).sub(this.properties.com);
     const dv = new Vector3().crossVectors(omega, arm).applyQuaternion(orientation);
-    const attitude = new Attitude(this.bow);
+    const attitude = new Attitude(this.bow, kite);
     attitude.orientation.multiplyQuaternions(orientation, pitch);
     attitude.omega.copy(omega).applyQuaternion(pitch.invert());
     attitude.angularMomentum.copy(attitude.omega).applyMatrix3(KITE_INERTIA);
@@ -700,8 +753,11 @@ export class MarsFlight {
       const untilDry = a > 0 ? this.remainingDv / a : Infinity;
       const dt = Math.min(interval, untilDry);
       const before = this.attitude.orientation.clone();
-      // Reserve the last partial burn for the main drive. No angular impulse without propellant.
-      const canSteer = !departing && this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
+      // Reserve the final powered step for the main drive. On coast, fire
+      // the last partial RCS pulse even if a full step would empty the tanks.
+      const canSteer = !departing && this.propellant > 0
+        && (!a || this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg));
+      const steerDt = canSteer && !a ? Math.min(dt, this.propellant / this.attitude.maxFlow) : dt;
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
       const launch = departing?.launchAcceleration(dt);
       if (departing && launch) departing.recoil(this, launch, dt / 2);
@@ -709,8 +765,10 @@ export class MarsFlight {
       else if (this.thermal.limited) primary = this.driveMixer(thrustN, this.mass);
       const burn = assistedBurn(this, primary, thrustN, this.mass, this.propellant, this.thermal, this.brakeDoors, dt);
       const { mixer } = burn;
-      this.attitude.step(dt, target, this.properties.inertia, canSteer, observe, mixer);
+      this.attitude.step(steerDt, target, this.properties.inertia, canSteer, observe, mixer);
       this.mixedThrustN = mixer ? thrustN : 0;
+      const steeringFlow = this.attitude.rcsFlow;
+      if (steerDt < dt) this.attitude.step(dt - steerDt, target, this.properties.inertia, false);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
       // Unequal canted brakes produce a net transverse force. Rotate the whole
       // impulse together and keep the separate launch reaction out of drive Δv.
@@ -763,10 +821,12 @@ export class MarsFlight {
       const gross = grossThrust(this, thrustN, this.attitude.assistBrakeN);
       const x = gross / this.mass * flown / impulsePerKg;
       const loss = -Math.expm1(-x);
-      const jets = this.attitude.rcsFlow * flown;
+      const jets = steeringFlow * Math.min(flown, steerDt);
       const total = this.mass * loss + jets * (x > 0 ? loss / x : 1);
       this.thermal.step(flown > 0 ? Math.max(0, total - jets) * impulsePerKg / flown : 0, flown);
-      this.propellant = flown >= untilDry ? 0 : Math.max(0, this.propellant - total);
+      // A final pulse's mass-to-time conversion can leave a few ulps of fuel.
+      const left = this.propellant - total;
+      this.propellant = flown >= untilDry || left <= 4 * Number.EPSILON * this.propellant ? 0 : left;
       this.rcsPropellant += jets;
       expelled += jets;
       const carried = this.carriedKg;

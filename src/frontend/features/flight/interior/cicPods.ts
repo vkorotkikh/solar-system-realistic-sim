@@ -1,124 +1,60 @@
+import { roomShell } from './cic';
+import { sideWall } from './cicWalks';
+import { pods, roomHalfWidth, roomLength } from './commandRooms';
 import type { Station } from './deck';
 
 const black = 0x091016, coal = 0x1c2832, slate = 0x384957, steel = 0x637989;
 const ash = 0xa6b7bf, oxide = 0xaf3729;
 const ice = 0xc4edfc, mint = 0x84f7ce, amber = 0xff853e;
 const sides = [-1, 1], right = Math.PI / 2;
-export const pods = [
-  { name: 'GUNNERY', front: 12.55, back: 17.55, y: -6.35 },
-  { name: 'GNC', front: 19.65, back: 23.6, y: 3.05 },
-] as const;
+export { pods };
 type Pod = typeof pods[number];
 
-function portal({ box, wall, light, panel, rail, sign }: Station, { front, y, name }: Pod) {
-  // The threshold meets the far edge of the crossing, flush with the open guard.
-  const x = front + .25;
-  wall(x, y, .5, 2, 2.34);
-  box(x, y, .022, .5, 2, .044, steel);
-  box(x, y, 2.395, .48, 1.66, .11, ash);
-  light(x, y, 2.349, .18, 1.15, .018, ice);
-  panel(x, y, 2.63, .488, 2.63, .38, black);
-  sign(name, name === 'GNC' ? .79 : 1.76, .345, front, y, 2.63, -1);
-  sign('WALKWAY', 1.76, .345, front + .5, y, 2.63, 1);
-  panel(x, y, 2.98, .44, 2.51, .25, slate);
-  panel(x - .184, y, 2.98, .09, 2.13, .209, oxide);
-  for (let i = -12; i <= 12; i++) box(x - .231, y + i * .077, 2.98, .026, .035, .157, black, -.38);
-  for (const s of sides) {
-    wall(x, y + s * 1.9, .5, 1.8);
-    wall(x, y + s * .81, .5, .38, 2.02);
-    box(x, y + s * 1.87, 1.19, .28, 1.716, 2.38, ash);
-    box(x, y + s * 1.105, 1.12, .475, .21, 2.24, steel);
-    box(x, y + s * .875, 2.225, .48, .544, .152, steel, -s * .76);
-    light(x, y + s * 1.029, 1.092, .49, .027, 1.908, ice);
-    panel(x, y + s * 1.294, 1.36, .46, .154, .374, black);
-    for (const t of sides) light(x, y + s * 1.294, 1.36 + t * .075, .47, .093, .035, t < 0 ? ice : amber);
-
-    // Keep a handhold within reach as crew turn back through the hatch.
-    const grip = y + s * 1.829;
-    panel(x + .152, grip, 1.22, .059, 1.107, 1.884, slate);
-    panel(x + .175, grip, 1.54, .04, .884, .884, coal);
-    for (let i = 0; i < 5; i++) box(x + .198, grip, 1.44 + i * .085, .029, .625, .032, steel);
-    rail(x + .224, grip, 1.04, .046, .991, .046, ash);
-    for (const t of sides) box(x + .195, grip + t * .469, 1.04, .108, .067, .065, black);
-
-    // Recessed web, crossed gussets and a strip lamp beside the corner vents.
-    const cy = y + s * 1.91;
-    panel(x - .148, cy, 1.235, .042, 1.087, 2.142, black);
-    for (const t of sides) box(x - .18 + .004 * t, cy, 1.235, .095, .098, 2.291, ash, t * .464);
-    box(x - .182, cy, 1.235, .084, 1.075, .086, ash);
-    panel(x - .207, cy, 1.235, .068, .342, .264, steel);
-    box(x - .16, y + s * 2.53, 1.19, .135, .164, 2.38, slate);
-    light(x - .23, y + s * 2.53, 1.19, .027, .084, 1.986, ice);
-    panel(x - .111, y + s * 1.719, 2.738, .062, .825, .361, steel);
-    for (let i = -1; i <= 1; i++) box(x - .148, y + s * 1.719, 2.738 + i * .074, .026, .661, .038, black);
-    for (let i = 0; i < 16; i++) box(x - .173, y + s * 2.68, .481 + i * .094, .107, .097, .058, oxide, -.35);
-  }
-}
-
-function shell(p: Station, roof: Station, { front, back, y }: Pod) {
-  const { box, wall, panel, light } = p;
-  const bays = Math.round(back - front);
-  const mid = (front + back) / 2, length = back - front, pitch = length / bays;
-  // A shallow ribbed underside keeps the deck clear of the CIC crown below.
-  box(mid, y, -.052, length, 5.6, .104, coal);
-  wall(back - .19, y, .38, 5.6);
-  box(back - .105, y, 1.19, .21, 5.48, 2.38, steel);
-  for (const x of [front + .25, back - .105]) {
-    box(x, y, 2.76, .201, 3.808, .84, ash);
-    for (const s of sides) box(x, y + s * 1.904, 2.34, .194, .84 * Math.SQRT2, .84 * Math.SQRT2, ash, right / 2);
-  }
-  wall(mid, y, length, 5.6, 2.98);
-  roof.box(mid + .073, y, 3.15, length - .146, 3.808, .12, slate);
-  roof.box(mid, y, 3.014, length - .74, .43, .068, steel);
-  for (const s of sides) {
-    wall(mid, y + s * 2.631, length, .338);
-    wall(mid, y + s * 2.32, length, .96, 2.34);
-    box(mid, y + s * 2.618, 1.19, length - .16, .195, 2.38, black);
-    for (const z of [.123, 2.283]) box(mid, y + s * 2.661, z, length, .26, .246, ash);
-    roof.box(mid, y + s * 2.28, 2.77, length, 1.26, .18, ash, -s * right / 2);
-    box(mid, y + s * .844, .011, length - .46, .036, .018, ash);
-    box(mid, y + s * 2.06, -.123, length, .39, .073, steel);
-    for (let i = 0; i < bays; i++) {
-      const x = front + (i + .5) * pitch;
-      panel(x, y + s * 2.519, 1.24, .098, pitch - .049, 2.242, slate, 0, right);
-      box(x, y + s * 2.46, 2.135, pitch - .092, .04, .073, oxide);
-      box(x, y + s * 2.74, 1.2, .104, Math.hypot(pitch - .13, 2.07), .124, steel,
-        (i % 2 ? -1 : 1) * Math.atan2(2.07, pitch - .13), right);
-      box(x, y + s * 2.732, 1.2, pitch, .084, .075, steel);
-      box(x, y + s * 2.73, .191, .426, .135, .228, slate);
-      light(x, y + s * 2.789, .192, .268, .021, .047, ice);
-      box(x, y + s * 1.657, .003, pitch - .025, 1.54, .015, slate);
-      roof.box(x, y + s * 1.06, 3.047, pitch, .316, .101, black);
-      roof.light(x, y + s * 1.06, 2.992, pitch - .187, .173, .023, ice);
-    }
-  }
+function floor({ box, light }: Station, centre: number, y: number, accent: number) {
+  // Keep both undersides flush. They pass just above the CIC roof.
+  box(centre, y, -.08, roomLength, 2 * roomHalfWidth, .16, coal);
+  const bays = 10, pitch = roomLength / bays;
   for (let i = 0; i < bays; i++) {
-    const x = front + (i + .5) * pitch;
-    box(x, y, .004, pitch - .025, 1.59, .014, slate);
-    box(x, y, -.119, .134, 5.54, .057, steel);
-    light(x, y, -.151, .078, 1.314, .017, ice);
-    const inset = i === 0 ? .174 : 0;
-    roof.box(x + inset / 2, y, 3.237, pitch - .038 - inset, 3.786, .092, ash);
-    roof.box(x + inset / 2, y, 3.057, pitch - .039 - inset, 1.45, .081, coal);
+    const x = centre + (i + .5 - bays / 2) * pitch;
+    box(x, y, .007, pitch - .025, 1.59, .014, slate);
+    for (const s of sides) {
+      box(x, y + s * .844, .008, pitch - .025, .036, .016, ash);
+      if (i % 2 === 0) light(x, y + s * .844, .017, .52, .027, .006, ice);
+      box(x, y + s * 1.72, .005, pitch - .025, 1.66, .01, black);
+      box(x, y + s * 2.55, .008, pitch - .025, .052, .016, accent);
+      box(x, y + s * 3.53, .005, pitch - .025, 1.85, .01, slate);
+    }
   }
 }
 
-// Brace the nearer room to the side wall, leaving the second crossing clear.
-function supports({ box, rail }: Station, { front, back, y, name }: Pod) {
+// Each floor ties directly into the nearest side of the hall. Keep the
+// crossed stays outside the room, between the end crossings.
+function supports({ box }: Station, centre: number, y: number) {
+  const side = Math.sign(y), edge = Math.abs(y) + roomHalfWidth;
+  const reach = sideWall - edge, mid = side * (edge + reach / 2);
   for (const s of sides) {
-    if (name === 'GNC') {
-      const cy = y + s * 2.06;
-      box(back + .2, cy, 1.22, .4, .27, 2.51, slate);
-      for (const z of [.022, 2.403]) box(back + .2, cy, z, .4, .56, .268, steel);
-    } else {
-      const x = (front + back) / 2 + s * 1.68;
-      const end = -11.55, edge = y - 2.7, reach = edge - end, mid = (edge + end) / 2;
-      box(x, end + .088, 1.187, .56, .176, 2.66, steel);
-      for (const z of [.022, 2.352]) box(x, mid, z, .33, reach, .268, slate);
-      for (const t of sides) box(x + t * .066, mid, 1.187, .129, Math.hypot(reach - .14, 2.33),
-        .152, steel, t * Math.atan2(2.33, reach - .14));
-      rail(x + s * .209, mid, .111, .103, reach, .103, oxide);
+    const x = centre + s * roomLength / 3;
+    for (const t of sides) {
+      box(x, mid + t * (reach - .07) / 2, 1.12, .5, .07, 2.54, steel);
+      box(x, mid, 1.12 + t * 1.16, .33, reach, .22, slate);
+      box(x + t * .066, mid, 1.12, .129, Math.hypot(reach - .14, 2.32),
+        .13, steel, t * Math.atan2(2.32, reach - .14));
     }
+  }
+}
+
+// Stowage and local equipment racks leave a service aisle behind the desks.
+function rack({ box, wall, panel, light }: Station, x: number, y: number, side: number, accent: number) {
+  const at = (offset: number) => y + side * offset;
+  wall(x, at(4.275), 1.92, .55);
+  box(x, at(4.32), 1.13, 1.92, .46, 2.24, coal);
+  for (const s of sides) {
+    const u = x + s * .47;
+    panel(u, at(4.07), 1.15, .09, .89, 2.05, slate, 0, right);
+    for (let i = 0; i < 4; i++) box(u, at(4.021), 1.73 + .066 * i, .63, .02, .03, black);
+    box(u, at(4.015), 1.52, .64, .034, .068, accent);
+    light(u + .2, at(4.015), 1.37, .142, .03, .028, ice);
+    box(u - s * .315, at(4.012), 1.12, .065, .04, .26, black);
   }
 }
 
@@ -145,7 +81,7 @@ function seat({ box, panel, rail, wall }: Station, x: number, y: number, s: numb
   }
 }
 
-function consoleBank(p: Station, x: number, y: number, s: number, gunnery: boolean) {
+function consoleBank(p: Station, x: number, y: number, s: number, gunnery: boolean, channel: number) {
   const { wall, box, panel, light } = p;
   wall(x, y + s * 2.096, 1.94, .802);
   // The wings carry the desk, with knee room under the sloping key bed.
@@ -156,15 +92,16 @@ function consoleBank(p: Station, x: number, y: number, s: number, gunnery: boole
     for (let i = 0; i < 4; i++) box(u, y + s * 1.783, .51 + i * .046, .211, .023, .021, black);
   }
   box(x, y + s * 2.08, .871, 1.932, .752, .147, coal, s * .151);
+  box(x, y + s * 2.349, 1.01, .72, .135, .26, steel);
   panel(x, y + s * 2.352, 1.583, .264, 1.939, 1.073, black, 0, right);
   box(x, y + s * 2.217, 1.583, 1.764, .029, .863, 0x102433);
-  const trace = (i: number) => s * Math.sin(i * .54) * .26;
+  const trace = (i: number) => s * Math.sin(i * .54 + channel) * .26;
   for (let i = -5; i <= 5; i++) {
     const u = x + i * .146;
     box(u, y + s * 1.981, .95, .119, .298, .078, slate, s * .151);
     light(u, y + s * 2.056, 1.008, .088, .041, .022, i % 4 ? ice : amber, s * .151);
     if (gunnery) {
-      const level = [4, 3, 4, 5, 3, 2][(i + 5) % 6];
+      const level = [4, 3, 4, 5, 3, 2][(i + 5 + channel) % 6];
       for (let j = 0; j < level; j++) light(u, y + s * 2.191, 1.35 + j * .117, .096, .032, .062,
         j === level - 1 ? amber : ice);
     } else {
@@ -181,8 +118,11 @@ function consoleBank(p: Station, x: number, y: number, s: number, gunnery: boole
 
 // The shared plot faces the door. Draw the scope or the orbital plane with
 // short chords in the deck's existing instanced light batch.
-function plot({ panel, box, light, sign }: Station, { back, y, name }: Pod) {
+function plot({ panel, box, light, sign, wall }: Station, { back, y, name }: Pod) {
   const x = back - .36, z = 1.62, gunnery = name === 'GUNNERY';
+  // Include the three contact indicators standing proud of the display.
+  wall(back - .187, y, .374, 4.88);
+  box(back - .104, y, 1.235, .142, 4.88, 2.41, coal);
   panel(back - .238, y, 1.438, .164, 2.42, 2.003, steel);
   panel(back - .312, y, 1.438, .058, 2.273, 1.843, black);
   sign(gunnery ? 'FIRE CONTROL' : 'TRAJECTORY', 1.444, .249, x, y, .788, -1);
@@ -230,10 +170,17 @@ function plot({ panel, box, light, sign }: Station, { back, y, name }: Pod) {
 export function addPod(p: Station, roof: Station, deck: number) {
   if (deck !== 15) return;
   for (const pod of pods) {
-    shell(p, roof, pod);
-    portal(p, pod);
-    supports(p, pod);
+    const gunnery = pod.name === 'GUNNERY', accent = gunnery ? oxide : 0x328c91;
+    const centre = (pod.front + pod.back) / 2;
+    roomShell(p, roof, pod.y, pod.name, accent, pod.front);
+    p.sign('WALKWAY', 1.274, .255, pod.front + .043, pod.y, 2.68, 1);
+    floor(p, centre, pod.y, accent);
+    supports(p, centre, pod.y);
     plot(p, pod);
-    for (const s of sides) consoleBank(p, (pod.front + pod.back) / 2, pod.y, s, pod.name === 'GUNNERY');
+    for (const s of sides) for (let i = 0; i < 3; i++) {
+      const x = centre + (i - 1) * 2.55;
+      consoleBank(p, x, pod.y, s, gunnery, s > 0 ? i : i + 3);
+      rack(p, x, pod.y, s, accent);
+    }
   }
 }

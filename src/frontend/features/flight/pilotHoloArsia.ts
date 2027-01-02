@@ -5,7 +5,7 @@ import type { FlightVehicle } from './vehicles';
 export function buildArsia(vehicle: FlightVehicle, { loft, shell, point, rim, flat }: HoloBuilder) {
   const { nozzles, nozzleRadiusM: r, nozzleStationM = 0, lengthM } = vehicle;
 
-  for (const [x, y] of nozzles) {
+  for (const [i, [x, y]] of nozzles.entries()) {
     const sx = Math.sign(x), sy = Math.sign(y);
     const bell: Station = [nozzleStationM, r, r, x, y];
     loft('armor', [bell, [20, 18, 18, x, y]], rim, 'drive');
@@ -23,8 +23,11 @@ export function buildArsia(vehicle: FlightVehicle, { loft, shell, point, rim, fl
     shell('hull', [mantle(18, 86, 20), mantle(33, 86, 20), mantle(164, 82, 22), mantle(178, 77, 26)], 'inset');
 
     // The strut ends at the brake mouth used by pilotHoloDrive.
-    const brake = 44 / Math.SQRT2;
-    loft('detail', [[174, 14, 14, 43 * sx, 43 * sy], [283.25, 7.5, 7.5, brake * sx, brake * sy]], rim);
+    const brake = vehicle.brakes?.mountsM[i];
+    if (brake) {
+      const [bx, by, bz] = brake;
+      loft('detail', [[174, 14, 14, 43 * sx, 43 * sy], [bz, 7.5, 7.5, bx, by]], rim);
+    }
 
     // Paired radiator webs splay out from the crest, above the two heat shields.
     for (const vertical of [false, true]) {
@@ -46,8 +49,11 @@ export function buildArsia(vehicle: FlightVehicle, { loft, shell, point, rim, fl
     return [[a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a], [b, -a], [a, -b]]
       .map(([x, y]) => point(x, y, z));
   };
+  // arsia._tower after station conversion. Deep aft cuts clear the brakes,
+  // then the flats reach their full 52 m width on the 70 m tower.
   shell('hull', [belt(45, 44, 25), belt(65, 49, 25), belt(184, 49, 25), belt(204, 34, 13),
-    belt(289, 31.5, 16), belt(415, 31.5, 16), belt(431, 22, 13)]);
+    belt(290.125, 35, 17), belt(326.125, 35, 26), belt(415.57, 35, 26),
+    belt(420.68, 29.25, 14.625), belt(431, 22, 13)]);
   loft('inset', [[40, 22, 22], [46, 22, 22]], rim);
   loft('inset', [[116, 19, 2, 0, -49], [179, 19, 2, 0, -49]], flat);
 

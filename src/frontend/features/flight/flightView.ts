@@ -20,6 +20,7 @@ import { rigBrakes } from './brakingRig';
 import { attachHullLights } from './hullLights';
 import { rigHullEffects } from './hullEffects';
 import { isDoorPart, rigDoors } from './doorRig';
+import { rigKiteDefence } from './interior/kiteDefence';
 import { createFlyingKite, placeKiteAtBay } from './interior/kitePose';
 import { createBerth } from './interior/hangar';
 import arsiaGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
@@ -97,7 +98,11 @@ export async function loadFlightView(
   let opening = 0;
   let cutter: ReturnType<typeof createFlyingKite> | undefined;
   let berth: ReturnType<typeof createBerth> | undefined;
+  const rig = vehicle.id === 'kite' ? rigKiteDefence(model) : undefined;
+  let deployment = 1;
   model.traverse(part => {
+    // The downloadable GLB contains the cutaway. Exterior flight needs only the armour.
+    if (vehicle.id === 'kite' && part.userData.name === 'Ten pressure decks') part.visible = false;
     if (!(part instanceof Mesh)) return;
     if (isDoorPart(part)) doorParts.push(rigDoors(part));
     // The pressure vessel, tanks and fittings are enclosed behind opaque armour.
@@ -330,6 +335,7 @@ export async function loadFlightView(
     // trajectories refer to mass centres, but Kite's model origin is geometric.
     if ((opening || free) && !cutter) {
       cutter = createFlyingKite();
+      cutter.setDefence(deployment);
       cutter.root.scale.setScalar(1 / AU_M);
       root.add(cutter.root);
     }
@@ -377,7 +383,8 @@ export async function loadFlightView(
     for (const [i, { outer, inner }] of engines.entries()) {
       const value = jetPowers?.[i] ?? power;
       outer.visible = inner.visible = value > 0;
-      outer.scale.y = 7 * value;
+      // A short idle plume would intersect the landing shoes below Kite’s drive lip.
+      outer.scale.y = vehicle.id === 'kite' ? Math.max(1, 7 * value) : 7 * value;
       inner.scale.y = .65 * outer.scale.y;
       outer.material.uniforms.power.value = value;
     }
@@ -510,6 +517,12 @@ export async function loadFlightView(
 
   return {
     root, update, select, observeJets: updateHull.observe,
+    setDefence(progress: number) {
+      if (progress === deployment) return;
+      deployment = progress;
+      rig?.(progress);
+      cutter?.setDefence(progress);
+    },
     get mode() { return view; },
     dispose() {
       releasePilot();

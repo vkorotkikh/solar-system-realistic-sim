@@ -6,7 +6,7 @@ useMesaWebGl();
 test.skip(({ browserName }) => browserName !== 'chromium', 'Real WebGL scene');
 test.afterEach(async ({ page }) => retireWebGlPage(page));
 
-test('looking around and centering the view leave a paused Auto turn intact', async ({ page, baseURL }) => {
+for (const ship of ['Hyperion', 'Kite']) test(`${ship} keeps a paused Auto turn intact while looking around and centering`, async ({ page, baseURL }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -14,15 +14,20 @@ test('looking around and centering the view leave a paused Auto turn intact', as
     if (/\[frame:|\[workspace\]|THREE\.WebGLProgram/.test(entry.text())) errors.push(entry.text());
   });
   await page.route(url => url.origin !== new URL(baseURL!).origin, route => route.abort());
-  await page.goto('/?flight=arsia&view=pilot&approach=mars&renderScale=0.5&maxPixelRatio=1', { waitUntil: 'domcontentloaded' });
+  const start = ship === 'Hyperion' ? 'arsia&approach=mars' : 'kite';
+  await page.goto('/?flight=' + start + '&view=pilot&renderScale=0.5&maxPixelRatio=1', { waitUntil: 'domcontentloaded' });
   const flight = (id: string) => page.locator('#flight-' + id);
   const canvas = page.locator('#space-canvas');
   const gaze = page.locator('#pilot-gaze');
   const bow = page.locator('#pilot-bow');
   await expect(bow).toBeVisible({ timeout: 80_000 });
-  await expect(flight('state')).toHaveText('Paused');
+  await expect(flight('callsign')).toHaveText(ship.toUpperCase());
   await page.locator('#panel-toggle').click();
-  await flight('target').selectOption('Mars');
+  if (ship === 'Kite') await flight('pause').click();
+  await expect(flight('state')).toHaveText('Paused');
+  // Kite starts in a circular Mars orbit, where a local Auto turn completes immediately.
+  const target = ship === 'Kite' ? 'Venus' : 'Mars';
+  await flight('target').selectOption(target);
   await flight('auto-turn').click();
   await expect(flight('nav-phase')).toContainText('Auto turn');
   const helm = page.locator('#flight-state, #flight-elapsed, #flight-turn, #flight-live-g, #flight-nav-phase');
@@ -64,7 +69,7 @@ test('looking around and centering the view leave a paused Auto turn intact', as
   await page.locator('#pilot-center').click();
   await centered();
   await expect(flight('target')).toBeDisabled();
-  await expect(flight('target')).toHaveValue('Mars');
+  await expect(flight('target')).toHaveValue(target);
   await expect(helm).toHaveText(initial);
   expect(errors).toEqual([]);
 });

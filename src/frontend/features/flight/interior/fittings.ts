@@ -6,10 +6,10 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { arsia } from '../vehicles';
-import { commandLevels, commandOffset, isCommandDeck } from './commandLayout';
+import { commandLevels, isCommandDeck } from './commandLayout';
 import { sheet } from './deck';
+import { outerHatch } from './pressure';
 import type { Obstacle } from './crew';
-import { roomSpawn } from './squareRooms';
 
 const black = 0x10161e, rubber = 0x222a35, graphite = 0x414d59, steel = 0x687986, silver = 0xb3c1c8;
 const ivory = 0xe0ded4, rust = 0x9f3527, orange = 0xe98142, teal = 0x31767d;
@@ -112,7 +112,6 @@ function contactShadows(obstacles: Obstacle[]) {
 // Parts use metre dimensions, Z up, -Y toward the observer. Keep the draw count independent
 // of the number of lockers, straps, controls etc. Only the UVs vary per instrument panel.
 function batches(deck: number) {
-  const square = isCommandDeck(deck);
   const root = new Group();
   const obstacles: Obstacle[] = [];
   const frame = new Matrix4();
@@ -171,11 +170,9 @@ function batches(deck: number) {
     if (item === bunks) berths += bunkHeights.length;
     if (sector !== i) suitNumber = 0;
     sector = i;
-    const axis = square ? 0 : i * Math.PI / 4;
+    const axis = i * Math.PI / 4;
     const angle = axis + yaw;
-    const center = new Vector3(x, y, 0);
-    if (square) center.x += commandOffset;
-    else center.applyMatrix4(new Matrix4().makeRotationZ(axis));
+    const center = new Vector3(x, y, 0).applyMatrix4(new Matrix4().makeRotationZ(axis));
     obstacles.push({ x: center.x, y: center.y, hx: item.width / 2, hy: item.depth / 2, angle });
     frame.makeRotationZ(angle).setPosition(center);
     item.draw(kit);
@@ -287,6 +284,32 @@ const display = fixture(2.22, .56, ({ box, screen, lamp }) => {
   for (const s of sides) {
     box(steel, s * .533, -.097, .543, .992, .044, .811);
     for (let n = 0; n < 7; n++) box(rubber, s * .533, -.119, .221 + n * .046, .742, .015, .018);
+  }
+});
+
+// Standing worktop for the deep corner bays. The low angled screen can be
+// read from the aisle or from the plan and shares the room's instrument atlas.
+const worktop = fixture(1.88, .92, ({ box, screen, lamp }) => {
+  box(rubber, 0, 0, .055, 1.62, .75, .11);
+  box(graphite, 0, .04, .536, 1.53, .62, .86);
+  for (const s of sides) {
+    const x = s * .375;
+    for (const z of [.302, .662]) {
+      box(steel, x, -.289, z, .715, .05, .334);
+      box(black, x, -.325, z + .073, .31, .025, .072);
+      box(silver, x, -.339, z + .094, .29, .027, .027);
+    }
+  }
+  const tilt = .22;
+  box(rubber, 0, .25, .996, 1.42, .15, .123);
+  box(steel, 0, 0, 1.02, 1.88, .89, .105, tilt);
+  box(black, 0, -.013, 1.079, 1.43, .8, .019, tilt);
+  screen(0, -.016, 1.091, 1.34, .69, tilt);
+  for (const s of sides) {
+    box(rubber, s * .814, -.013, 1.079, .133, .8, .019, tilt);
+    for (let j = -2; j <= 2; j++) {
+      lamp(j === 2 ? amber : cyan, s * .814, .143 * j - .016, 1.091 + .143 * j * Math.tan(tilt), .055, .093, .01, tilt);
+    }
   }
 });
 
@@ -514,31 +537,32 @@ const fabricator = fixture(2.16, 1.14, ({ box, lamp, drum, screen }) => {
   screen(.446, -.563, .534, .859, .418);
 });
 
-// From the lift outward, two built-ins on each inner wall, two on each outer wall and
-// one island in the wider outer bay. The opposite wall can have a complementary fit.
-type Layout = [Fixture, Fixture, Fixture, Fixture, Fixture];
-const watch: Layout = [display, consoleSeat, consoleSeat, servers, bench];
-const command: Layout = [display, consoleSeat, display, consoleSeat, plot];
-const tactical: Layout = [display, plot, display, consoleSeat, bench];
-const comms: Layout = [servers, consoleSeat, servers, display, consoleSeat];
-const briefing: Layout = [display, bench, display, lockers, mess];
-const ready: Layout = [lockers, suits, suits, lockers, bench];
-const ward: Layout = [cot, lockers, cot, cot, bench];
-const triage: Layout = [display, cot, lockers, consoleSeat, cot];
-const kitchen: Layout = [galley, lockers, galley, galley, pallet];
-const dining: Layout = [galley, mess, lockers, galley, mess];
-const plant: Layout = [tanks, consoleSeat, tanks, tanks, pallet];
-const repair: Layout = [tools, lockers, tools, display, pallet];
-const machine: Layout = [display, fabricator, tools, fabricator, pallet];
-const storage: Layout = [lockers, pallet, lockers, lockers, pallet];
-const service: Layout = [display, tools, tanks, tools, bench];
+// Each side has two inner and three outer built-ins. The longer diagonal
+// sectors have room for a second low island before the perimeter walk.
+type Layout = [
+  near: Fixture, facing: Fixture, far: Fixture, end: Fixture, utility: Fixture, island: Fixture, corner: Fixture,
+];
+const watch: Layout = [display, consoleSeat, consoleSeat, servers, display, bench, worktop];
+const command: Layout = [display, consoleSeat, display, consoleSeat, lockers, plot, worktop];
+const comms: Layout = [servers, consoleSeat, servers, display, lockers, consoleSeat, worktop];
+const briefing: Layout = [display, bench, display, lockers, display, mess, bench];
+const ready: Layout = [lockers, suits, suits, lockers, display, bench, bench];
+const ward: Layout = [cot, lockers, cot, cot, display, bench, cot];
+const triage: Layout = [display, cot, lockers, consoleSeat, lockers, cot, worktop];
+const kitchen: Layout = [galley, lockers, galley, galley, lockers, pallet, pallet];
+const dining: Layout = [galley, mess, lockers, galley, display, mess, mess];
+const plant: Layout = [tanks, consoleSeat, tanks, tanks, display, pallet, worktop];
+const repair: Layout = [tools, lockers, tools, display, lockers, pallet, pallet];
+const machine: Layout = [display, fabricator, tools, fabricator, tools, pallet, worktop];
+const storage: Layout = [lockers, pallet, lockers, lockers, display, pallet, pallet];
+const service: Layout = [display, tools, tanks, tools, display, bench, worktop];
 
 type Room = [name: string, port: Layout, starboard?: Layout];
 type Deck = [Room, Room, Room, Room, Room, Room, Room, Room];
 function quarters(team: string, common: number, duty: number): Deck {
   // Four racks on either wall and a ninth rack in alternate sectors.
   // Keep common and duty fixtures on the remaining islands, clear of the aisles.
-  const racks = (island: Fixture): Layout => [bunks, bunks, bunks, bunks, island];
+  const racks = (island: Fixture): Layout => [bunks, bunks, bunks, bunks, lockers, island, bench];
   function room(i: number, label: string): Room {
     const name = i === common ? `${team} lounge` : i === duty ? 'Duty station' : label;
     const extra = i === common ? mess : i === duty ? consoleSeat : lockers;
@@ -594,18 +618,6 @@ const decks: Record<number, Deck> = {
     ['Crew mess', dining], ['Breakfast room', dining], ['Night watch mess', dining, kitchen], ['Coffee station', kitchen],
     ['Wardroom', dining, briefing], ['Watch lounge', briefing], ['Mess annex', dining], ['Tray return', kitchen, dining],
   ],
-  14: [
-    [commandLevels[14].room, watch], ['Signals watch', comms], ['Imagery analysis', watch], ['Contact library', comms, watch],
-    ['Intelligence fusion', command, comms], ['Secure archive', comms], ['Analysts', watch, command], ['Intel briefing', briefing],
-  ],
-  15: [
-    [commandLevels[15].room, command], ['Helm', command], ['Trajectory plot', command, watch], ['Inertial guidance', watch],
-    ['Fire control', tactical, command], ['Rail batteries', watch, comms], ['Missile control', command], ['Weapons links', comms],
-  ],
-  16: [
-    [commandLevels[16].room, command, tactical], ['Threat tracking', watch], ['Point defence', watch, command], ['Targeting', watch],
-    ['Fleet command', command, comms], ['Fleet links', comms], ['Damage control', watch, service], ['CIC briefing', briefing, command],
-  ],
   17: [
     ['Triage', triage], ['Surgery', triage, ward], ['Intensive care', ward], ['Recovery', ward, triage],
     ['Diagnostics', triage, watch], ['Medical stores', storage], ['Pharmacy', storage, triage], ['Sickbay', ward],
@@ -654,54 +666,42 @@ const decks: Record<number, Deck> = {
   ],
 };
 
-// The command hall provides its own equipment. Its neighbouring rooms use the
-// same department fixtures and instrument atlas as the radial decks.
-function furnishRoom(place: ReturnType<typeof batches>['place'], i: number, port: Layout, starboard: Layout) {
-  const { y } = roomSpawn(i);
-  if (i === 1 || i === 7) {
-    // Single bank in each narrow wing, leaving a continuous aisle by the hall.
-    const side = Math.sign(y);
-    const bank = [port[0], starboard[1], port[2], starboard[3], port[4], starboard[4]];
-    bank.forEach((item, j) => {
-      place(item, i, 8.15 + 2.5 * j, side * (15.04 - item.depth / 2), side > 0 ? 0 : Math.PI);
-    });
-    place(port[3], i, 23.77 - port[3].depth / 2, y, -halfPi);
-    return;
-  }
-  for (const side of sides) {
-    const [near, facing, , end, island] = side > 0 ? port : starboard;
-    const yaw = side > 0 ? 0 : Math.PI;
-    place(near, i, .32, y + side * (2.76 - near.depth / 2), yaw);
-    place(facing, i, -2.52, y + side * (2.76 - facing.depth / 2), yaw);
-    const rear = side > 0 ? end : island;
-    place(rear, i, -6.38 + rear.depth / 2, y + side * 1.34, halfPi);
-  }
-}
+// Both Walk and the longitudinal cut use these metre marks. Built-ins are
+// measured along a sloping wall. The other fixtures use sector coordinates.
+export const fixturePositions = {
+  near: 8.65, far: 18.8, end: 22.48, utility: 25.8, wallInset: .32,
+  facingBack: outerHatch - .565, facingInset: 1.36,
+  islandX: 20.45, islandInset: 1.33, cornerX: 27, cornerY: 3.5,
+} as const;
 
 export function createFittings(number: number) {
+  // The protected levels have their own stations, crossings and collision geometry.
+  if (isCommandDeck(number)) {
+    return { root: new Group(), rooms: [commandLevels[number].room], obstacles: [], berths: 0 };
+  }
   const deck = decks[number];
   if (!deck) throw new RangeError(arsia.name + ' has decks 1 through 32');
   const { place, build } = batches(number);
+  const positions = fixturePositions;
   const half = Math.PI / 8, c = Math.cos(half), s = Math.sin(half);
   deck.forEach(([, port, starboard = port], i) => {
-    if (isCommandDeck(number)) {
-      if (i) furnishRoom(place, i, port, starboard);
-      return;
-    }
     for (const side of sides) {
-      const [near, facing, far, end, island] = side === 1 ? port : starboard;
+      const [near, facing, far, end, utility, island, corner] = side === 1 ? port : starboard;
       const yaw = side === 1 ? 0 : Math.PI;
       // Measure along the sloping partition and then inward along its normal.
       function againstWall(item: Fixture, along: number) {
-        const inset = .32 + item.depth / 2;
+        const inset = positions.wallInset + item.depth / 2;
         place(item, i, along * c + inset * s, side * (along * s - inset * c), yaw + side * half);
       }
-      againstWall(near, 8.5);
-      // Duty stations and suit lockers face the lift through the open hatch.
-      place(facing, i, 12.61 - facing.depth / 2, side * (1.36 + facing.width / 2), -halfPi);
-      againstWall(far, 15.8);
-      againstWall(end, 18.48);
-      place(island, i, 16.45, side * (1.33 + island.depth / 2), yaw);
+      // Leave clearance at the return from the straight inner wall.
+      againstWall(near, positions.near);
+      // Duty stations and suit lockers face the cross-deck aisle.
+      place(facing, i, positions.facingBack - facing.depth / 2, side * (positions.facingInset + facing.width / 2), -halfPi);
+      againstWall(far, positions.far);
+      againstWall(end, positions.end);
+      againstWall(utility, positions.utility);
+      place(island, i, positions.islandX, side * (positions.islandInset + island.depth / 2), yaw);
+      if (i % 2) place(corner, i, positions.cornerX, side * positions.cornerY, yaw);
     }
   });
   return build(deck.map(([name]) => name));

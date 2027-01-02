@@ -45,6 +45,15 @@
 }
 #aboard-canvas {display:block;width:100%;height:100%; touch-action:none;cursor:grab;outline-offset:-3px}
 #aboard-canvas:active {cursor:grabbing}
+#aboard-kite-sheet {position:absolute;inset:0;color:#a8d5e7;cursor:zoom-in}
+#aboard-kite-sheet img {display:block;width:100%;height:calc(100% - 60px);object-fit:contain}
+#aboard-kite-sheet span {position:absolute;bottom:22px;left:16px;font-size:13px}
+#aboard[data-drawing] :is(#aboard-canvas,.aboard-stamp,#aboard-frame) {visibility:hidden}
+#aboard[data-drawing][data-view=kite] #aboard-hint {display:none}
+#aboard[data-drawing] .kite-aspect::before {content:none}
+@media (max-width:1249px) {
+  #aboard-kite-sheet span {display:none}
+}
 .aboard-stamp {
   position:absolute; left:26px; top:24px; color:var(--muted);pointer-events:none;
   text-shadow:0 2px 5px black;font-size:13px;
@@ -63,6 +72,12 @@
   border-radius:7px;pointer-events:none;font-size:12px;
 }
 #aboard[data-view="walk"] .aboard-stamp {padding:12px 16px;background:#081017db;border-radius:8px}
+#aboard.battlecruiser .aboard-stamp {
+  top:12px;left:14px;max-width:calc(100% - 140px);padding:5px 10px;
+  background:#081017db;border-radius:8px;line-height:1.3;
+}
+.battlecruiser .aboard-stamp h2 {margin:2px 0}
+.battlecruiser:is([data-view="walk"],[data-view="kite-walk"],[data-room]) .aboard-scene::before {display:none}
 .aboard-menu {
   background:var(--panel); overflow:auto; border-left:1px solid var(--line); scrollbar-width:thin;
   scrollbar-color:#38505c var(--panel); overscroll-behavior:contain;
@@ -75,6 +90,8 @@
 .aboard-floor-controls {display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:5px;}
 #aboard select {font-size:13px;min-height:38px;padding:5px 6px}
 #aboard .aboard-floor-controls button {padding:0;font-size:18px}
+#aboard-footprint {margin-top:0}
+#aboard-stack-plan {width:100%;margin-top:12px}
 #aboard-directory, #aboard-rooms {margin-top:17px}
 #aboard-directory button,#aboard-levels button,#aboard-sectors button {
   width:100%;display:flex;align-items:center;padding:10px;gap:12px;color:#cfdae0;
@@ -92,13 +109,15 @@
 .aboard-stats dd {margin:3px 0 0;font:600 17px var(--type)}
 .aboard-actions {display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:18px}
 #aboard .aboard-actions button {font-size:12px;padding:4px;}
-.aboard-actions button:not(:disabled),#aboard-cutaway {border-color:#59949c;color:#b3eff1}
-#aboard-cutaway, #aboard-catwalk {width:100%}
-#aboard-catwalk {margin-top:12px}
+.aboard-actions button:not(:disabled),#aboard-cutaway,#aboard-stack-plan,#aboard-inspect-airlock {border-color:#59949c;color:#b3eff1}
+#aboard-cut-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:17px 20px 0}
+#aboard #aboard-cut-controls button {padding-inline:4px}
+#aboard-kite-section,#aboard-kite-camera,#aboard-inspect-airlock {grid-column:1/-1}
 #aboard-launch {width:100%;margin-top:7px}
 #aboard-launch:not(:disabled){background:var(--ember,#ff884a);color:#111820;border-color:transparent}
-#aboard-catwalk[aria-pressed="true"] {color:#ff995f;border-color:#cf6f3d}
-#aboard-levels {margin:12px 0}
+#aboard-profile[aria-pressed="true"],#aboard-catwalk[aria-pressed="true"],#aboard-approach button[aria-pressed="true"] {color:#ff995f;border-color:#cf6f3d}
+#aboard-kite-dimensions {display:block}
+#aboard-levels {margin-top:12px}
 #aboard-levels button {padding-block:8px}
 .aboard-bottom {border-top:1px solid var(--line);justify-content:flex-end;gap:10px}
 .aboard-clock {display:flex;align-items:center;gap:22px;margin-right:auto;font:600 18px var(--type)}
@@ -119,6 +138,42 @@
   .aboard-stamp {left:10px;top:14px}
   .aboard-stamp h2 {font-size:17px}
   #aboard-hint {font-size:10px;padding:7px}
+  .battlecruiser .aboard-section {padding:15px 14px}
+  #aboard-menu #aboard-deck {font-size:12px;padding-inline:4px}
+  #aboard-cut-controls {padding:14px 14px 0}
+}
+@media(min-width:761px) and (max-width:900px) {
+  .battlecruiser .aboard-head,.battlecruiser .aboard-id {gap:8px}
+  .battlecruiser .aboard-id strong {font-size:16px}
+  .battlecruiser .aboard-head nav {gap:2px}
+  #aboard.battlecruiser #aboard-exit {font-size:12px;padding-inline:9px}
+}
+/* Keep the wide deck and crew views above the controls on portrait tablets.
+   The tall stack and corvette use the full height beside the directory. */
+@media(min-width:761px) and (max-aspect-ratio:4/5) {
+  #aboard.battlecruiser[open]:is([data-view="deck"],[data-view="walk"]) {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:68px minmax(0,1fr) 280px 68px;
+  }
+  .battlecruiser:is([data-view="deck"],[data-view="walk"]) .aboard-menu {
+    border-left:none;border-top:1px solid var(--line);
+  }
+  .battlecruiser:is([data-view="deck"],[data-view="walk"]) #aboard-floors {
+    display:grid;grid-template-columns:43% 1fr;column-gap:22px;align-content:start;
+    grid-template-rows:repeat(5,max-content) 1fr;padding:16px 20px;
+  }
+  .battlecruiser #aboard-rooms {grid-area:1/2/7/3;margin-top:0}
+  .battlecruiser #aboard-sectors {display:grid;grid-template-columns:1fr 1fr}
+  .battlecruiser #aboard-sectors button:only-child {grid-column:1/-1}
+  .battlecruiser #aboard-sectors button {min-height:43px;padding:6px;gap:6px}
+}
+@media(max-height:760px) {
+  #aboard-menu .aboard-section {padding-block:12px}
+  #aboard-menu .aboard-stats {row-gap:12px}
+  #aboard-menu .aboard-actions {margin-top:14px}
+  #aboard-cut-controls {padding-top:12px}
+  #aboard-menu #aboard-directory, #aboard-menu #aboard-rooms {margin-top:12px}
+  #aboard-menu #aboard-directory button,#aboard-sectors button {padding-block:7px}
 }
 @media(max-width:760px) {
   #aboard[open] {grid-template-columns:minmax(0,1fr);grid-template-rows:94px minmax(0,1fr) min(33vh,280px) 60px}
@@ -135,17 +190,71 @@
   .aboard-bottom {padding:0 10px;gap:5px}
   #aboard .aboard-bottom .button, #aboard-rate {font-size:11px;padding:5px;min-width:0}
   #aboard-rate {width:75px}
+  .battlecruiser #aboard-rate {width:86px;font-size:11px}
   .aboard-clock{font-size:14px}
   #aboard-hint {font-size:10px;bottom:5px;max-width:98%;white-space:normal;width:max-content}
+  .battlecruiser .aboard-keys button {padding:0}
+}
+@media(min-width:540px) and (max-width:760px) and (min-height:521px) {
+  #aboard-menu #aboard-directory:not([hidden]),#aboard-levels,#aboard-sectors {display:grid;grid-template-columns:1fr 1fr;column-gap:8px}
+  #aboard-sectors button:only-child {grid-column:1/-1}
 }
 @media(max-width:359px) {
   .aboard-id {gap:8px}
   .aboard-id strong {font-size:1rem}
   #aboard-exit span {display:none}
+  .battlecruiser .aboard-head {padding-inline:8px}
+  .battlecruiser .aboard-head nav button {font-size:11px;padding-inline:1px}
 }
 @media(max-height:520px) {
   #aboard[open]{grid-template-columns:minmax(0,1fr) 255px;grid-template-rows:47px minmax(0,1fr) 48px}
   .aboard-head {display:flex;gap:6px}
   .aboard-id,.aboard-stamp,#aboard-hint {display:none}
   .aboard-head nav {flex:1}
+  #aboard-menu .aboard-section {padding:10px 12px}
+  #aboard-cut-controls {padding:10px 12px 0}
+  #aboard-menu .aboard-stats {gap:10px}
+  #aboard-menu .aboard-stats dd {font-size:15px}
+}
+@media(max-height:520px) and (min-width:521px) {
+  #aboard-menu .aboard-floor-controls {grid-template-columns:1fr 1fr}
+  #aboard-menu #aboard-deck {grid-row:1;grid-column:1/-1;font-size:12px}
+}
+@media(max-height:520px) and (max-width:620px) {
+  #aboard.battlecruiser[open]{grid-template-columns:minmax(0,1fr) 220px}
+  #aboard #aboard-exit {padding-inline:6px;font-size:12px}
+  #aboard-exit span {display:none}
+  #aboard-menu #aboard-cut-controls button {font-size:12px}
+}
+@media(max-height:520px) and (max-width:520px) {
+  #aboard.battlecruiser[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:84px minmax(0,1fr) 30vh 48px}
+  .battlecruiser .aboard-head {display:grid;gap:0;grid-template-rows:44px 40px}
+  .battlecruiser .aboard-id {display:block}
+  .battlecruiser .aboard-id svg {display:none}
+}
+@media(max-width:760px),(max-height:520px) {
+  #aboard:is(.battlecruiser,[data-view="walk"]) .aboard-stamp {display:block;max-width:calc(100% - 110px);top:8px;left:8px;padding:5px 8px}
+  #aboard:is(.battlecruiser,[data-view="walk"]) .aboard-stamp h2 {font-size:13px;margin:0}
+  #aboard:is(.battlecruiser,[data-view="walk"]) #aboard-group {display:none}
+  #aboard:is(.battlecruiser,[data-view="walk"]) #aboard-subtitle {display:block;font-size:11px}
+}
+
+#aboard-kite-lock {grid-column:1/-1;display:grid;gap:8px;padding:8px 0}
+.kite-cycle-info {display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;color:#c1d5df}
+#aboard-kite-cycle-status[data-state=running] {color:#ffb478}
+#aboard-kite-cycle-status[data-state=complete] {color:#7be7d6}
+#aboard-kite-cycle-time {font:600 12px var(--type);color:var(--muted)}
+#aboard-kite-cycle-progress {appearance:none;width:100%;height:4px;border:0;border-radius:3px;overflow:hidden;background:var(--line)}
+#aboard-kite-cycle-progress::-webkit-progress-bar {background:var(--line)}
+#aboard-kite-cycle-progress::-webkit-progress-value {background:#7be7d6}
+#aboard-kite-cycle-progress::-moz-progress-bar {background:#7be7d6}
+#aboard-kite-enter {grid-column:1/-1}
+#aboard-pdc {width:calc(100% - 40px);margin:8px 20px 0}
+#aboard-kite-walk .button {width:100%}
+#aboard-kite-stops {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:14px 0}
+#aboard-kite-stops button {min-height:40px;color:#d9f4f9;border:1px solid #40535f;border-radius:7px;background:#152834;font:600 13px var(--type);cursor:pointer}
+#aboard #aboard-kite-stops button[aria-current=true] {color:var(--accent);border-color:var(--accent);opacity:1}
+#aboard[data-view="kite-walk"] .aboard-stamp {background:#071019d9;padding:8px 12px;border-radius:6px}
+@media (pointer:coarse),(max-width:760px) {
+  #aboard[data-view="kite-walk"] #aboard-hint {display:none}
 }

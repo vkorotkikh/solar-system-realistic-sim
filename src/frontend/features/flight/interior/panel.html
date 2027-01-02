@@ -4,7 +4,7 @@
       <path d="M14 0 27 32 14 24 1 32Zm0 8L7 24l7-4 7 4Z" fill-rule="evenodd"/>
       <path d="m14 27 7 5-7-2-7 2Z"/>
     </svg>
-    <div><strong id="aboard-name"></strong><small>Martian battlecruiser</small></div>
+    <div><strong id="aboard-name"></strong><small id="aboard-type">Martian battlecruiser</small></div>
   </div>
   <nav aria-label="Onboard views">
     <button data-view="stack">Deck stack</button>
@@ -12,11 +12,15 @@
     <button data-view="walk">Walk</button>
     <button data-view="hangar">Rear hangar</button>
     <button data-view="kite">Kite</button>
+    <button data-view="kite-walk" hidden>Walk</button>
   </nav>
   <button id="aboard-exit" class="button">Return to flight <span aria-hidden="true">↗</span></button>
 </header>
 <main class="aboard-scene">
-  <canvas tabindex="0" id="aboard-canvas" aria-label="Interactive ship interior" aria-describedby="aboard-hint"></canvas>
+  <a id="aboard-kite-sheet" target="_blank" rel="noopener" title="Open drawing at full resolution" hidden>
+    <img alt="" draggable="false"><span>Open full size ↗</span>
+  </a>
+  <canvas tabindex="0" id="aboard-canvas" aria-label="Interactive ship interior" aria-describedby="aboard-title aboard-subtitle aboard-hint"></canvas>
   <div class="aboard-stamp">
     <span id="aboard-group"></span>
     <h2 id="aboard-title"></h2>
@@ -32,33 +36,64 @@
     <button data-code="Space">Up</button><button data-code="KeyC">Down</button>
   </div>
 </main>
-<aside class="aboard-menu" aria-label="Ship controls">
+<aside class="aboard-menu" id="aboard-menu" aria-label="Ship controls">
   <div class="aboard-section" id="aboard-floors">
     <label for="aboard-deck">Deck selector</label>
     <div class="aboard-floor-controls">
       <button class="button" id="aboard-up" aria-label="Toward bow">↑</button>
-      <select id="aboard-deck"></select>
+      <select id="aboard-deck" aria-describedby="aboard-height aboard-footprint"></select>
       <button class="button" id="aboard-down" aria-label="Toward stern">↓</button>
     </div>
     <p id="aboard-height"></p>
-    <div id="aboard-directory"></div>
+    <p id="aboard-footprint"></p>
+    <button class="button" id="aboard-stack-plan" hidden></button>
+    <div id="aboard-directory" role="group" aria-label="Deck directory"></div>
     <div id="aboard-approach" hidden>
       <p id="aboard-route"></p>
-      <div class="aboard-actions" id="aboard-pods" hidden>
+      <div class="aboard-actions" id="aboard-pods" role="group" aria-label="Enter a command room" hidden>
         <button class="button" id="aboard-gunnery">Gunnery hatch</button>
         <button class="button" id="aboard-gnc">GNC hatch</button>
       </div>
+      <div class="aboard-actions" id="aboard-receiving" role="group" aria-label="Enter medical receiving" hidden>
+        <button class="button" id="aboard-left-hatch">Left hatch</button>
+        <button class="button" id="aboard-right-hatch">Right hatch</button>
+      </div>
     </div>
     <div id="aboard-rooms" hidden>
-      <label>Enter a sector</label>
-      <div id="aboard-sectors"></div>
+      <label id="aboard-entry">Enter a sector</label>
+      <div id="aboard-sectors" role="group" aria-labelledby="aboard-entry"></div>
     </div>
   </div>
+  <div id="aboard-kite-walk" class="aboard-section" hidden>
+    <label id="aboard-kite-location"></label>
+    <p id="aboard-kite-route" role="status"></p>
+    <button id="aboard-kite-wash" class="button" aria-describedby="aboard-kite-route" hidden>Decontaminate</button>
+    <button id="aboard-kite-seat" class="button button--primary">Take pilot seat</button>
+    <div id="aboard-kite-stops" role="group" aria-label="Stairs and ladder destinations" aria-describedby="aboard-kite-route"></div>
+    <button id="aboard-kite-leave" class="button">Inspect this deck</button>
+  </div>
+  <div id="aboard-cut-controls" hidden>
+    <button id="aboard-cutaway" class="button">Show exterior</button>
+    <button id="aboard-profile" class="button" aria-pressed="false" hidden>Side profile</button>
+    <select id="aboard-kite-section" aria-label="Kite cutaway view" hidden></select>
+    <select id="aboard-kite-camera" aria-label="Kite exterior camera" hidden></select>
+    <div id="aboard-kite-lock" hidden>
+      <div class="kite-cycle-info">
+        <span id="aboard-kite-cycle-status" role="status" data-state="ready">Inner hatch open</span>
+        <span id="aboard-kite-cycle-time"></span>
+      </div>
+      <progress id="aboard-kite-cycle-progress" aria-label="Airlock inspection cycle" value="0" max="1"></progress>
+      <button id="aboard-kite-cycle" class="button" aria-describedby="aboard-kite-cycle-status">Cycle airlock</button>
+    </div>
+    <button id="aboard-kite-enter" class="button button--primary" hidden>Walk aboard</button>
+    <button id="aboard-catwalk" class="button" aria-pressed="false">Catwalk view</button>
+    <button id="aboard-inspect-airlock" class="button" hidden></button>
+  </div>
+  <button id="aboard-pdc" class="button" aria-pressed="true" hidden>Stow PDCs</button>
   <div class="aboard-section" id="aboard-berth" hidden>
     <label>Ventral bay</label>
     <p id="aboard-bay-size"></p>
-    <button id="aboard-catwalk" class="button" aria-pressed="false">Catwalk view</button>
-    <h3 id="aboard-status" role="status"></h3>
+    <h3><span id="aboard-status" role="status"></span></h3>
     <dl class="aboard-stats">
       <div><dt>Bay pressure</dt><dd id="aboard-air"></dd></div>
       <div><dt>Air bank</dt><dd id="aboard-bank"></dd></div>
@@ -83,12 +118,12 @@
   </div>
   <div class="aboard-section" id="aboard-cutter" hidden>
     <label>Corvette · Kite</label>
-    <p id="aboard-kite-size"></p>
-    <div id="aboard-levels" aria-label="Corvette decks"></div>
+    <p id="aboard-kite-size">
+      <span id="aboard-kite-dimensions"></span>
+      <span id="aboard-kite-pitch"></span>
+    </p>
     <p id="aboard-kite-note"></p>
-  </div>
-  <div class="aboard-section" id="aboard-cut-controls" hidden>
-    <button id="aboard-cutaway" class="button">Show exterior</button>
+    <div id="aboard-levels" role="group" aria-label="Corvette decks" aria-describedby="aboard-kite-note"></div>
   </div>
   <div class="aboard-section aboard-instruments">
     <label>Live instruments</label>
@@ -100,7 +135,7 @@
     </dl>
     <div id="aboard-walker" hidden>
       <p id="aboard-contact"></p>
-      <p>Use WASD to move and drag to look. Space jumps or pulls up. C pulls down. Counter your drift when weightless.</p>
+      <p>Use WASD to move. Drag or use the arrow keys to look. Space jumps or pulls up. C pulls down. Counter your drift when weightless.</p>
     </div>
     <p id="aboard-interlock"></p>
   </div>

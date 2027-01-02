@@ -29,7 +29,9 @@ function offline(page, file, after = '') {
 offline(read('views/shipyard.html'), 'views/shipyard.html',
   "import { finishInspector } from './model.mjs'; finishInspector(window.shipViewer.parts);");
 if (fs.existsSync('viewer.html')) {
-  offline(read('viewer.html').replace('/*SHIP*/', () => JSON.stringify(data)), 'index.html');
+  offline(read('viewer.html')
+    .replace('/*STYLE*/', () => read('../../../../src/frontend/features/flight/interior/kiteMarkup.css'))
+    .replace('/*SHIP*/', () => JSON.stringify(data)), 'index.html');
 }
 
 offline(read('range/study.html'), 'arsia-2126.html');

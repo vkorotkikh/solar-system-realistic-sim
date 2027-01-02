@@ -54,10 +54,11 @@ test('solar inspection restores the full slider without advancing or reanchoring
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
-  await page.goto('/?flight=hyperion&view=map&renderScale=0.5&maxPixelRatio=1');
+  await page.goto('/?flight=hyperion&view=map&uiWidth=500&uiHeight=600&renderScale=0.5&maxPixelRatio=1');
   const f = (id: string) => page.locator('#flight-' + id);
   const slider = page.locator('#time-scale');
   const date = page.locator('#time-date');
+  const play = page.locator('#toggle-play');
   const inspect = f('inspect-sun');
   await expect(f('map-key')).toBeVisible({ timeout: 80_000 });
   await f('rate').selectOption('10');
@@ -82,8 +83,14 @@ test('solar inspection restores the full slider without advancing or reanchoring
   await page.locator('#now-time').click();
   await expect(date).toHaveText('2026-09-21');
   await slider.press('Home');
-  await page.locator('#toggle-play').click();
-  await expect(date).not.toHaveText('2026-09-21');
+  await expect(slider).toHaveAttribute('aria-valuetext', '-120.0 d/s');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await play.press('Enter');
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  // Resume updates the button synchronously. The date waits for the Sun to
+  // render, which can take several seconds on software WebGL.
+  await expect.poll(async () => Date.parse((await date.textContent())!), { timeout: 30_000 })
+    .toBeLessThan(Date.parse('2026-09-21'));
   await inspect.click();
   await expect(f('map')).toHaveAttribute('aria-pressed', 'true');
   await expect(f('state')).toHaveText('Paused');

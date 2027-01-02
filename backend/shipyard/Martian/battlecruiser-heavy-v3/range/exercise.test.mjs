@@ -6,7 +6,7 @@ import { chargeSeconds, cycleSeconds, exitSeconds, firingSeconds } from './cycle
 import { contact, Exercise, railLimits } from './exercise.mjs';
 
 const spec = JSON.parse(readFileSync(new URL('../flight.json', import.meta.url), 'utf8'));
-const panel = new Vector3(31.89375, 4, 318);
+const panel = new Vector3(35.39375, 4, 318); // Waist channel on the starboard flat.
 const outward = new Vector3(1, 0, 0);
 
 function exercise(damage) {

@@ -8,7 +8,7 @@ import { createBerth } from '../../../../src/frontend/features/flight/interior/h
 import { levels, floorZ, pitch } from '../../../../src/frontend/features/flight/interior/cutter.ts';
 import { createFlyingKite, placeKiteAtBay } from '../../../../src/frontend/features/flight/interior/kitePose.ts';
 
-export function bayPreview(hull, meshes, controls, redraw) {
+export function bayPreview(hull, meshes, controls, redraw, frameKite) {
   const $ = id => document.getElementById(id);
   const slides = meshes.filter(isDoorPart).map(rigDoors);
   const group = new Group();
@@ -18,29 +18,55 @@ export function bayPreview(hull, meshes, controls, redraw) {
   light.position.set(-8, -30, 17);
   group.add(light);
   let berth, cutter, flight, animation, lastOpening = 0;
-  let cut = true;
+  let cut = true, deckCentre = null;
+  const camera = $('kite-camera');
   const stop = $('kite-stop');
   $('kite-mass').textContent = '≈ ' + (ship.corvette.massKg / 1000).toLocaleString('en-US') + ' t';
+  $('kite-size').textContent = ship.corvette.lengthM + ' m · ' + levels.length + ' decks · ' + pitch + ' m floor spacing';
   $('kite-length').textContent = ship.corvette.lengthM + ' m';
   $('kite-beam').textContent = ship.corvette.beamM + ' m';
-  levels.forEach(([label], index) => stop.add(new Option(String(index+1).padStart(2,'0')+' · '+label, index)));
+  const pdc = $('kite-pdc');
+  pdc.onclick = () => {
+    const deployed = pdc.getAttribute('aria-pressed') !== 'true';
+    pdc.setAttribute('aria-pressed', String(deployed));
+    pdc.textContent = deployed ? 'Stow PDCs' : 'Deploy PDCs';
+    cutter.setDefence(deployed ? 1 : 0);
+    redraw();
+  };
+  const deckNumber = index => String(index+1).padStart(2,'0');
+  levels.forEach(([label], index) => stop.add(new Option(deckNumber(index)+' · '+label, index)));
   function inspect() {
     cutter.setCutaway(cut);
-    cutter.select(cut && stop.value !== '' ? Number(stop.value) : null);
+    const active = cut && stop.value !== '' ? Number(stop.value) : null;
+    cutter.select(active);
+    deckCentre = active === null ? null : floorZ(levels.length - 1 - active) + pitch / 2;
+    $('kite-view').textContent = !cut ? 'Hull' : active === null ? 'All decks' : 'D' + deckNumber(active);
     stop.disabled = !cut;
     $('picked').hidden = true;
     $('section').textContent = cut ? 'Show hull' : 'Show cutaway';
-    redraw();
   }
-  stop.onchange = inspect;
-  $('section').onclick = () => { cut = !cut; inspect(); };
+  function refocus() {
+    inspect();
+    frameKite();
+  }
+  stop.onchange = refocus;
+  camera.onchange = () => {
+    // A side elevation needs the whole ventral half of the pressure hull.
+    if (camera.value === 'side') cut = false;
+    refocus();
+  };
+  $('section').onclick = () => {
+    cut = !cut;
+    if (cut && camera.value === 'side') camera.value = 'front';
+    refocus();
+  };
   function pickDeck(point) {
     if (!cut) return;
     const z = cutter.root.worldToLocal(point).z;
     const index = levels.length - 1 - Math.floor((z - floorZ(0) + .22) / pitch);
     if (!levels[index]) return;
     stop.value = String(index);
-    inspect();
+    refocus();
     return stop.selectedOptions[0].text;
   }
   function moveDoors(opening) {
@@ -70,6 +96,7 @@ export function bayPreview(hull, meshes, controls, redraw) {
     cutter.root.position.set(0,0,0);
     cutter.root.quaternion.identity();
     cutter.updateJets();
+    cutter.setDefence(!solo || pdc.getAttribute('aria-pressed') === 'true' ? 1 : 0);
     if (solo) inspect();
     else { cutter.setCutaway(false); cutter.select(null); }
   }
@@ -121,5 +148,9 @@ export function bayPreview(hull, meshes, controls, redraw) {
     }
     animation = requestAnimationFrame(step);
   }
-  return { group, reset, play, pickDeck, get playing() { return !!flight; } };
+  return {
+    group, reset, play, pickDeck,
+    get playing() { return !!flight; },
+    get deckCentre() { return deckCentre; },
+  };
 }

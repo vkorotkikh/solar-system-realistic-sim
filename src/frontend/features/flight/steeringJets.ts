@@ -41,24 +41,35 @@ function exhaustMesh(ports: Vector3[], radius: number) {
     transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     uniforms: {
       power: { value: 0 }, spread: { value: spread / radius }, radius: { value: radius },
-      exits: { value: ports.length },
+      exits: { value: ports.length }, lengthScale: { value: 1 },
     },
+    // Short pulses scale the mesh along its axis. Scale the flare around each
+    // outlet too, so the cone keeps its half-angle and clears the nozzle lip.
     vertexShader: `varying float d, facing;
+      uniform float spread, radius, lengthScale;
       void main(){
-        vec4 p = modelViewMatrix * vec4(position, 1.);
         d = uv.y < 0. ? -1. : 1. - uv.y;
+        vec3 point = position, n = normal;
+        if (d >= 0.) {
+          point.xz += normalize(n.xz) * radius * spread * (lengthScale - 1.) * d;
+          n.y *= lengthScale;
+        }
+        vec4 p = modelViewMatrix * vec4(point, 1.);
         vec3 ray = isOrthographic ? vec3(0.,0.,-1.) : normalize(p.xyz);
-        facing = abs(dot(normalize(normalMatrix * normal), ray));
+        facing = abs(dot(normalize(normalMatrix * n), ray));
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `varying float d, facing;
-      uniform float power, spread;
+      uniform float power, spread, lengthScale;
       void main(){
         float s = max(0., d);
-        float emission = pow(1. + spread * s, -3.) * (1. - smoothstep(.65, 1., s));
-        float alpha = d < 0. ? .96 : .57 * facing * emission;
-        vec3 color = mix(vec3(.73,.87,1.), vec3(.19,.53,.86), smoothstep(0.,.65,s));
-        gl_FragColor = vec4(color, power * alpha);
+        float emission = pow(1. + spread * lengthScale * s, -3.) * (1. - smoothstep(.65, 1., s));
+        // Compress the range after time averaging so brief pulses and the
+        // blue falloff stay visible. The shell contributes twice, the lip once.
+        float light = sqrt(power * emission);
+        float alpha = d < 0. ? 1.4 * light : .9 * facing * light;
+        vec3 color = mix(vec3(.83,.95,1.), vec3(.13,.47,1.), smoothstep(0.,.65,s));
+        gl_FragColor = vec4(color, alpha);
       }`,
   });
   const jet = new Mesh(geometry, material);
@@ -69,7 +80,7 @@ function exhaustMesh(ports: Vector3[], radius: number) {
 
 function addBanks(model: Object3D, vehicle: FlightVehicle): Bank[] {
   const layout = vehicle.id === 'scirocco' ? carrierJets()
-    : vehicle.id === 'kite' ? kiteJets(model) : precursorJets(model);
+    : vehicle.id === 'kite' ? kiteJets() : precursorJets(model);
   const root = new Group();
   root.name = 'Maneuvering jets';
   root.rotation.x = -Math.PI / 2; // Same +Y bow conversion as the exported GLB.
@@ -177,6 +188,7 @@ export function rigSteeringJets(model: Object3D, throats: Mesh[], vehicle: Fligh
       jet.visible = power > .0001;
       jet.material.uniforms.power.value = jet.visible ? power : 0;
       jet.scale.y = jet.visible ? Math.sqrt(duty[i] / duration) : 0;
+      jet.material.uniforms.lengthScale.value = jet.scale.y;
     }
     exposure.fill(0);
     duty.fill(0);
