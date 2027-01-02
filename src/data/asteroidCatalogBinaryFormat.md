@@ -16,6 +16,11 @@ trajectory validation. The GPU still uses Float32, and propagation is a fixed
 two-body approximation. The 100k bundle increases from 3,600,012 to 8,800,012 bytes
 before HTTP compression. Legacy ACBF v1 and ASPH reads remain supported.
 
+`validatePackedCatalogRoundTrip100k()` writes and reads 100,000 deterministic
+synthetic v2 rows. Each row must preserve the source ID, taxonomy index and
+all ten Float64 values exactly. A row with several changed fields counts
+as one mismatch.
+
 The Python builder reproduces the maintained bundle offline from hash-checked
 provider inputs in `scripts/source-snapshots/catalogs`:
 
@@ -43,9 +48,9 @@ This file defines the compact binary payload consumed by
 All integers are little-endian unless otherwise noted.
 
 - Bytes `0..3`: ASCII magic `ACBF`
-- Byte `4`: `version` (currently `1`)
+- Byte `4`: `version` (`1`)
 - Byte `5`: `flags` (reserved, must be `0`)
-- Byte `6`: `recordStrideBytes` (currently `36`)
+- Byte `6`: `recordStrideBytes` (`36`)
 - Byte `7`: reserved `0`
 - Bytes `8..11`: `recordCount` (`u32`)
 
@@ -92,13 +97,13 @@ Each record contains one asteroid body:
 14. `u16 reserved`
     - Reserved padding for alignment and future extension, currently `0`.
 
-## Reader/writer checks
+## Legacy reader checks
 
 - Magic must equal `ACBF`.
 - Legacy version must be `1` (version 2 is defined above).
 - `recordStrideBytes` must equal `36`.
 - Buffer must contain at least `12 + recordCount * stride` bytes.
-- Reader and writer clamp/validate numeric ranges before serialization.
+- The TypeScript writer emits only v2. The reader still accepts v1 payloads.
 - Unknown taxonomy semantics are preserved as raw `taxonomyIndex` values.
 
 ## Versioned validation path
@@ -113,17 +118,8 @@ For unsigned 16-bit fields, the maximum rounding errors are `0.5/65535` for
 eccentricity and albedo, `90/65535` degrees for inclination, and `180/65535`
 degrees for the three circular angles. Circular differences wrap at 360
 degrees. Source IDs and taxonomy indices are exact in their declared integer
-ranges. Finite inputs and outputs are required. The regression suite checks
-100,000 generated rows and rejects independent perturbations beyond every
-field's limit.
-
-- Test target: `validatePackedCatalogRoundTrip(100_000)` (or
-  `validatePackedCatalogRoundTrip100k()`).
-- The roundtrip performs:
-  - deterministic synthetic generation of `n` records,
-  - write to in-memory array buffer,
-  - read-back,
-  - max-delta verification per field and mismatch count.
+ranges. Finite inputs and outputs are required. The v1 tests exercise float32 rounding,
+angle wrap and independent perturbations beyond each field's limit.
 
 ---
 

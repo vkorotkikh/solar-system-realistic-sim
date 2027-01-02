@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   asteroidRecordQuantizationFailures,
   readAsteroidCatalogBinary,
+  validatePackedCatalogRoundTrip,
   validatePackedCatalogRoundTrip100k,
   writeAsteroidCatalogBinary,
   type PackedAsteroidRecord,
@@ -16,16 +17,14 @@ const source: PackedAsteroidRecord = {
 };
 
 describe('SCN-014 ACBF v1 quantization contract', () => {
-  it('round trips 100000 rows within the declared encoding budgets', () => {
-    const result = validatePackedCatalogRoundTrip100k();
-    expect(result.ok).toBe(true);
-    expect(result.mismatchedRecords).toBe(0);
-    expect(result.maxEpochErrorDays).toBeLessThanOrEqual(0.125);
-    expect(result.maxAngleErrorDeg).toBeLessThanOrEqual(180 / 65535 + 1e-12);
-  });
-
   it('accepts float32 round-to-nearest and circular angle wrap', () => {
-    const decoded = readAsteroidCatalogBinary(writeAsteroidCatalogBinary([source])).records[0];
+    const decoded = {
+      ...source,
+      epochJd: Math.fround(source.epochJd),
+      aAu: Math.fround(source.aAu),
+      periodDays: Math.fround(source.periodDays),
+      diameterKm: Math.fround(source.diameterKm),
+    };
     expect(asteroidRecordQuantizationFailures(source, decoded)).toEqual([]);
     expect(asteroidRecordQuantizationFailures(
       { ...source, meanAnomalyDeg: 359.999999 }, { ...source, meanAnomalyDeg: 0 },
@@ -51,6 +50,33 @@ describe('SCN-014 ACBF v1 quantization contract', () => {
 });
 
 describe('ACBF v2 source precision', () => {
+  it('round trips 100000 rows without any loss', () => {
+    expect(validatePackedCatalogRoundTrip100k()).toMatchObject({
+      version: 2, sourceCount: 100_000, encodedBytes: 8_800_012,
+      ok: true, mismatchedRecords: 0, maxEpochErrorDays: 0, maxAUError: 0,
+      maxECCError: 0, maxAngleErrorDeg: 0, maxDiameterErrorKm: 0, maxAlbedoError: 0,
+    });
+  });
+
+  it.each([
+    ['sourceId', 'getUint32', 12],
+    ['taxonomyIndex', 'getUint8', 96],
+  ] as const)('flags a changed %s even when all ten doubles match', (_, getter, fieldOffset) => {
+    // Perturb just the first row's integer field on read, keeping it in range.
+    const read = DataView.prototype[getter];
+    const spy = vi.spyOn(DataView.prototype, getter).mockImplementation(
+      function (this: DataView, offset: number, littleEndian?: boolean) {
+        const value = read.call(this, offset, littleEndian);
+        return this.byteOffset + offset === fieldOffset ? value + 1 : value;
+      },
+    );
+    try {
+      expect(validatePackedCatalogRoundTrip(2)).toMatchObject({ mismatchedRecords: 1, ok: false });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('preserves every source double exactly, including arbitrary fractional epochs', () => {
     const rows = [source, { ...source, epochJd: 2461320.123456789, taxonomyIndex: 255, albedo: 0 }];
     const bytes = writeAsteroidCatalogBinary(rows);
@@ -58,7 +84,6 @@ describe('ACBF v2 source precision', () => {
     const parsed = readAsteroidCatalogBinary(bytes);
     expect(parsed.header.version).toBe(2);
     expect(parsed.records).toEqual(rows);
-    expect(validatePackedCatalogRoundTrip100k().maxEpochErrorDays).toBe(0);
   });
 
   it('decodes an independently encoded Float64 row', () => {
