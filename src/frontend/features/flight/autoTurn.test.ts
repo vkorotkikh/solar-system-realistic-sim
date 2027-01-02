@@ -25,6 +25,15 @@ function flight(offset: Vector3, relative: Vector3): GuidanceInput {
 }
 
 describe('Auto turn', () => {
+  it('does not mistake roundoff in a tangential burn for a descent', () => {
+    const input = flight(new Vector3(1, 3, 19).setLength(6.8e6), new Vector3());
+    const offset = input.position.clone().sub(earth.centre);
+    input.velocity.add(input.orbit.normal.clone().cross(offset).setLength(-4000));
+    const order = autoTurn(input);
+    expect(order.direction.dot(offset.clone().normalize())).toBeCloseTo(0, 12);
+    expect(order.warning).toBeUndefined();
+  });
+
   it('tracks the moving planet after an overshoot and coasts until the bow settles', () => {
     const relative = new Vector3(30000, -40000, 0);
     const input = flight(new Vector3(5e9, 0, 0), relative);

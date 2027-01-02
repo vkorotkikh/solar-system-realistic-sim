@@ -19,11 +19,14 @@ function clears(body: NavBody, offset: Vector3, velocity: Vector3, radius = body
 
 /** Check the remaining turn and a full-power stop in the planet's frame. */
 export function brakingWarning(input: GuidanceInput, direction: Vector3, offset: Vector3, velocity: Vector3,
-  outwardAccel = input.maxAccel) {
+  burnDeltaV?: number) {
   const range = offset.length();
   const closing = -velocity.dot(offset) / range;
   if (closing <= 0) return;
-  const stop = closing * (slewSeconds(input, direction) + closing / (2 * outwardAccel));
+  // During the burn, radial speed falls from closing to zero. Use the full
+  // burn duration so a tangential turn never divides by a tiny radial thrust.
+  const burnSeconds = (burnDeltaV ?? closing) / input.maxAccel;
+  const stop = closing * (slewSeconds(input, direction) + burnSeconds / 2);
   if (stop >= range - input.target.radius && !clears(input.target, offset, velocity)) {
     return 'Impact risk during turn and braking';
   }
@@ -88,10 +91,7 @@ export function autoTurn(input: GuidanceInput, level = false): Command {
     }
   }
 
-  // Auto turn builds orbital speed during the burn. Only the outward
-  // component of the commanded thrust brakes the descent.
-  const outwardAccel = maxAccel * Math.max(0, Math.min(1, direction.dot(radial)));
-  const warning = brakingWarning(input, direction, offset, velocity, outwardAccel);
+  const warning = brakingWarning(input, direction, offset, velocity, speed);
   // Wait for actual alignment, even if inertia delayed the turn. Taper
   // over more than one maximum integration interval (5 s) to avoid reversal.
   if (bow.dot(direction) < Math.cos(.03) || input.omega > .01) {
