@@ -370,8 +370,37 @@ function serviceWing(diagnostic) {
   return g;
 }
 
+// The inboard end of each signal bank has a grounded work mat and
+// drawers for spare modules. Leave both pressure sills clear at y = ±3 m.
+function moduleBench(g, side, {y}) {
+  const x = side*2.6;
+  const stripe = y>0 ? 'ion' : 'oxide';
+  block(g,'black',x,y,.093,1.04,2.58,.186);
+  block(g,'slate',side*2.672,y,.57,.99,2.516,.78);
+  loft(g,'steel',[
+    [.954,x,y,1.018,2.58,.052],[.989,x,y,1.08,2.64,.078],[1.047,x,y,1.08,2.64,.078],
+  ]);
+  block(g,'black',x,y,1.053,.821,1.582,.014);
+  for (const s of signs) {
+    const v = y+s*.618;
+    for (const z of [.388,.754]) {
+      block(g,'plate',side*2.154,v,z,.055,1.182,.327);
+      block(g,'black',side*2.122,v,z,.018,.539,.142);
+      block(g,'edge',side*2.093,v,z,.051,.417,.041);
+      block(g,stripe,side*2.123,v-.459,z,.013,.047,.146);
+    }
+    // Raised dividers separate the three parts bins at each end.
+    const tray = y+s*1.006;
+    block(g,'black',x,tray,1.053,.844,.36,.014);
+    for (const t of signs) {
+      block(g,'plate',x,tray+t*.168,1.071,.844,.024,.042);
+      for (const offset of [.138,.414]) block(g,'plate',x+t*offset,tray,1.071,.016,.312,.042);
+    }
+  }
+}
+
 // Protect the feeds behind the service aisle. Each side has its own
-// cooling loop, cable trays and pressure feedthroughs, clear of the lift.
+// cooling loop, cable trays and pressure feedthroughs.
 function avionicsTrays(g, side) {
   const { receiver, diagnostics } = avionicsPanels;
   const rx = side*receiver.x, desk = side*diagnostics.x;
@@ -433,6 +462,8 @@ function avionics(g) {
   for (const s of signs) {
     place(g, receivers, s*receiver.x, receiver.y, 0, 1);
     place(g, processors, s*tracking.x, tracking.y, 0, -1);
+    moduleBench(g,s,receiver);
+    moduleBench(g,s,tracking);
     place(g, station, s*diagnostics.x, diagnostics.y, 0, 1);
     place(g, converters, s*diagnostics.x, tracking.y, 0, -1);
     avionicsTrays(g, s);
@@ -505,7 +536,7 @@ function bridgeEnds(g) {
   block(g,'oxide',x+.13,(y+end)/2,1.32,.025,end-y,.08);
   block(g,'steel',(x-6.04)/2,end+.1,1.27,x+6.04,.043,2.34);
   block(g,'oxide',(x-6.04)/2,end+.13,1.32,x+6.04,.025,.08);
-  // The lift lobby still opens just behind the navigator.
+  // The hatch to the cross passage opens just behind the navigator.
   for (const [a,b] of [[x,1.51],[3.89,6.04]]) {
     block(g,'slate',(a+b)/2,y,2.095,b-a,.33,4.19);
     block(g,'steel',(a+b)/2,y+.177,1.27,b-a-.09,.043,2.34);

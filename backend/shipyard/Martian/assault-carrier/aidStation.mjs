@@ -1,8 +1,8 @@
 import { CatmullRomCurve3, Mesh, TubeGeometry, Vector3 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 
-// D19. The port clinic has a rolling transfer door onto the side-lift
-// passage and a second exit on the main-lift side of the evacuation aisle.
+// D19. The port clinic has two rolling transfer doors. The first opens
+// onto the lift passage and the second faces the aisle to cold stores.
 const deck = 90, center = -9.66;
 const sides = [-1,1];
 
@@ -68,6 +68,19 @@ export function aidStation(g,{white,blue,amber}) {
   box(white,center,3.653,.043,1.058,.342,.014);
   box('slate',center,3.644,3.598,12.71,.788,.284);
   for (const s of sides) box('lamp',center,3.644+s*.274,3.448,12.41,.093,.026);
+
+  // The out-facing emergency supply cabinet can be reached from stores
+  // even when a stretcher is coming through the inboard door.
+  box('slate',-2.58,6.32,1.24,1.1,2.23,2.48);
+  box('steel',-1.948,6.32,1.264,.164,2.186,2.316);
+  trim('lamp',-1.862,6.32,2.331,.014,1.98,.063);
+  for (const s of sides) {
+    const y = 6.32+s*.537;
+    trim(blue,-1.854,y,1.202,.026,1.028,2.034);
+    trim(white,-1.838,y,1.6,.008,.586,.181);
+    trim(white,-1.837,y,1.6,.01,.181,.586);
+    trim('edge',-1.823,y-s*.394,1.08,.039,.073,.328);
+  }
 
   // Filtered air returns at the end of the litter lane. The grille
   // remains reachable without crossing either of the open thresholds.

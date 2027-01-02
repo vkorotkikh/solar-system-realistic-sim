@@ -126,7 +126,7 @@ function settee(g, x, y, facing, seats, finish = fabric) {
     bevel(g, 'slate', [[.21, u, y, .14, .6, .03],[.54, u, y, .155, .86, .042],
       [.74, u, y - .02 * facing, .154, .75, .033]]).position.z = lounge;
     block(g, 'black', u, y, lounge + .757, .157, .76, .055);
-    block(g, 'edge', u, back - facing * .16, lounge + .765, .087, .085, .28);
+    block(g, 'edge', u, back - facing * .02, lounge + .765, .087, .085, .28);
   }
   for (let i = 0; i < seats; i++) {
     const u = x + (i - (seats - 1) / 2) * .78;
@@ -377,6 +377,38 @@ function calls(g) {
   }
 }
 
+// A pair of reading places and a return rack on each side of the lounge
+// passage. Stay inside the acoustic wing and the shutters at x = ±3.
+function readingNook(g, side) {
+  const x = side*2.1, y = 3.32;
+  for (const s of sides) settee(g,x,y+s*1.19,-s,1,s>0 ? leather : fabric);
+  table(g,x,y,1.134,.65);
+  block(g,'steel',x+side*.484,y,lounge+.993,.073,.091,.686);
+  block(g,'slate',x,y,lounge+1.35,1.081,.171,.087);
+  block(g,'hot',x-side*.07,y,lounge+1.293,.902,.124,.03).material = amber;
+  flask(g,x-side*.392,y+.212,lounge+.65,'slate');
+  block(g,'black',x+side*.079,y-.142,lounge+.664,.263,.361,.028,.1*side);
+  block(g,'cream',x+side*.079,y-.142,lounge+.68,.229,.304,.007,.1*side).material = linen;
+
+  // Readers dock upright behind a raised lip with a charge light per slot.
+  const u = side*1.962, v = -1.961;
+  bevel(g,'slate',[[lounge,u,v,.914,.777,.061],
+    [lounge+.641,u,v,1.016,.842,.08],[lounge+.756,u,v,1.016,.842,.08]]);
+  block(g,'steel',u,v-.278,lounge+1.193,.987,.225,.881);
+  for (const h of [.779,1.207]) {
+    block(g,'plate',u,v,lounge+h,1.004,.512,.049);
+    for (let i=-1;i<=1;i++) {
+      const a = u+i*.313;
+      block(g,'black',a,v-.096,lounge+h+.195,.265,.141,.344);
+      block(g,'edge',a,v-.019,lounge+h+.205,.221,.019,.264);
+      block(g,'plate',a,v+.011,lounge+h+.089,.275,.086,.122);
+      block(g,i ? 'ion' : 'hot',a,v+.057,lounge+h+.109,.063,.009,.018);
+    }
+  }
+  block(g,'steel',u,v-.073,lounge+1.651,1.024,.655,.066);
+  block(g,'hot',u,v+.215,lounge+1.609,.922,.058,.024).material = amber;
+}
+
 function drinks(g, z, x, y) {
   block(g, 'slate', x, y, z + 1.17, 2.5, .87, 2.34);
   block(g, 'oxide', x, y + .44, z + 2, 2.5, .11, .3);
@@ -438,6 +470,43 @@ function messTable(g, x, y) {
   block(g, 'plate', u - .08, v, mess + .848, .24, .28, .012);
   for (const s of sides) block(g, 'edge', u + .131, v + s * .073, mess + .848, .13, .13, .012);
   flask(g, u - Math.sign(u-x)*.333, v, mess + .808, y > 0 ? 'slate' : 'oxide');
+}
+
+// Clean trays and wrapped cutlery can be picked up from the cross aisle
+// without queuing at the serving hatches. All four units stay between
+// the shutters, clear of the first row of benches.
+function trayStation(g, side, end) {
+  const x = side*2.189, y = end*1.889;
+  bevel(g,'slate',[[mess,x,y,1.277,.661,.08],[mess+.143,x,y,1.277,.661,.08],
+    [mess+.216,x,y,1.386,.754,.07],[mess+.872,x,y,1.386,.754,.07]]);
+  block(g,'edge',x,y,mess+.916,1.467,.856,.088);
+  for (const h of [.389,.692]) {
+    block(g,'steel',x,y-end*.389,mess+h,1.219,.049,.284);
+    block(g,'black',x,y-end*.419,mess+h+.062,.482,.016,.073);
+    block(g,'edge',x,y-end*.434,mess+h+.071,.403,.024,.035);
+  }
+  // Captive stack with a guide at either end and a retaining clip.
+  const trays = x-side*.325;
+  for (let i=0;i<7;i++) {
+    const h = mess+.96+i*.048;
+    bevel(g,'plate',[[h,trays,y,.577,.434,.036],[h+.048,trays,y,.619,.483,.045]]);
+  }
+  for (const s of sides) {
+    block(g,'steel',trays+s*.33,y,mess+1.139,.049,.434,.361);
+    block(g,'oxide',trays+s*.301,y,mess+1.32,.109,.17,.047);
+  }
+  // Two steel bins with packs standing on edge under a spring bar.
+  for (const s of sides) {
+    const u = x+side*.367, v = y+s*.168;
+    block(g,'black',u,v,mess+1.039,.509,.306,.158);
+    for (let i=-2;i<=2;i++) {
+      const a = u+i*.092;
+      block(g,'cream',a,v,mess+1.213,.079,.171,.209);
+      block(g,'oxide',a,v,mess+1.292,.081,.173,.028);
+    }
+    for (const t of sides) block(g,'steel',u+t*.238,v,mess+1.222,.021,.097,.239);
+    block(g,'edge',u,v,mess+1.331,.482,.046,.027);
+  }
 }
 
 // Dirty trays leave by the opposite bulkhead, away from the food line.
@@ -575,10 +644,12 @@ export function commons(g) {
   drinks(g, lounge, -17.95, 3);
   // Fifteen tables per side, eight places per table. Three watches share the mess.
   for (const side of sides) {
+    readingNook(g,side);
+    for (const end of sides) trayStation(g,side,end);
     galley(g, side);
     trayReturn(g,side*9.8);
     // Leave two straight through aisles and a cross passage behind the
-    // last row. The inboard approach connects both ends to the lift.
+    // last row. The inboard approach connects both ends to the cross aisle.
     for (const x of [4.8,9.8,14.8]) {
       for (const y of [-6.7,-3.33,3.69,7.49,11.29]) messTable(g, side*x, y);
     }

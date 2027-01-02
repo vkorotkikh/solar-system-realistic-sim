@@ -117,7 +117,7 @@ test('each braced hoop reaches the inner armor and carries both outboard risers'
   }
 });
 
-test('tanks and D20 pipework clear all five aft decks and the lift run by 30 mm', () => {
+test('tanks and D20 pipework clear all five aft decks and both lift shafts by 30 mm', () => {
   const { armX,armY,spanX,spanY,wall,roof } = layout.aftRoom;
   const halfWidth = span => span+wall+.03;
   const keepOut = [[armX,spanY],[spanX,armY],[24,2.4]].map(([x,y]) => new Box3(

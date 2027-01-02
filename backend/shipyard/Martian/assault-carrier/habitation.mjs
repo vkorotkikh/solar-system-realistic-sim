@@ -413,10 +413,58 @@ function squadLocker(fit,u,signal) {
   for (const h of [.468,2.316]) trim(fit('edge',u+.387,2.941,h,.043,.046,.149));
 }
 
+// The inboard end of each locker bank opens directly onto the crossing.
+// The two soft rescue packs have independent shelf straps and pull tabs.
+function rescueRack(fit) {
+  fit('slate',2.45,2.61,.108,1.18,.98,.216);
+  fit('steel',2.45,3.011,1.445,1.18,.178,2.458);
+  fit('plate',2.45,2.61,2.727,1.18,.98,.106);
+  fit('lamp',2.45,2.231,2.65,.842,.078,.048);
+  for (const s of sides) {
+    fit('steel',2.45+s*.55,2.521,1.445,.08,.802,2.458);
+    trim(fit('oxide',2.45+s*.55,2.113,1.445,.057,.014,1.973));
+  }
+  for (const h of [.25,1.416]) {
+    fit(graphite,2.45,2.543,h,1.02,.758,.068);
+    const mid = h+.533;
+    fit('oxide',2.45,2.572,mid,.956,.692,.998).geometry = cushion;
+    trim(fit(leather,2.45,2.258,mid,.86,.138,.733),casing);
+    for (const s of sides) {
+      trim(fit(liner,2.45,2.184,mid,s<0 ? .398 : .131,.014,s<0 ? .131 : .398));
+      const x = 2.45+s*.322;
+      trim(fit(webbing,x,2.526,mid,.081,.698,1.018));
+      trim(fit('edge',x,2.162,mid-.212,.112,.05,.125));
+      trim(fit(copper,x,2.127,mid-.212,.071,.021,.092));
+    }
+  }
+}
+
+// The squad bulkheads and the back of the armor shop face the freight
+// passage. Split the handrail at each service panel for a gloved grip.
+function passageRails(fit,start,end,y) {
+  const pitch = (end-start)/4;
+  for (let i=0; i<4; i++) {
+    const x = start+(i+.5)*pitch;
+    fit('steel',x,y-.037,1.42,pitch-.08,.074,2.51);
+    trim(fit(graphite,x,y-.076,1.733,pitch-.3,.01,1.49),inset);
+    trim(fit('slate',x,y-.078,1.733,pitch-.385,.01,1.413),inset);
+    for (const h of [.47,.56,.65]) trim(fit('black',x,y-.076,h,pitch-.65,.01,.045),strip);
+    for (const s of sides) {
+      const u = x+s*(pitch/2-.34);
+      fit('steel',u,y-.161,1.108,.091,.174,.106);
+      trim(fit('oxide',u,y-.25,1.108,.142,.08,.098));
+    }
+    fit('edge',x,y-.25,1.108,pitch-.58,.057,.057).geometry = handrail;
+    fit('slate',x,y-.134,2.514,pitch-.26,.12,.147);
+    trim(fit('lamp',x,y-.199,2.514,pitch-.43,.012,.043),strip);
+  }
+}
+
 function squadSpace(fit) {
-  // A workbench between the two banks of squad equipment. Keep the
-  // inboard end open, with a continuous cross passage at each bulkhead.
-  // Keep a 1.04 m clear turn past the 2 m lift corner in a Goliath.
+  // A workbench between two banks of squad equipment. Stop the rails
+  // short of the pressure shutter at 3 m on either side of the crossing.
+  rescueRack(fit);
+  passageRails(fit,3.16,15.58,2.12);
   fit('slate',9.31,2.213,1.87,12.54,.186,3.74);
   fit('oxide',9.31,2.323,2.896,12.54,.045,.086);
   fit('black',9.31,2.448,3.13,12.54,.312,.208);
@@ -489,10 +537,14 @@ export function marines(g) {
       const deployment = z === layout.troopDecks[0];
       const recon = deployment && side>0 && face>0;
       for (let i=0; i<3; i++) marineRoom(g,side,face,z,4.445+i*4.66,recon);
-      if (recon) armorBay(g);
       // The reserve cabins open onto the two D13 boarding lanes. Their
       // work area is occupied by the kit lockers and suit checks instead.
-      else if (!deployment || face>0) squadSpace(fit);
+      if (recon) {
+        armorBay(g);
+        passageRails(fit,4.445,15.515,2.594);
+      } else if (!deployment || face>0) {
+        squadSpace(fit);
+      }
       if (face>0) privacyScreen(fit);
       // Keep the ventral flank clear for the breaching pod lock.
       for (const y of face>0 ? [4.5,6.6] : [10.9,13])
@@ -680,6 +732,40 @@ function pantry(fit) {
   }
 }
 
+// Extend the pantry along the cabin wall. The six sliding ration trays
+// have independent catches so a crew member can open one in free fall.
+function rationTrays(fit) {
+  counter(fit,0);
+  for (const s of sides) {
+    fit('steel',s*.875,.692,1.478,.058,.608,1.012);
+    const u = s*.423;
+    for (const [i,paint] of [cloth,'plate',sand].entries()) {
+      const h = 1.139+i*.296;
+      fit(graphite,u,.695,h-.144,.846,.614,.035);
+      fit(paint,u,.708,h,.791,.62,.253).geometry = casing;
+      fit(graphite,u,1.015,h,.676,.045,.173);
+      fit('edge',u,1.077,h,.301,.079,.057);
+      trim(fit('oxide',u+s*.253,1.051,h,.065,.027,.103));
+    }
+  }
+}
+
+// A short return screens the reading desks and the pantry from passing
+// freight. The vertical grip faces the crossing, clear of the sill.
+function cabinReturn(fit) {
+  fit('plate',2.46,2.309,1.324,1.18,.132,2.648);
+  trim(fit(graphite,2.46,2.241,1.321,1.057,.01,2.478),inset);
+  trim(fit('steel',2.46,2.239,1.321,.988,.01,2.411),inset);
+  for (const h of [.42,.501,.582]) trim(fit('black',2.46,2.237,h,.762,.01,.044),strip);
+  for (const h of [.884,1.851]) {
+    fit('steel',2.18,2.164,h,.087,.158,.111);
+    trim(fit('oxide',2.18,2.08,h,.091,.093,.102));
+  }
+  fit('edge',2.18,2.08,1.368,.052,.052,.993).geometry = upright;
+  fit('slate',2.46,2.118,2.517,1.18,.25,.156);
+  trim(fit('lamp',2.46,1.991,2.517,.931,.01,.052),strip);
+}
+
 // Folding counters flank four sealed drums. Each opening has a lock,
 // a status strip and a glazed door.
 const drumFace = new CylinderGeometry(.5,.5,1,16);
@@ -763,12 +849,12 @@ function carrel(fit,u,cover) {
 }
 
 function ventral(g,side,z,cover) {
-  // The inboard lockers stand outside both D17 stair rails. Leave
-  // the negative-Y pod landing open between the lift and the end seats.
+  // The inboard lockers stand outside both D17 stair rails. Leave the
+  // pod landing open between the flank lift and the end seats.
   const bank = room(g,side*3.05,-11.88,z,-side,1);
   bank('steel',.407,0,1.375,.814,4.023,2.75);
   for (const y of [-1.494,-.498,.498,1.494]) locker(bank,.85,y,1.339,.96,2.423,.8);
-  carrel(room(g,side*3.05,-5.205,z,-side,1,true),0,cover);
+  for (const y of [-3.315,-5.205]) carrel(room(g,side*3.05,y,z,-side,1,true),0,cover);
   const flank = room(g,side*19.63,-10.78,z,-side,1,true);
   for (const s of sides) carrel(flank,s*2.198,cover);
   linenLocker(flank,0,cover);
@@ -777,13 +863,14 @@ function ventral(g,side,z,cover) {
 export function quarters(g) {
   for (const z of [...layout.crewDecks, ...layout.watchDecks]) {
     for (const side of sides) for (const face of sides) {
-      // Opposing rows open onto a through passage, aligned with the lift.
+      // Opposing rows open onto through passages off the centre aisle.
       const fit = room(g, 0, 0, z, side, face);
       passage(fit);
       emergency(room(g,side*9.65,face*2.22,z,side,-face));
       const cover = layout.watchDecks.includes(z) ? watchCloth : cloth;
+      cabinReturn(fit);
       if (face>0) {
-        // Both inboard worktops start beyond the turn from the lift.
+        rationTrays(room(g,side*3.05,3.315,z,-side,1,true));
         pantry(room(g,side*3.05,5.205,z,-side,1,true));
         laundry(room(g,side*19.63,5.72,z,-side,1,true),cover);
       } else ventral(g,side,z,cover);

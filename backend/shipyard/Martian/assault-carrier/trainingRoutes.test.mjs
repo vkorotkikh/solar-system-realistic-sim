@@ -25,17 +25,18 @@ function checkRoute(build, floor, points) {
   }
 }
 
-test('D07 has straight stretcher access from both lift corners to the last ward bay', () => {
-  checkRoute(infirmary, layout.infirmaryDeck, [[2.6,0],[2.6,8.12],[14.55,8.12]]);
+test('D07 connects both lift landings through the crossing to the last ward bays', () => {
+  checkRoute(infirmary, layout.infirmaryDeck, [[17,0],[0,0],[0,8.12],[18.2,8.12]]);
 });
 
-test('both D13 prep lanes connect to the lift, reserve cabins and Chariot 02 approach', () => {
+test('both D13 prep lanes connect to the lifts, reserve cabins and Chariot 02 approach', () => {
   function deployment(room) {
     marines(room);
     marinePrep(room);
   }
   checkRoute(deployment, layout.troopDecks[0], [
-    [3.45,0],[3.45,-4.85], // Past the lift into either lane.
+    [17,0],[0,0],[0,-4.85], // From each flank through the central crossing.
+    [3.45,-4.85],[3.45,0],[3.45,-4.85], // Keep the side approaches open too.
     [11.93,-4.85],[11.93,-3.34],[11.93,-5.14], // Both Goliath checks.
     [11.93,-4.85],[0,-4.85],[0,-8.5], // Out to the lock approach.
     [13.765,-8.5],[13.765,-11.8],[13.765,-8.5], // Behind the kit lockers.

@@ -1,4 +1,5 @@
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { handsetRack } from './capsuleShell.mjs';
 import { boardingChevrons } from './marinePrep.mjs';
 
 const sides = [-1, 1];
@@ -140,13 +141,49 @@ function roof(g, left, right, near, far, height = head) {
   }
 }
 
-function liftLobbies(g) {
+// The recess faces the boarding hatch. A watch team can collect radios
+// and emergency kits here without stopping in the cross passage.
+function readyBay(g) {
+  wall(g,2.08,-1.94,2.08,1.42);
+  wall(g,-2.08,1.42,-2.08,-1.94);
+  roof(g,-2.16,2.16,-2.005,1.5);
+  // The cabinet backs form the end wall, clear of the CIC armor.
+  block(g,'slate',0,1.83,head/2,4.32,.66,head);
+  block(g,'steel',0,1.46,2.434,3.68,.16,.257);
+  block(g,'black',0,1.384,2.434,3.51,.018,.149);
+  block(g,'lamp',0,1.424,2.302,3.36,.054,.012);
+  for (const s of sides) {
+    handsetRack(g,s*.532,1.486,1.725,-1);
+    block(g,'oxide',s*1.418,1.37,2.434,.553,.011,.059);
+    block(g,'steel',s*.964,1.83,head+.012,1.864,.539,.026);
+    for (let i=-2;i<=2;i++) block(g,'black',s*.964,1.83+i*.079,head+.026,1.348,.036,.005);
+    // Each removable case has a beveled lid, a carrying handle and
+    // two captive latches. Keep the handholds clear at both corners.
+    for (const [x,z,width] of [[.532,.69,1.04],[1.455,.69,.73],[1.455,1.725,.73]]) {
+      const u = s*x;
+      block(g,'black',u,1.494,z,width,.038,1.005);
+      const lid = loft(g,'plate',[
+        [0,0,0,width/2-.016,.476,.061],[.062,0,0,width/2-.048,.444,.051],
+      ]);
+      lid.position.set(u,1.484,z);
+      lid.rotation.x = Math.PI/2;
+      block(g,'oxide',u,1.417,z+.244,width-.096,.014,.082);
+      block(g,'cream',u,1.408,z+.244,.206,.006,.032);
+      block(g,'black',u,1.413,z,.506,.023,.17);
+      for (const t of sides) {
+        block(g,'steel',u+t*.18,1.373,z,.04,.066,.066);
+        block(g,'edge',u+t*.204,1.403,z-.344,.089,.04,.117);
+      }
+      drum(g,'edge',u,1.351,z,.018,.36,8).rotateY(Math.PI/2);
+    }
+  }
+}
+
+function crossPassage(g) {
   const { inner, end, head:height } = sideLobby;
   // Meet the pressure wall at 19.68 m including the end of the wall plate.
-  // Raise the ceiling above each lift to expose all three door headers.
-  roof(g,-2.08,2.08,-4.91,-2.005,height);
-  roof(g,-inner,-2.08,-4.91,-2.005);
-  roof(g,2.08,inner,-4.91,-2.005);
+  // Only the outboard landings need extra height above the door heads.
+  roof(g,-inner,inner,-4.91,-2.005);
   roof(g,-19.68,-inner,-4.91,end+.08,height);
   roof(g,inner,19.68,-4.91,end+.08,height);
   for (const s of sides) {
@@ -167,9 +204,7 @@ function liftLobbies(g) {
     run(inner,-4.83,19.6,-4.83);
     run(inner,end,inner,-1.94);
     run(19.6,end,inner,end);
-    for (const x of [2.08,inner]) {
-      block(g,'slate',s*x,-3.385,(head+height)/2,.16,2.89,height-head);
-    }
+    block(g,'slate',s*inner,-3.385,(head+height)/2,.16,2.89,height-head);
   }
 }
 
@@ -190,7 +225,7 @@ function watchAnnex(g) {
 
 export function commandPassages(g) {
   // Both CIC hatches meet short pressure collars. The port collar leads
-  // straight to flight control. The starboard one turns toward the lift.
+  // straight to flight control. The starboard one meets the cross passage.
   wall(g,-4.39,7.2,-5.89,7.2);
   wall(g,-5.89,5.2,-4.39,5.2);
   wall(g,7.85,7.2,4.39,7.2);
@@ -205,8 +240,7 @@ export function commandPassages(g) {
   wall(g,5.19,5.2,5.19,-1.94);
   roof(g,5.11,7.93,-2.005,7.28);
 
-  // The passages share a lift lobby. No door opens into the service
-  // space outside the watch capsule or into the back of the displays.
+  // Keep the service space behind the capsule isolated from the passage.
   wall(g,5.19,-1.94,2.08,-1.94);
   wall(g,-2.08,-1.94,-7.9,-1.94);
   wall(g,-7.9,-1.94,-7.9,-.57);
@@ -214,7 +248,8 @@ export function commandPassages(g) {
   hatch(g,-9.23,-.57,-1,-.812);
   hatch(g,6.52,-1.94,-1,-2.084);
   roof(g,-10.64,-7.82,-2.005,-.57);
-  liftLobbies(g);
+  crossPassage(g);
+  readyBay(g);
   watchAnnex(g);
 
   // Keep the CIC pressure hatch, then open out to the full width of the
@@ -240,7 +275,7 @@ export function commandPassages(g) {
       block(g,'edge',side*12.8+s*.67,-6.5,.016,.044,4.8,.008);
     }
     block(g,'edge',13.235,6.4+s*.67,.016,4.33,.044,.008);
-    // Flare from the lobby hatch to meet the two oxide lines in the hall.
+    // Flare from the boarding hatch to meet the two oxide lines in the hall.
     const turnY = -7.3, wallY = -14.57;
     const dx = s*(1.45-.75), dy = -5.06-turnY;
     block(g,'oxide',s*1.1,turnY+dy/2,.009,.098,Math.hypot(dx,dy),.006,Math.atan2(dx,dy));

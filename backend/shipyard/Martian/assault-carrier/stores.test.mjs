@@ -65,7 +65,7 @@ test('hand stores, the shop and the cold bank retain independent service aisles'
   const handles = stores.children.filter(p => p.scale.equals(size));
   assert.equal(handles.length, 108);
   clear('both side lifts', [-19.5,-1.65,90.15], [19.5,1.65,92.25]);
-  clear('main lift approaches', [-1.65,-14.4,90.15], [1.65,14.4,92.25]);
+  clear('stretcher aisle', [-1.65,-14.4,90.15], [1.65,14.4,92.25]);
   clear('cold aisle', [-16.2,7.78,90.15], [-2.4,10.25,92.25]);
   clear('workbench aisle', [2.4,8,90.15], [16.2,11.9,92.25]);
   for (const s of [-1,1]) {

@@ -307,7 +307,7 @@ function prepFrame() {
   return g;
 }
 
-// Local +Y points back through the gate toward the lift and boarding aisle.
+// Local +Y points back through the gate toward the cross passage.
 // The side opening beyond the lifeline connects back to the rack aisle.
 function lane(g,s) {
   const x = s*2.61;
@@ -405,7 +405,7 @@ function lane(g,s) {
   }
 
   // Guide marks sit above the tread plates. Both lines of chevrons
-  // point back through the gates and turn toward Chariot 02 at the lift.
+  // point back through the gates and turn toward Chariot 02 at the crossing.
   block(g,'oxide',s*5.841,-8.945,.015,.094,6.566,.028);
   block(g,'oxide',s*4.157,-12.181,.015,3.274,.091,.028);
   for (let i=0;i<layout.dropshipSeats/2;i++) {
@@ -478,7 +478,7 @@ function chevron(g,x,y,z,yaw=0) {
   }
 }
 
-// Continue the stripes between the two rows of suits around the lift to
+// Continue the stripes between the two rows of suits toward
 // the prep gates. Break the lines at the transverse freight crossing.
 function armorApproach(g,z) {
   for (const s of sides) {
@@ -491,7 +491,7 @@ function armorApproach(g,z) {
   for (const y of [4.28,3.73,.275,-.275,-3,-3.55]) chevron(g,3.45,y,z);
 }
 
-// Follow each lane to the lift, then turn down the centreline to the hall.
+// Follow each lane to the crossing, then turn down the centreline to the hall.
 export function boardingChevrons(g,z) {
   for (const y of [-6.6,-7.15,-9.8,-10.35,-13,-13.55]) chevron(g,0,y,z);
 }
@@ -501,7 +501,7 @@ export function marinePrep(g) {
   boardingChevrons(g,layout.troopDecks[0]);
   const kitLocker = locker(), frame = prepFrame();
   for (const s of sides) {
-    // Run athwartships between the reserve berths and the lift cross-aisle.
+    // Run athwartships between the reserve berths and the cross passage.
     // Keep a clear centreline from the armor shop to the Chariot 02 ramp.
     transferAisle(g,s);
     const fittings = new Group();

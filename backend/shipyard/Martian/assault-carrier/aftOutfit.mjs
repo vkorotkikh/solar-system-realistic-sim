@@ -1,14 +1,15 @@
 import { CatmullRomCurve3, Mesh, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { carrierDecks, isAftDeck } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1,1];
 const bays = [6.7,8.9,11.1];
 const quarter = Math.PI/2;
 
-// Measure outward from the lift in each quadrant. Keep individual solids
+// Measure outward from the crossing in each quadrant. Keep individual solids
 // on the fitting group so both the crew colliders and deck batches see them.
-function bank(g, sx, sy, floor) {
+function fittings(g, sx, sy, floor) {
   function box(paint,x,y,h,w,d,t,angle=0) {
     return block(g,paint,sx*x,sy*y,floor+h,w,d,t,sx*sy*angle);
   }
@@ -22,12 +23,16 @@ function bank(g, sx, sy, floor) {
     const curve = new CatmullRomCurve3(points.map(([x,y,h]) => new Vector3(sx*x,sy*y,floor+h)));
     g.add(new Mesh(new TubeGeometry(curve,points.length*3,r,8),material(paint)));
   }
-  function rim(paint,x,y,h,r,t) {
-    const part = new Mesh(new TorusGeometry(r,t,6,24),material(paint));
+  function rim(paint,x,y,h,r,t,segments=6) {
+    const part = new Mesh(new TorusGeometry(r,t,segments,24),material(paint));
     part.position.set(sx*x,sy*y,floor+h);
     g.add(part);
   }
+  return {box,round,hose,rim};
+}
 
+function bank(g, sx, sy, floor) {
+  const parts = fittings(g,sx,sy,floor), {box} = parts;
   box('slate',3.65,8.9,.08,2.8,6.8,.16);
   // The inboard posts carry the Walk nameplate and work light.
   for (const end of sides) {
@@ -38,7 +43,7 @@ function bank(g, sx, sy, floor) {
   box('black',2.21,8.9,2.87,.08,3.4,.32);
   box('steel',2.35,8.9,2.68,.31,3.4,.06);
   box('lamp',2.39,8.9,2.636,.14,2.94,.028);
-  return {box,round,hose,rim};
+  return parts;
 }
 
 // Two separated first-response stations per level. The paired bottles are
@@ -66,6 +71,85 @@ function response(g,side,z) {
   // The grab rail opposite the cabinet stops short of the freight portal.
   for (const u of [7.21,10.84,14.47]) block(g,'steel',side*u,-y(2.67),z+1.09,.12,.36,.18);
   drum(g,'oxide',side*10.84,-y(2.49),z+1.09,.044,7.38,8).rotation.y = quarter;
+}
+
+// Stagger the worktops across the aisle, opposite the fire stations.
+// Their drawer pulls sit under the front lip. A strip under the slab
+// lights the parts tray without bridging the shutter at |y| = 3.5.
+function workbench({box}, ceiling) {
+  box('slate',2.34,2.12,.05,1.08,.62,.1);
+  box('steel',2.34,2.15,.495,1.02,.54,.79);
+  for (const h of [.25,.5,.75]) {
+    box('plate',2.34,1.865,h,.94,.03,.224);
+    box('black',2.34,1.835,h,.44,.03,.096);
+    box('edge',2.34,1.805,h+.024,.4,.03,.036);
+    box('cream',2.68,1.844,h,.144,.012,.078);
+  }
+  box('edge',2.34,2.12,.925,1.12,.66,.07);
+  box('black',2.34,2.12,.97,1,.54,.02);
+  for (const x of [1.81,2.87]) box('oxide',x,2.12,.99,.06,.66,.06);
+  box('slate',2.34,2.35,ceiling-.07,1.12,.16,.14);
+  box('lamp',2.34,2.35,ceiling-.155,.92,.11,.03);
+}
+
+// A pair of screw clamps for holding hull patches on the repair bench.
+function clamps({box,round}) {
+  for (const x of [2.1,2.58]) {
+    box('steel',x,2.12,1.02,.18,.46,.08);
+    box('steel',x,2.31,1.15,.18,.08,.18);
+    box('edge',x,2.15,1.28,.18,.4,.08);
+    round('oxide',x,2.04,1.09,.08,.06);
+    round('black',x,2.04,1.18,.028,.12);
+    round('black',x,2.04,1.36,.028,.08);
+    round('oxide',x,2.04,1.422,.022,.28,'x');
+  }
+}
+
+// Eight sides put vertices at the top and bottom of each seated ring.
+function filterSeals({box,rim}) {
+  for (const x of [2.1,2.58]) {
+    box('plate',x,2.12,1,.43,.43,.04);
+    for (const h of [1.045,1.095,1.145]) rim('cream',x,2.12,h,.163,.025,8);
+    box('oxide',x,2.12,1.185,.053,.42,.03);
+    for (const s of sides) box('oxide',x,2.12+s*.2,1.095,.053,.02,.15);
+  }
+}
+
+// Keep the lockout tags and padlocks together beside the switchgear.
+function lockout({box}) {
+  box('plate',2.34,2.24,1.16,.94,.08,.36);
+  box('steel',2.34,2.12,1.01,.94,.16,.06);
+  for (const x of [2.01,2.23,2.45,2.67]) {
+    box('oxide',x,2.126,1.11,.155,.148,.14);
+    box('cream',x,2.042,1.107,.09,.02,.117);
+    for (const s of sides) box('edge',x+s*.044,2.126,1.233,.022,.022,.106);
+    box('edge',x,2.126,1.297,.11,.022,.022);
+  }
+}
+
+function bearings({round,rim}) {
+  for (const x of [2.1,2.58]) {
+    round('steel',x,2.12,1.036,.21,.112);
+    rim('edge',x,2.12,1.112,.183,.02,8);
+    round('edge',x,2.12,1.112,.098,.04);
+    for (let i=0;i<10;i++) {
+      const a = Math.PI*i/5;
+      round('plate',x+.13*Math.cos(a),2.12+.13*Math.sin(a),1.112,.028,.04);
+    }
+    round('oxide',x,2.12,1.15,.061,.036);
+  }
+}
+
+function cleaners({box,round}) {
+  for (const x of [2.04,2.34,2.64]) {
+    round('cream',x,2.12,1.116,.103,.272);
+    round('edge',x,2.12,1.285,.103,.066,'z',.048);
+    round('oxide',x,2.12,1.34,.048,.044);
+  }
+  for (const s of sides) {
+    box('plate',2.34+s*.443,2.12,1.07,.07,.264,.18);
+    box('steel',2.34,2.12+s*.117,1.135,.816,.028,.05);
+  }
 }
 
 function plates({box}) {
@@ -189,8 +273,8 @@ function switchgear({box,round,hose}, transfer) {
     round('black',3.65,(end+12.11)/2,2,.16,end-12.11,'y');
     for (const v of [12.22,end-.095]) round('edge',3.65,v,2,.25,.19,'y');
     round('oxide',3.65,12.47,2,.177,.129,'y');
-    // Feed the opposite bank on this same side of the lift, above suit
-    // head height. End boxes sit on the first pair of bus terminals.
+    // Feed the opposite bank above suit head height on the same side
+    // of the crossing. End boxes sit on the first pair of bus terminals.
     round('black',4.65,0,3.12,.122,13.4,'y');
     for (const s of sides) {
       box('steel',4.65,s*6.7,2.949,.58,.406,.626);
@@ -307,12 +391,15 @@ function washdown({box,round,hose}) {
 }
 
 export function aftOutfit(g) {
-  const work = [[plates,shores],[cartridges,filters],[switchgear,switchgear],
-    [testStand,impellers],[returns,washdown]];
-  for (const [i,{z}] of layout.aftDecks.entries()) {
-    const [forward,aft] = work[i];
+  const work = [[plates,shores,clamps],[cartridges,filters,filterSeals],[switchgear,switchgear,lockout],
+    [testStand,impellers,bearings],[returns,washdown,cleaners]];
+  for (const [i,{z,height}] of carrierDecks.filter(isAftDeck).entries()) {
+    const [forward,aft,kit] = work[i];
     for (const side of sides) {
       response(g,side,z);
+      const bench = fittings(g,side,-side,z);
+      workbench(bench,height-.24);
+      kit(bench);
       forward(bank(g,side,1,z),true);
       aft(bank(g,side,-1,z),false);
     }

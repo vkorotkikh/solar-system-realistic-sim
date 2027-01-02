@@ -4,7 +4,7 @@ import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { angle } from './section.mjs';
 import layout from './layout.json' with { type: 'json' };
 
-// D08. Mirrored machinery trains on opposite sides of the lift. Local +Y is
+// D08. Mirrored machinery trains on opposite sides of the aisle. Local +Y is
 // the air side, -Y is the wet side. Leave both cross aisles open.
 const floor = layout.lifeSupportDeck;
 const casework = new RoundedBoxGeometry(1,1,1,1,.068);
@@ -67,6 +67,34 @@ function conduit(g, name, radius, points) {
   }
   path.add(new LineCurve3(from,points.at(-1)));
   g.add(new Mesh(new TubeGeometry(path,path.cuts.length-1,radius,8),paint(name)));
+}
+
+// The narrow equipment posts beside the crossing carry paired extinguishers.
+// Keep the bottles, hoses and catches inside the 30 cm strip between the
+// main service aisle and the pull space for the receiver end caps.
+function firePost(end,{box,cylinder,pipe}) {
+  const y = end*1.797;
+  box('slate',1.85,y,.078,.266,.704,.156);
+  box('steel',1.96,y,.841,.046,.68,1.446);
+  box('plate',1.85,y,.362,.261,.675,.415);
+  box('black',1.85,y,.586,.251,.672,.033);
+  box('oxide',1.85,y,1.496,.262,.702,.141);
+  box('lamp',1.715,y,1.496,.018,.43,.038);
+  for (const t of [-1,1]) {
+    const v = y+t*.151;
+    cylinder('oxide',1.835,v,.891,.087,.578);
+    cylinder('oxide',1.835,v,1.215,.087,.07,'z',.034);
+    cylinder('steel',1.835,v,1.276,.03,.053);
+    box('black',1.835,v+t*.044,1.317,.059,.148,.034);
+    pipe('black',.014,[1.835,v,1.273],[1.835,v-t*.121,1.273],[1.835,v-t*.121,.76]);
+    cylinder('edge',1.835,v-t*.121,.759,.025,.083);
+    cylinder('cream',1.835,v,1.031,.088,.125);
+    for (const z of [.724,1.136]) {
+      cylinder('edge',1.835,v,z,.094,.042);
+      box('steel',1.923,v,z,.049,.077,.042);
+      box('black',1.741,v,z,.035,.062,.046);
+    }
+  }
 }
 
 // Service islands face the transverse lift route. Leave both ends of the
@@ -421,6 +449,7 @@ function train(g,s) {
       box('reject',x+.397,y-1.115,z+.111,.095,.022,.043);
     }
   }
+  for (const end of [-1,1]) firePost(end,{box,cylinder,pipe});
   serviceBays(s,{box,cylinder,pipe,blower});
   engineeringSupport(s,{box,cylinder,pipe});
 

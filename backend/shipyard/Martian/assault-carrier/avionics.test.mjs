@@ -13,7 +13,7 @@ rooms.updateMatrixWorld(true);
 const parts = rooms.children.filter(p => new Box3().setFromObject(p, true).max.z > 0);
 const boxes = parts.map(p => new Box3().setFromObject(p, true));
 
-test('D01 keeps both signal paths separate from the lift and each other', () => {
+test('D01 keeps both signal paths separate from the central aisle and each other', () => {
   for (const { min, max } of boxes) {
     assert.ok(min.z >= -.0001 && max.z <= deck.height - .24 + .0001);
     assert.ok(min.x >= 2 || max.x <= -2, 'equipment crossing the centreline');

@@ -285,6 +285,23 @@ function doorway(g, s) {
   for (const part of g.children.slice(first)) part.userData.walkSurface = true;
 }
 
+// Both the watch and the ready bay carry the same three charging cradles.
+// Measure outward from the steel backing toward the operator.
+export function handsetRack(g, x, y, z, face) {
+  block(g,'plate',x,y,z,1.04,.041,1.005);
+  cover(g,'slate',x,y+face*.03,z,.929,.807,.048,.048,face>0 ? Math.PI : 0);
+  block(g,'black',x,y+face*.056,z-.058,.747,.024,.459);
+  for (const offset of [-.226,0,.226]) {
+    const u = x+offset;
+    block(g,'steel',u,y+face*.08,z-.077,.144,.058,.351);
+    block(g,'slate',u,y+face*.106,z-.071,.093,.042,.24);
+    block(g,'black',u,y+face*.127,z-.07,.066,.027,.143);
+    block(g,'oxide',u,y+face*.128,z+.023,.03,.009,.02);
+    block(g,'ion',u,y+face*.11,z+.072,.012,.005,.006);
+  }
+  block(g,'edge',x,y+face*.109,z-.211,.732,.028,.018);
+}
+
 // Wall seen looking back across the command table from the gallery.
 function lockers(g) {
   block(g, 'black', 0, 3.035, 1.53, 7.64, .096, 3.06);
@@ -295,18 +312,7 @@ function lockers(g) {
         if (x === 1.625 && z === 2.028) {
           // Two independent banks of handsets and charging contacts
           // opposite the chart. Recess the gear behind the locker pulls.
-          block(g,'plate',s*x,3.1,z,1.04,.041,1.005);
-          cover(g,'slate',s*x,3.13,z,.929,.807,.048,.048,Math.PI);
-          block(g,'black',s*x,3.156,z-.058,.747,.024,.459);
-          for (const offset of [-.226,0,.226]) {
-            const u = s*(x+offset);
-            block(g,'steel',u,3.18,z-.077,.144,.058,.351);
-            block(g,'slate',u,3.206,z-.071,.093,.042,.24);
-            block(g,'black',u,3.227,z-.07,.066,.027,.143);
-            block(g,'oxide',u,3.228,z+.023,.03,.009,.02);
-            block(g,'ion',u,3.21,z+.072,.012,.005,.006);
-          }
-          block(g,'edge',s*x,3.209,z-.211,.732,.028,.018);
+          handsetRack(g,s*x,3.1,z,1);
           continue;
         }
         block(g, 'plate', s*x, 3.106, z, 1.04, .11, 1.005);

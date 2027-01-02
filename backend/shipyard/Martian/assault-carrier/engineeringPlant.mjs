@@ -18,7 +18,7 @@ const insulation = paint('CO₂ insulation', 0x40888f);
 const amber = paint('Service isolation', 0xffb740);
 const blue = paint('Coolant return', 0x3978ae);
 
-// Work in positive offsets from the lift in each quadrant. Build bends
+// Work in positive offsets from the centerline in each quadrant. Build bends
 // about two orthogonal radii so the pipe bore is constant through the turn.
 function fittings(g, sx, sy) {
   function panel(finish,x,y,z,w,d,h,angle=0) {
@@ -167,8 +167,8 @@ function blower(g,x,y) {
   }
 }
 
-// The two service feeds share an annular support but never cross the
-// shaft. Eight sections keep the inner lip clear of the square lift walls.
+// The two service feeds share a segmented annular support under the
+// control room crossing. The two runs stay on opposite sides of the ring.
 const trayRadius = 4.8;
 function switchTray(g) {
   const angle = Math.PI/4;

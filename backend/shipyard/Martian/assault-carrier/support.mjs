@@ -347,9 +347,36 @@ function shelves(g, x, y, angle, count, stock = false) {
   }
 }
 
+// Rigging stays at the inboard end of each pallet bank. The webbing
+// hangs in closed loops on pegs, above the cases for the shackles.
+function riggingLocker(g, side) {
+  // The back sits flush with the raised pallet deck at |x| = 2.87.
+  const x = side*2.38, y = -4;
+  block(g,'slate',side*2.794,y,91.662,.152,3.156,1.62);
+  block(g,'steel',x,y,90.426,.98,3.4,.852);
+  block(g,'steel',x,y,92.536,.98,3.4,.128);
+  block(g,'lamp',side*1.994,y,92.452,.169,3.1,.04);
+  for (const s of sides) {
+    block(g,'steel',x,y+s*1.639,91.662,.98,.122,1.62);
+    const v = y+s*.786;
+    block(g,'plate',side*1.867,v,90.436,.052,1.52,.676);
+    block(g,'black',side*1.839,v,90.519,.032,.623,.194);
+    block(g,'edge',side*1.817,v,90.552,.022,.521,.064);
+    block(g,'edge',side*2.366,v,92.226,.704,.339,.105);
+    block(g,'oxide',side*1.986,v,92.274,.056,.363,.231);
+    for (const t of sides) {
+      panel(g,webbing,side*2.19,v+t*.252,91.728,.239,.101,1.31);
+    }
+    for (const h of [91.125,92.331]) panel(g,webbing,side*2.19,v,h,.239,.433,.105);
+    block(g,'slate',side*2.19,v+s*.252,91.721,.291,.153,.287);
+    panel(g,amber,side*2.031,v+s*.252,91.755,.032,.124,.156);
+  }
+}
+
 function freight(g) {
   transferLane(g);
   for (const side of sides) {
+    riggingLocker(g,side);
     shelves(g,side*17.88,-12.17,0,3);
     shelves(g,side*18.95,6.12,side*quarter,6,side>0);
   }

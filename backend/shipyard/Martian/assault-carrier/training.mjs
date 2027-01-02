@@ -113,6 +113,37 @@ function tacticalDisplay(g, x) {
   }
 }
 
+// Standing teams compare the approach track on their way between the
+// simulators and briefing rooms. Keep the two shutter slots at y = ±3 clear.
+function planningTable(g, side, end) {
+  const x = side*2.65, y = end*2.12, z = briefing;
+  loft(g,'steel',[
+    [0,0,0,1.09,.52,.15],[.15,0,0,1.09,.52,.15],
+    [.31,0,0,.89,.35,.09],[.84,0,0,.89,.35,.09],
+    [1,0,0,1.19,.606,.14],[1.085,0,0,1.19,.606,.14],
+  ]).position.set(x,y,z);
+  block(g,'black',x,y,z+1.095,2.243,1.047,.02);
+  // Range circles and a pair of illuminated course fixes. The chart
+  // markings share the glass with a bank of guarded keys on each side.
+  for (const r of [.175,.32,.454]) ring(g,'ion',x,y,z+1.106,r,.01);
+  trim(g,'edge',x,y,z+1.106,1.47,.012,.002,side*end*.435);
+  for (const s of sides) {
+    trim(g,'hot',x+s*.544,y+s*side*end*.253,z+1.107,.078,.078,.004,Math.PI/4);
+    const u = x+s*.953;
+    for (let i=-2;i<=2;i++) {
+      const v = y+i*.177;
+      trim(g,'plate',u,v,z+1.119,.284,.142,.028);
+      trim(g,i ? 'edge' : 'hot',u,v,z+1.134,.163,.028,.002);
+    }
+    // A grab rail is set off the front lip above the knee recess.
+    const a = x+s*.782, b = y-end*.671;
+    for (const t of sides) block(g,'oxide',a+t*.258,y-end*.616,z+1.029,.061,.14,.099);
+    bar(g,'edge',.023,[a-.28,b,z+1.029],[a+.28,b,z+1.029]);
+    block(g,'slate',x+s*.389,y-end*.351,z+.574,.723,.021,.414);
+    for (let j=-1;j<=1;j++) trim(g,'black',x+s*.389,y-end*.368,z+.574+j*.067,.499,.015,.031);
+  }
+}
+
 // Both shoulder belts follow the slope of the backrest into the cam lock.
 // The handhold behind the stowed tray is reachable from the next row.
 function seatHarness(g, x, y, z) {
@@ -539,6 +570,48 @@ function gearLockers(g, x) {
   }
 }
 
+// Rolled mats sit captive between end cheeks. Pull the orange latch from
+// the passage to release the retaining bar on either tier.
+function matRack(g, side, end) {
+  const x = side*2.1, y = end*1.866, z = gym;
+  block(g,'slate',x,y,z+.082,1.272,.808,.164);
+  block(g,'plate',x,y+end*.356,z+.614,1.242,.09,.9);
+  for (const t of sides) block(g,'steel',x+t*.592,y,z+.614,.084,.806,.9);
+  for (const h of [.164,.602]) {
+    block(g,'edge',x,y,z+h+.024,1.116,.805,.048);
+    for (const i of [-1,0,1]) {
+      const u = x+i*.356;
+      const roll = drum(g,'slate',u,y-end*.014,z+h+.215,.167,.65,12);
+      roll.material = i ? tread : mat;
+      roll.rotation.x = Math.PI/2;
+      drum(g,'black',u,y-end*.34,z+h+.215,.071,.012,10).rotation.x = Math.PI/2;
+    }
+    block(g,'edge',x,y-end*.37,z+h+.149,1.195,.049,.038);
+    block(g,'oxide',x+side*.592,y-end*.403,z+h+.149,.091,.041,.145);
+  }
+  block(g,'steel',x,y,z+1.089,1.28,.822,.05);
+}
+
+// Changing benches stand on the far side of the shutter, outside both
+// running lanes. Each seat has a vented gear drawer under its cushion.
+function changingBench(g, side) {
+  const x = side*2.084, y = -5.16, z = gym;
+  block(g,'black',x,y,z+.214,.723,4.12,.428);
+  block(g,'steel',x,y,z+.425,.804,4.198,.067);
+  for (let i=-2;i<=2;i++) {
+    const v = y+i*.829;
+    block(g,'plate',x-side*.372,v,z+.229,.054,.803,.31);
+    trim(g,'edge',x-side*.418,v,z+.291,.043,.29,.047);
+    for (const j of [-1,0,1]) trim(g,'black',x-side*.403,v+j*.178,z+.164,.012,.107,.057);
+    pad(g,bolster,x,v,z+.502,.756,.804,.107);
+    // Molded back with a handhold above the shoulder pad.
+    block(g,'steel',x+side*.426,v,z+.785,.096,.807,.98);
+    pad(g,'black',x+side*.354,v,z+.878,.092,.704,.489);
+    for (const t of sides) block(g,'oxide',x+side*.362,v+t*.216,z+1.209,.162,.038,.079);
+    bar(g,'edge',.022,[x+side*.288,v-.224,z+1.209],[x+side*.288,v+.224,z+1.209]);
+  }
+}
+
 function drillCourt(g, side) {
   const z = gym, x = 10.4*side, y = 8;
   block(g, 'black', x, y, z + .04, 10.5, 10.5, .08);
@@ -628,6 +701,11 @@ export function training(g) {
     tacticalDisplay(g, x);
     for (const a of [6.2, 12.6]) for (const y of [5.28, 11.38]) simulator(g, a*side, y);
 
+    for (const end of sides) {
+      planningTable(g,side,end);
+      matRack(g,side,end);
+    }
+    changingBench(g,side);
     drillCourt(g, side);
     harnessRack(g,side);
     for (const a of [3.75,8.25,12.75,17.25]) gearLockers(g,a*side);
